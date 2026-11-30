@@ -726,6 +726,30 @@ export function Room({ houseId, room }: { houseId: string; room: RoomId }) {
       {/* top bar */}
       <div className="mhs-topbar">
         <RoundBtn icon="outside" label="Back to the street" onClick={() => g.go({ name: 'street', focusX: house.plot })} />
+        {/* while decorating, a selected item's tools take the room tabs' place so they never cover the room */}
+        {decor && selected && selDef ? (
+          <div className="mhs-itemtools" role="toolbar" aria-label={selDef.name}>
+          <span className="mhs-itemtools__name">{selDef.name}</span>
+          <RoundBtn icon="flip" label="Turn around" size="s" sfx="swap" onClick={() => setItem(selected.uid, { flip: !selected.flip })} />
+          {selDef.colors.length > 1 &&
+            selDef.colors.map((c, i) => (
+              <button key={c + i} type="button" aria-label={`Colour ${i + 1}`} className={`mhs-swatch mhs-swatch--s${selected.v === i ? ' is-on' : ''}`} style={{ background: c }} onClick={() => { g.sfx('swap'); setItem(selected.uid, { v: i }); }} />
+            ))}
+          <RoundBtn
+            icon="trash"
+            label="Put away"
+            size="s"
+            tone="red"
+            sfx="trash"
+            onClick={() => {
+              setRoom((r) => ({ ...r, items: r.items.filter((i) => i.uid !== selected.uid) }));
+              // anyone using it stands up
+              usersOf(selected.uid).forEach((u) => moveChar(u, { on: undefined, x: selected.x, y: Math.max(STAGE.floorMin, Math.min(STAGE.floorMax, selected.y)) }));
+              setSelItem(null);
+            }}
+          />
+        </div>
+        ) : (
         <div className="mhs-roomtabs" role="tablist" aria-label="Rooms">
           {ROOM_IDS.map((id) => (
             <button
@@ -746,6 +770,7 @@ export function Room({ houseId, room }: { houseId: string; room: RoomId }) {
             </button>
           ))}
         </div>
+        )}
         <div className="mhs-topbar__spacer" />
         {decor ? (
           <>
@@ -825,31 +850,6 @@ export function Room({ houseId, room }: { houseId: string; room: RoomId }) {
           </div>
         );
       })()}
-
-      {/* decorate: selected item tools */}
-      {decor && selected && selDef && (
-        <div className="mhs-itemtools">
-          <span className="mhs-itemtools__name">{selDef.name}</span>
-          <RoundBtn icon="flip" label="Turn around" size="s" sfx="swap" onClick={() => setItem(selected.uid, { flip: !selected.flip })} />
-          {selDef.colors.length > 1 &&
-            selDef.colors.map((c, i) => (
-              <button key={c + i} type="button" aria-label={`Colour ${i + 1}`} className={`mhs-swatch mhs-swatch--s${selected.v === i ? ' is-on' : ''}`} style={{ background: c }} onClick={() => { g.sfx('swap'); setItem(selected.uid, { v: i }); }} />
-            ))}
-          <RoundBtn
-            icon="trash"
-            label="Put away"
-            size="s"
-            tone="red"
-            sfx="trash"
-            onClick={() => {
-              setRoom((r) => ({ ...r, items: r.items.filter((i) => i.uid !== selected.uid) }));
-              // anyone using it stands up
-              usersOf(selected.uid).forEach((u) => moveChar(u, { on: undefined, x: selected.x, y: Math.max(STAGE.floorMin, Math.min(STAGE.floorMax, selected.y)) }));
-              setSelItem(null);
-            }}
-          />
-        </div>
-      )}
 
       {/* decorate: catalogue */}
       {decor && (

@@ -8,7 +8,7 @@ export default defineGame({
   thumbnail,
   category: 'creative',
   ageRange: { min: 4, max: 9 },
-  version: '1.0.1',
+  version: '1.0.2',
   status: 'available',
   // The street and rooms are wide scenes, so (like Hop Dash) the hub locks landscape or shows
   // its "turn your phone" prompt.
