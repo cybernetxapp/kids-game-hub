@@ -1,0 +1,147 @@
+import type { GameSDK } from '@game-sdk';
+import type { LevelDef } from '../engine/types';
+
+/**
+ * Hop Dash save data. Stored through `sdk.progress`, which the hub keeps separately for
+ * every child profile, so each child has their own stars and unlocked levels.
+ */
+export interface LevelRecord {
+  completed: boolean;
+  /** Bit i set once star i has been collected in a finished run (any run). */
+  stars: number;
+  /** Most stars collected in a single finished run. */
+  bestRunStars: number;
+  /** Furthest progress reached, 0..100. */
+  bestPercent: number;
+  attempts: number;
+  completions: number;
+}
+
+export interface HopDashSave {
+  version: 1;
+  levels: Record<string, LevelRecord>;
+  easyMode: boolean;
+  /** In-game toggles. They can only turn things OFF; the hub's settings always win. */
+  musicOn: boolean;
+  soundOn: boolean;
+}
+
+export const EMPTY_RECORD: LevelRecord = {
+  completed: false,
+  stars: 0,
+  bestRunStars: 0,
+  bestPercent: 0,
+  attempts: 0,
+  completions: 0,
+};
+
+export function defaultSave(): HopDashSave {
+  return { version: 1, levels: {}, easyMode: false, musicOn: true, soundOn: true };
+}
+
+const num = (v: unknown, min: number, max: number, fallback = 0) =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : fallback;
+
+/** Reads saved data defensively: anything missing or malformed falls back to defaults. */
+export function normalizeSave(raw: unknown): HopDashSave {
+  const save = defaultSave();
+  if (!raw || typeof raw !== 'object') return save;
+  const r = raw as Partial<HopDashSave>;
+  if (typeof r.easyMode === 'boolean') save.easyMode = r.easyMode;
+  if (typeof r.musicOn === 'boolean') save.musicOn = r.musicOn;
+  if (typeof r.soundOn === 'boolean') save.soundOn = r.soundOn;
+  if (r.levels && typeof r.levels === 'object') {
+    for (const [id, rec] of Object.entries(r.levels)) {
+      if (!rec || typeof rec !== 'object') continue;
+      const l = rec as Partial<LevelRecord>;
+      save.levels[id] = {
+        completed: l.completed === true,
+        stars: num(l.stars, 0, 7) | 0,
+        bestRunStars: num(l.bestRunStars, 0, 3) | 0,
+        bestPercent: num(l.bestPercent, 0, 100),
+        attempts: num(l.attempts, 0, 1e9) | 0,
+        completions: num(l.completions, 0, 1e9) | 0,
+      };
+    }
+  }
+  return save;
+}
+
+export function loadSave(sdk: GameSDK): HopDashSave {
+  try {
+    return normalizeSave(sdk.progress.load());
+  } catch {
+    return defaultSave();
+  }
+}
+
+export function writeSave(sdk: GameSDK, save: HopDashSave): boolean {
+  return sdk.progress.save(save);
+}
+
+export function record(save: HopDashSave, levelId: string): LevelRecord {
+  return save.levels[levelId] ?? EMPTY_RECORD;
+}
+
+export function starCount(mask: number): number {
+  return (mask & 1) + ((mask >> 1) & 1) + ((mask >> 2) & 1);
+}
+
+/** Level 1 is always open; every other level opens when the one before it is completed. */
+export function isUnlocked(save: HopDashSave, levels: readonly LevelDef[], index: number): boolean {
+  if (index <= 0) return true;
+  const prev = levels[index - 1];
+  return !!prev && record(save, prev.id).completed;
+}
+
+/** The level a child should play next: the first unlocked one not yet completed. */
+export function nextLevelIndex(save: HopDashSave, levels: readonly LevelDef[]): number {
+  const i = levels.findIndex((l, idx) => isUnlocked(save, levels, idx) && !record(save, l.id).completed);
+  return i === -1 ? 0 : i;
+}
+
+export function totalStars(save: HopDashSave, levels: readonly LevelDef[]): number {
+  return levels.reduce((n, l) => n + starCount(record(save, l.id).stars), 0);
+}
+
+/** A run ended without finishing. */
+export function recordAttempt(save: HopDashSave, levelId: string, percent: number): HopDashSave {
+  const prev = record(save, levelId);
+  return {
+    ...save,
+    levels: {
+      ...save.levels,
+      [levelId]: { ...prev, attempts: prev.attempts + 1, bestPercent: Math.max(prev.bestPercent, Math.floor(percent)) },
+    },
+  };
+}
+
+export interface CompletionResult {
+  save: HopDashSave;
+  previous: LevelRecord;
+  firstClear: boolean;
+  newStars: number;
+  newBest: boolean;
+}
+
+/** A run reached the finish line with `starsMask` collected. */
+export function recordCompletion(save: HopDashSave, levelId: string, starsMask: number): CompletionResult {
+  const previous = record(save, levelId);
+  const runStars = starCount(starsMask);
+  const merged = previous.stars | starsMask;
+  const next: LevelRecord = {
+    completed: true,
+    stars: merged,
+    bestRunStars: Math.max(previous.bestRunStars, runStars),
+    bestPercent: 100,
+    attempts: previous.attempts + 1,
+    completions: previous.completions + 1,
+  };
+  return {
+    save: { ...save, levels: { ...save.levels, [levelId]: next } },
+    previous,
+    firstClear: !previous.completed,
+    newStars: starCount(merged) - starCount(previous.stars),
+    newBest: runStars > previous.bestRunStars,
+  };
+}

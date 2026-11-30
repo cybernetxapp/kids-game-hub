@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4FB3FF"/>
+      <stop offset=".6" stop-color="#8FD3FF"/>
+      <stop offset="1" stop-color="#D9F4FF"/>
+    </linearGradient>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFE45C"/>
+      <stop offset=".55" stop-color="#FFC23D"/>
+      <stop offset="1" stop-color="#FF9318"/>
+    </linearGradient>
+    <linearGradient id="spike" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#B07CFF"/>
+      <stop offset="1" stop-color="#7B4BD8"/>
+    </linearGradient>
+    <linearGradient id="dirt" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#B9773F"/>
+      <stop offset="1" stop-color="#8A5328"/>
+    </linearGradient>
+    <radialGradient id="sun">
+      <stop offset="0" stop-color="#FFF6B0"/>
+      <stop offset="1" stop-color="#FFF6B0" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="400" height="300" fill="url(#sky)"/>
+  <circle cx="335" cy="62" r="80" fill="url(#sun)"/>
+  <circle cx="335" cy="62" r="30" fill="#FFD93D"/>
+  <circle cx="327" cy="54" r="16" fill="#FFE98A"/>
+  <g fill="#fff" opacity=".92">
+    <circle cx="80" cy="60" r="18"/><circle cx="60" cy="66" r="13"/><circle cx="100" cy="66" r="14"/><rect x="48" y="62" width="66" height="16" rx="8"/>
+    <circle cx="215" cy="40" r="13"/><circle cx="200" cy="45" r="9"/><circle cx="230" cy="45" r="10"/><rect x="192" y="42" width="46" height="12" rx="6"/>
+  </g>
+  <ellipse cx="90" cy="230" rx="140" ry="70" fill="#A6E3B8"/>
+  <ellipse cx="320" cy="235" rx="150" ry="60" fill="#A6E3B8"/>
+  <ellipse cx="220" cy="240" rx="120" ry="45" fill="#79CF7E"/>
+  <rect y="232" width="400" height="68" fill="url(#dirt)"/>
+  <rect y="226" width="400" height="18" rx="9" fill="#43A83E"/>
+  <rect y="224" width="400" height="14" rx="7" fill="#6BD45A"/>
+  <g fill="#D9995C"><circle cx="40" cy="265" r="4"/><circle cx="130" cy="280" r="5"/><circle cx="250" cy="262" r="4"/><circle cx="350" cy="282" r="5"/></g>
+  <!-- spikes -->
+  <g stroke="#4B2A8F" stroke-width="4" stroke-linejoin="round">
+    <path d="M212 226 L232 186 L252 226 Z" fill="url(#spike)"/>
+    <path d="M250 226 L270 186 L290 226 Z" fill="url(#spike)"/>
+  </g>
+  <path d="M232 190 L238 203 L226 203Z M270 190 L276 203 L264 203Z" fill="#E9DCFF"/>
+  <!-- motion trail -->
+  <g fill="#FFE45C" opacity=".8">
+    <circle cx="120" cy="196" r="5"/><circle cx="140" cy="170" r="6"/><circle cx="162" cy="150" r="7"/>
+  </g>
+  <!-- star -->
+  <path d="M318 118l8 16 18 2-13 12 4 18-17-9-16 9 3-18-13-12 18-2z" fill="#FFD23F" stroke="#fff" stroke-width="5" stroke-linejoin="round"/>
+  <!-- Pip mid-hop -->
+  <g transform="translate(232 128) rotate(-12)">
+    <path d="M2-42 q3-14 6-20" stroke="#2B1E5C" stroke-width="4" fill="none" stroke-linecap="round"/>
+    <ellipse cx="18" cy="-62" rx="13" ry="7" transform="rotate(-30 18 -62)" fill="#4CD964" stroke="#2B1E5C" stroke-width="3.5"/>
+    <rect x="-40" y="-42" width="80" height="80" rx="26" fill="url(#body)" stroke="#2B1E5C" stroke-width="6"/>
+    <ellipse cx="-16" cy="-26" rx="15" ry="7" transform="rotate(-17 -16 -26)" fill="#fff" opacity=".55"/>
+    <ellipse cx="-10" cy="-6" rx="11" ry="13" fill="#fff" stroke="#2B1E5C" stroke-width="3"/>
+    <ellipse cx="20" cy="-6" rx="11" ry="13" fill="#fff" stroke="#2B1E5C" stroke-width="3"/>
+    <circle cx="-6" cy="-9" r="6.5" fill="#2B1E5C"/><circle cx="24" cy="-9" r="6.5" fill="#2B1E5C"/>
+    <circle cx="-8" cy="-12" r="2.3" fill="#fff"/><circle cx="22" cy="-12" r="2.3" fill="#fff"/>
+    <ellipse cx="-24" cy="10" rx="7" ry="4" fill="#FF7A9C" opacity=".6"/><ellipse cx="34" cy="10" rx="7" ry="4" fill="#FF7A9C" opacity=".6"/>
+    <ellipse cx="5" cy="14" rx="7" ry="7" fill="#B8325A" stroke="#2B1E5C" stroke-width="3.5"/>
+    <ellipse cx="-16" cy="44" rx="11" ry="6" fill="#FF9318" stroke="#2B1E5C" stroke-width="3.5"/>
+    <ellipse cx="16" cy="44" rx="11" ry="6" fill="#FF9318" stroke="#2B1E5C" stroke-width="3.5"/>
+  </g>
+  <!-- music notes -->
+  <g fill="#fff" opacity=".9">
+    <path d="M40 120v-26l18-5v26" stroke="#fff" stroke-width="4" fill="none"/><circle cx="36" cy="121" r="6"/><circle cx="54" cy="116" r="6"/>
+    <path d="M372 200v-20" stroke="#fff" stroke-width="4"/><circle cx="367" cy="201" r="6"/>
+  </g>
+</svg>

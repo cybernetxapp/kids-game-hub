@@ -1,0 +1,307 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import type { GameProps } from '@game-sdk';
+import { GameEngine, type DeathInfo } from './engine/GameEngine';
+import { LEVELS } from './levels';
+import {
+  isUnlocked,
+  loadSave,
+  nextLevelIndex,
+  record,
+  recordAttempt,
+  recordCompletion,
+  writeSave,
+  type HopDashSave,
+} from './progress/progress';
+import { CompleteOverlay, FailOverlay, LevelSelect, MainMenu, SettingsSheet } from './ui/screens';
+
+type Screen = 'menu' | 'levels' | 'play';
+
+/** Dev only: `__hopDash.autoplay(true)` makes the next runs play themselves using the solver. */
+async function installDevTools(engine: GameEngine) {
+  const [{ solveLevel }, { NORMAL_RULES, EASY_RULES }] = await Promise.all([import('./engine/solver'), import('./engine/constants')]);
+  if (engine.isDestroyed) return;
+  (window as unknown as Record<string, unknown>).__hopDash = {
+    engine,
+    autoplay(on: boolean, easy = false, allStars = true) {
+      if (!on) return engine.setAutopilot(null);
+      const level = engine.currentLevel;
+      if (!level) return 'start a level first';
+      const result = solveLevel(level, easy ? EASY_RULES : NORMAL_RULES, { requireStars: allStars ? 7 : 0 });
+      engine.setAutopilot(result.taps);
+      return result.ok;
+    },
+  };
+}
+
+type Overlay =
+  | { kind: 'fail'; percent: number; best: number; canCheckpoint: boolean }
+  | {
+      kind: 'complete';
+      runStars: number;
+      previousBest: number;
+      newBest: boolean;
+      unlockedNext: boolean;
+      allDone: boolean;
+    };
+
+/** Reads the CSS safe-area insets (notches, home bars) so the canvas HUD can avoid them. */
+function readSafeArea(probe: HTMLElement | null) {
+  if (!probe) return { top: 0, right: 0, bottom: 0, left: 0 };
+  const cs = getComputedStyle(probe);
+  const px = (v: string) => parseFloat(v) || 0;
+  return { top: px(cs.paddingTop), right: px(cs.paddingRight), bottom: px(cs.paddingBottom), left: px(cs.paddingLeft) };
+}
+
+export function HopDash({ sdk }: GameProps) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const probeRef = useRef<HTMLDivElement>(null);
+  const engineRef = useRef<GameEngine | null>(null);
+  const [save, setSave] = useState<HopDashSave>(() => loadSave(sdk));
+  const saveRef = useRef(save);
+  const [screen, setScreen] = useState<Screen>('menu');
+  const [levelIndex, setLevelIndex] = useState(0);
+  const levelIndexRef = useRef(0);
+  const [overlay, setOverlay] = useState<Overlay | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [hub, setHub] = useState(sdk.settings.get);
+  const [thumbnails, setThumbnails] = useState<Array<string | null>>([]);
+
+  useEffect(() => sdk.settings.subscribe(setHub), [sdk]);
+
+  const commit = useCallback(
+    (next: HopDashSave) => {
+      saveRef.current = next;
+      setSave(next);
+      writeSave(sdk, next);
+    },
+    [sdk],
+  );
+
+  // ---- Engine callbacks (read the latest state through refs) -------------------------
+  const onDeath = useCallback(
+    (info: DeathInfo) => {
+      const level = LEVELS[levelIndexRef.current];
+      const before = record(saveRef.current, level.id).bestPercent;
+      const percent = Math.floor(info.progress * 100);
+      commit(recordAttempt(saveRef.current, level.id, percent));
+      setOverlay({ kind: 'fail', percent, best: before, canCheckpoint: info.hasCheckpoint });
+    },
+    [commit],
+  );
+
+  const onComplete = useCallback(
+    ({ stars }: { stars: number }) => {
+      const idx = levelIndexRef.current;
+      const level = LEVELS[idx];
+      const wasUnlocked = isUnlocked(saveRef.current, LEVELS, idx + 1);
+      const result = recordCompletion(saveRef.current, level.id, stars);
+      commit(result.save);
+      const allDone = LEVELS.every((l) => record(result.save, l.id).completed) && result.firstClear;
+      setOverlay({
+        kind: 'complete',
+        runStars: stars,
+        previousBest: result.previous.bestRunStars,
+        newBest: result.newBest && result.previous.completed,
+        unlockedNext: idx + 1 < LEVELS.length && !wasUnlocked,
+        allDone,
+      });
+    },
+    [commit],
+  );
+
+  const callbacksRef = useRef({ onDeath, onComplete });
+  callbacksRef.current = { onDeath, onComplete };
+
+  // ---- Create the engine once -----------------------------------------------------------
+  useLayoutEffect(() => {
+    const canvas = canvasRef.current;
+    const root = rootRef.current;
+    if (!canvas || !root) return;
+    let engine: GameEngine;
+    try {
+      engine = new GameEngine(canvas, {
+        onDeath: (i) => callbacksRef.current.onDeath(i),
+        onComplete: (i) => callbacksRef.current.onComplete(i),
+      });
+    } catch (error) {
+      sdk.reportError(error);
+      return;
+    }
+    engineRef.current = engine;
+    const fit = () => {
+      const rect = root.getBoundingClientRect();
+      engine.resize(rect.width, rect.height, window.devicePixelRatio || 1, readSafeArea(probeRef.current));
+    };
+    fit();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(fit) : null;
+    ro?.observe(root);
+    window.addEventListener('resize', fit);
+    engine.showMenu('sunny');
+    if (sdk.lifecycle.isPaused()) engine.setPaused(true);
+    const offPause = sdk.lifecycle.onPause(() => engine.setPaused(true));
+    const offResume = sdk.lifecycle.onResume(() => engine.setPaused(false));
+    if (import.meta.env.DEV) void installDevTools(engine);
+    // Level card pictures, drawn by the same renderer as the game.
+    const thumbs = LEVELS.map((l) => engine.thumbnail(l, 360, 210));
+    setThumbnails(thumbs);
+    return () => {
+      offPause();
+      offResume();
+      ro?.disconnect();
+      window.removeEventListener('resize', fit);
+      engine.destroy();
+      engineRef.current = null;
+    };
+  }, [sdk]);
+
+  // ---- Settings → engine ------------------------------------------------------------------
+  useEffect(() => {
+    engineRef.current?.setAudio(hub.soundEnabled && save.soundOn, hub.musicEnabled && save.musicOn);
+  }, [hub.soundEnabled, hub.musicEnabled, save.soundOn, save.musicOn]);
+
+  useEffect(() => {
+    engineRef.current?.setReducedMotion(hub.reducedMotion);
+  }, [hub.reducedMotion]);
+
+  // ---- Navigation -----------------------------------------------------------------------------
+  const tap = () => engineRef.current?.audio.tap();
+
+  const startLevel = (index: number) => {
+    const level = LEVELS[index];
+    const engine = engineRef.current;
+    levelIndexRef.current = index;
+    setLevelIndex(index);
+    setOverlay(null);
+    setSettingsOpen(false);
+    setScreen('play');
+    engine?.audio.unlock();
+    engine?.startLevel(level, { easy: saveRef.current.easyMode, ghostStars: record(saveRef.current, level.id).stars });
+  };
+
+  const goLevels = () => {
+    tap();
+    setOverlay(null);
+    setScreen('levels');
+    engineRef.current?.showMenu(LEVELS[levelIndexRef.current].theme);
+  };
+
+  const goMenu = () => {
+    tap();
+    setScreen('menu');
+    engineRef.current?.showMenu('sunny');
+  };
+
+  const retry = (fromCheckpoint: boolean) => {
+    setOverlay(null);
+    engineRef.current?.audio.unlock();
+    engineRef.current?.retry(fromCheckpoint);
+  };
+
+  // ---- Play-area input ------------------------------------------------------------------------
+  const onPointerDown = (e: ReactPointerEvent) => {
+    if (e.button > 0) return;
+    engineRef.current?.press(e.pointerId);
+  };
+  const onPointerUp = (e: ReactPointerEvent) => engineRef.current?.release(e.pointerId);
+
+  const level = LEVELS[levelIndex];
+  const nextIndex = levelIndex + 1;
+
+  return (
+    <div
+      ref={rootRef}
+      className="hop-dash"
+      data-screen={screen}
+      onPointerDownCapture={() => engineRef.current?.audio.unlock()}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      <canvas ref={canvasRef} className="hd-canvas" aria-hidden="true" />
+      <div ref={probeRef} className="hd-safe-probe" aria-hidden="true" />
+
+      {screen === 'play' && (
+        <div
+          className="hd-touch"
+          role="application"
+          aria-label={`${level.name}. Tap, click or press space to jump.`}
+          onPointerDown={onPointerDown}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerUp}
+          onPointerLeave={onPointerUp}
+        />
+      )}
+
+      {screen === 'menu' && (
+        <MainMenu
+          save={save}
+          levels={LEVELS}
+          nickname={sdk.player.nickname}
+          emoji={sdk.player.avatar.emoji}
+          onPlay={() => startLevel(nextLevelIndex(saveRef.current, LEVELS))}
+          onLevels={goLevels}
+          onSettings={() => {
+            tap();
+            setSettingsOpen(true);
+          }}
+        />
+      )}
+
+      {screen === 'levels' && (
+        <LevelSelect
+          save={save}
+          levels={LEVELS}
+          thumbnails={thumbnails}
+          onPick={startLevel}
+          onBack={goMenu}
+          onFocusLevel={(i) => engineRef.current?.setMenuTheme(LEVELS[i].theme)}
+        />
+      )}
+
+      {screen === 'play' && overlay?.kind === 'fail' && (
+        <FailOverlay
+          percent={overlay.percent}
+          best={overlay.best}
+          canCheckpoint={overlay.canCheckpoint}
+          onRetry={retry}
+          onLevels={goLevels}
+        />
+      )}
+
+      {screen === 'play' && overlay?.kind === 'complete' && (
+        <CompleteOverlay
+          level={level}
+          nickname={sdk.player.nickname}
+          runStars={overlay.runStars}
+          previousBest={overlay.previousBest}
+          newBest={overlay.newBest}
+          unlockedNext={overlay.unlockedNext ? LEVELS[nextIndex] : null}
+          hasNext={nextIndex < LEVELS.length}
+          allDone={overlay.allDone}
+          reducedMotion={hub.reducedMotion}
+          onStarShown={(i) => engineRef.current?.audio.starReveal(i)}
+          onReplay={() => startLevel(levelIndex)}
+          onNext={() => startLevel(nextIndex)}
+          onLevels={goLevels}
+          onExit={() => sdk.exitToLauncher()}
+        />
+      )}
+
+      {settingsOpen && (
+        <SettingsSheet
+          easyMode={save.easyMode}
+          musicOn={save.musicOn}
+          soundOn={save.soundOn}
+          hubMusic={hub.musicEnabled}
+          hubSound={hub.soundEnabled}
+          onEasy={(v) => commit({ ...saveRef.current, easyMode: v })}
+          onMusic={(v) => commit({ ...saveRef.current, musicOn: v })}
+          onSound={(v) => commit({ ...saveRef.current, soundOn: v })}
+          onClose={() => {
+            tap();
+            setSettingsOpen(false);
+          }}
+        />
+      )}
+    </div>
+  );
+}
