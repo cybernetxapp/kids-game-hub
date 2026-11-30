@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#9BE0FF"/>
+      <stop offset="0.55" stop-color="#4CC3EC"/>
+      <stop offset="1" stop-color="#1E86C8"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#FFE9A8" stop-opacity="0.95"/>
+      <stop offset="1" stop-color="#FFE9A8" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="egg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFE08A"/>
+      <stop offset="0.6" stop-color="#F2552C"/>
+      <stop offset="1" stop-color="#9E2316"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="600" fill="url(#sky)"/>
+  <circle cx="660" cy="110" r="52" fill="#FFF4B8"/>
+  <g fill="#fff" opacity="0.9">
+    <ellipse cx="150" cy="110" rx="70" ry="24"/>
+    <ellipse cx="200" cy="96" rx="46" ry="26"/>
+    <ellipse cx="520" cy="70" rx="56" ry="18"/>
+  </g>
+  <!-- sea sparkles -->
+  <g stroke="#fff" stroke-width="4" stroke-linecap="round" opacity="0.5" fill="none">
+    <path d="M60 520q14-10 28 0"/><path d="M700 500q14-10 28 0"/><path d="M640 560q14-10 28 0"/><path d="M120 570q14-10 28 0"/>
+  </g>
+  <!-- island -->
+  <ellipse cx="400" cy="470" rx="330" ry="96" fill="#7A5A3A"/>
+  <ellipse cx="400" cy="450" rx="336" ry="96" fill="#F4DFA4"/>
+  <ellipse cx="400" cy="440" rx="300" ry="82" fill="#7CCB5E"/>
+  <ellipse cx="300" cy="430" rx="90" ry="26" fill="#5DB04C"/>
+  <ellipse cx="540" cy="450" rx="80" ry="20" fill="#5DB04C"/>
+  <!-- waterfall & pond -->
+  <ellipse cx="610" cy="452" rx="58" ry="18" fill="#3FB4E0"/>
+  <rect x="598" y="380" width="22" height="72" rx="8" fill="#BDEFFF"/>
+  <!-- trees -->
+  <g>
+    <rect x="132" y="388" width="10" height="34" fill="#8A5A35"/>
+    <circle cx="137" cy="378" r="28" fill="#5DB04C"/><circle cx="120" cy="392" r="18" fill="#4FA84A"/>
+    <rect x="690" y="398" width="9" height="30" fill="#8A5A35"/>
+    <circle cx="695" cy="388" r="24" fill="#FFB8D9"/>
+  </g>
+  <!-- castle -->
+  <g stroke="#8A7A5A" stroke-width="4" stroke-linejoin="round">
+    <rect x="320" y="250" width="44" height="150" fill="#F4EEE2"/>
+    <rect x="436" y="250" width="44" height="150" fill="#F4EEE2"/>
+    <rect x="352" y="300" width="96" height="104" fill="#F4EEE2"/>
+    <rect x="378" y="210" width="44" height="100" fill="#F4EEE2"/>
+    <path d="M314 252L342 196L370 252Z" fill="#4A8FE0"/>
+    <path d="M430 252L458 196L486 252Z" fill="#4A8FE0"/>
+    <path d="M372 212L400 150L428 212Z" fill="#5A6BE0"/>
+    <path d="M386 404v-40a14 14 0 0 1 28 0v40z" fill="#B5793E"/>
+  </g>
+  <g fill="#FFD86B" stroke="#8A6440" stroke-width="2">
+    <rect x="334" y="290" width="16" height="22" rx="8"/><rect x="450" y="290" width="16" height="22" rx="8"/><rect x="392" y="240" width="16" height="22" rx="8"/>
+  </g>
+  <path d="M400 150v-24" stroke="#6E5236" stroke-width="3"/>
+  <path d="M400 126q12 2 22 8q-10 4-22 2z" fill="#E8463A"/>
+  <!-- glowing egg in a nest -->
+  <circle cx="230" cy="420" r="70" fill="url(#glow)"/>
+  <ellipse cx="230" cy="448" rx="46" ry="14" fill="#C9963F" stroke="#7A5A28" stroke-width="3"/>
+  <path d="M230 362c22 0 34 30 34 52a34 34 0 0 1-68 0c0-22 12-52 34-52z" fill="url(#egg)" stroke="#7A2A18" stroke-width="3"/>
+  <path d="M214 410l8-8 8 10 8-9 8 7" stroke="#FFE14D" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <ellipse cx="220" cy="388" rx="6" ry="11" fill="#fff" opacity="0.45" transform="rotate(-20 220 388)"/>
+  <!-- flying dragon -->
+  <g transform="translate(560 220) scale(1.3)">
+    <path d="M-6 -6C-20 -50 -60 -60 -80 -40C-64 -38 -54 -30 -50 -20C-60 -22 -70 -16 -72 -8C-50 -12 -30 -4 -10 4Z" fill="#D9362A" stroke="#7A1E16" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M-30 10C-60 14 -80 4 -96 -10C-90 6 -80 20 -60 24C-48 26 -36 22 -26 18Z" fill="#F2552C" stroke="#7A1E16" stroke-width="3"/>
+    <path d="M-100 -12l-14 -4l6 12z" fill="#FFB13D"/>
+    <ellipse cx="0" cy="10" rx="36" ry="24" fill="#F2552C" stroke="#7A1E16" stroke-width="3"/>
+    <ellipse cx="6" cy="18" rx="22" ry="12" fill="#FFD36B"/>
+    <path d="M22 0C30 -12 34 -20 40 -26" stroke="#F2552C" stroke-width="18" stroke-linecap="round" fill="none"/>
+    <circle cx="48" cy="-34" r="20" fill="#F2552C" stroke="#7A1E16" stroke-width="3"/>
+    <ellipse cx="64" cy="-28" rx="12" ry="9" fill="#F2552C" stroke="#7A1E16" stroke-width="3"/>
+    <ellipse cx="64" cy="-24" rx="9" ry="4" fill="#FFD36B"/>
+    <path d="M40 -52l-6 -12l10 6zM52 -54l0 -12l6 10z" fill="#FFE6A8" stroke="#7A1E16" stroke-width="2"/>
+    <ellipse cx="52" cy="-38" rx="6" ry="7" fill="#fff"/>
+    <ellipse cx="54" cy="-37" rx="4" ry="5" fill="#2A1A33"/>
+    <circle cx="56" cy="-40" r="1.8" fill="#fff"/>
+    <ellipse cx="42" cy="-26" rx="5" ry="3" fill="#FF7AA0" opacity="0.6"/>
+    <path d="M10 -14C30 -60 70 -70 90 -54C74 -50 66 -42 62 -32C72 -30 80 -24 82 -16C60 -20 40 -14 22 -2Z" fill="#E8463A" stroke="#7A1E16" stroke-width="3" stroke-linejoin="round"/>
+  </g>
+  <!-- sparkles -->
+  <g fill="#FFF6C2">
+    <path d="M280 330l4 10 10 4-10 4-4 10-4-10-10-4 10-4z"/>
+    <path d="M180 350l3 7 7 3-7 3-3 7-3-7-7-3 7-3z"/>
+    <path d="M640 280l3 7 7 3-7 3-3 7-3-7-7-3 7-3z"/>
+  </g>
+</svg>
