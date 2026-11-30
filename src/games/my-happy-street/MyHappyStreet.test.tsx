@@ -25,7 +25,8 @@ const outfitOf = (...items: [string, number][]) => items.reduce<Outfit>((o, [id,
 
 function worldWith(names: string[]): World {
   const w = newWorld();
-  const residents = names.map((n, i) => newResident(n, randomLook(), randomOutfit(), 'cheerful', w.houses[i]));
+  // Fixed random source so tests never start with the item they are about to try on.
+  const residents = names.map((n, i) => newResident(n, randomLook(() => 0), randomOutfit(() => 0), 'cheerful', w.houses[i]));
   return { ...w, residents };
 }
 
