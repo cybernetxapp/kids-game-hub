@@ -5,7 +5,6 @@ import { useProfiles } from '../profiles/profileStore';
 import { settingsStore, useReducedMotion } from '../settings/settingsStore';
 import { ParentGate } from '../settings/ParentGate';
 import { ParentArea } from '../settings/ParentArea';
-import { isStandalone } from '../settings/pwaStatus';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { Button } from '../components/Button';
 import { goHome, openFromHome, useRoute } from './router';
@@ -15,7 +14,8 @@ import { Welcome } from './Welcome';
 import { uiSounds } from './uiSounds';
 
 function requestGameFullscreen() {
-  if (!settingsStore.get().fullScreenGames || isStandalone() || document.fullscreenElement) return;
+  // Also when installed: on Android this hides the status bar and the back/home buttons too.
+  if (!settingsStore.get().fullScreenGames || document.fullscreenElement) return;
   const el = document.documentElement as HTMLElement & { requestFullscreen?: HTMLElement['requestFullscreen'] };
   void el.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {
     /* not allowed or unsupported (e.g. iPhone) — play in the normal window */

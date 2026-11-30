@@ -262,7 +262,7 @@ function SoundSection() {
       />
       <Toggle
         label="Full-screen games"
-        description="Hide the browser bars while playing (where supported)"
+        description="Hide the phone's top bar and buttons while playing (where supported)"
         checked={settings.fullScreenGames}
         onChange={(v) => updateSettings({ fullScreenGames: v })}
       />
