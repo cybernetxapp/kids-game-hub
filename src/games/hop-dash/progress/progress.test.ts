@@ -3,8 +3,12 @@ import { createMockSdk, type GameDefinition } from '@game-sdk';
 import { createGameSession } from '../../../game-system/createGameSession';
 import { createMemoryStore } from '../../../storage/keyValueStore';
 import { LEVELS } from '../levels';
+import { CHARACTERS } from '../render/character';
 import {
+  activeCharacter,
+  characterForLevel,
   defaultSave,
+  isCharacterUnlocked,
   isUnlocked,
   loadSave,
   nextLevelIndex,
@@ -84,5 +88,28 @@ describe('Hop Dash progress', () => {
     expect(loadSave(ben).levels['sunny-start']).toMatchObject({ completed: false, bestPercent: 30 });
     // A fresh session (e.g. after closing the app) sees the same data.
     expect(loadSave(session('ava')).levels['sunny-start'].stars).toBe(0b111);
+  });
+
+  it('has one new character for every level, each unlocked by finishing it', () => {
+    expect(CHARACTERS.length).toBe(LEVELS.length + 1);
+    expect(new Set(CHARACTERS.map((c) => c.id)).size).toBe(CHARACTERS.length);
+    for (const level of LEVELS) expect(characterForLevel(CHARACTERS, level.id)).toBeDefined();
+
+    let save = defaultSave();
+    expect(CHARACTERS.filter((c) => isCharacterUnlocked(save, c)).map((c) => c.id)).toEqual(['pip']);
+    save = recordAttempt(save, LEVELS[0].id, 90);
+    expect(isCharacterUnlocked(save, CHARACTERS[1])).toBe(false);
+    save = recordCompletion(save, LEVELS[0].id, 0).save;
+    expect(CHARACTERS.filter((c) => isCharacterUnlocked(save, c)).map((c) => c.id)).toEqual(['pip', CHARACTERS[1].id]);
+  });
+
+  it('plays as the saved character only if it is unlocked', () => {
+    const save = { ...defaultSave(), character: CHARACTERS[2].id };
+    expect(activeCharacter(save, CHARACTERS).id).toBe('pip');
+    const earned = recordCompletion(save, CHARACTERS[2].unlockLevel!, 0).save;
+    expect(activeCharacter(earned, CHARACTERS).id).toBe(CHARACTERS[2].id);
+    expect(activeCharacter({ ...earned, character: 'nobody' }, CHARACTERS).id).toBe('pip');
+    expect(normalizeSave({ character: 42 }).character).toBe('pip');
+    expect(normalizeSave({ character: 'clover' }).character).toBe('clover');
   });
 });

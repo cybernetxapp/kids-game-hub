@@ -1,6 +1,6 @@
 import { AudioEngine } from '../audio/AudioEngine';
 import { SONGS } from '../audio/songs';
-import { PipAnimator, SKINS, type Skin } from '../render/character';
+import { DEFAULT_CHARACTER, PipAnimator, type Skin } from '../render/character';
 import { Particles } from '../render/particles';
 import { renderThumbnail, Renderer, type HudState, type SafeArea } from '../render/Renderer';
 import { THEMES } from '../render/themes';
@@ -43,7 +43,7 @@ export class GameEngine {
   private readonly renderer: Renderer;
   private readonly particles = new Particles();
   private readonly pip = new PipAnimator();
-  private readonly skin: Skin = SKINS.sunny;
+  private skin: Skin = DEFAULT_CHARACTER;
   private mode: Mode = 'menu';
   private themeId: ThemeId = 'sunny';
   private world: World | null = null;
@@ -158,6 +158,16 @@ export class GameEngine {
     if (changed || !this.audio.musicPlaying) {
       this.menuClock = 0;
       this.restartMusic();
+    }
+  }
+
+  /** Swap who is playing. Takes effect immediately, even mid-run. */
+  setCharacter(skin: Skin, celebrate = false): void {
+    if (this.skin === skin && !celebrate) return;
+    this.skin = skin;
+    if (celebrate && !this.destroyed) {
+      this.pip.cheer();
+      this.audio.starReveal(2);
     }
   }
 
@@ -444,7 +454,7 @@ export class GameEngine {
     if (!this.reducedMotion) this.shake = 0.22;
     const px = world.x + 0.5;
     const py = Math.max(world.state.y, -0.5) + 0.5;
-    const colors = [this.skin.light, this.skin.base, this.skin.dark, '#FFFFFF', this.skin.leaf];
+    const colors = [this.skin.light, this.skin.base, this.skin.dark, '#FFFFFF', this.skin.accent];
     this.particles.emit(px, py, { count: 26, colors, shape: 'star', speed: [3, 9], life: [0.6, 1.1], size: [0.1, 0.22], gravity: 9 });
     this.particles.emit(px, py, { count: 14, colors, shape: 'dot', speed: [2, 6], life: [0.5, 0.9], size: [0.08, 0.16], gravity: 6 });
     this.particles.emit(px, py, { count: 10, colors: ['#FFFFFF'], shape: 'puff', speed: [1, 3], life: [0.5, 0.8], size: [0.2, 0.35], grow: 0.6 });

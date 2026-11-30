@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { Difficulty, LevelDef } from '../engine/types';
-import { isUnlocked, nextLevelIndex, record, starCount, totalStars, type HopDashSave } from '../progress/progress';
+import type { Skin } from '../render/character';
+import { isCharacterUnlocked, isUnlocked, nextLevelIndex, record, starCount, totalStars, type HopDashSave } from '../progress/progress';
 import { BackIcon, CheckIcon, GearIcon, GridIcon, LockIcon, NextIcon, PlayIcon, RetryIcon, StarIcon } from './icons';
 import { Logo, Stars } from './Stars';
 
@@ -35,8 +36,11 @@ export function MainMenu(props: {
   levels: readonly LevelDef[];
   nickname: string;
   emoji: string;
+  character: Skin;
+  characterPortrait: string | null;
   onPlay(): void;
   onLevels(): void;
+  onFriends(): void;
   onSettings(): void;
 }) {
   const { save, levels } = props;
@@ -64,6 +68,9 @@ export function MainMenu(props: {
         <div className="hd-menu__row">
           <button type="button" className="hd-btn hd-btn--light" onClick={props.onLevels}>
             <GridIcon size={24} /> Levels
+          </button>
+          <button type="button" className="hd-btn hd-btn--light hd-btn--friends" onClick={props.onFriends} aria-label={`Friends. Playing as ${props.character.name}`}>
+            {props.characterPortrait ? <img src={props.characterPortrait} alt="" draggable={false} /> : null} Friends
           </button>
           <button type="button" className="hd-btn hd-btn--light hd-btn--icon" onClick={props.onSettings} aria-label="Settings">
             <GearIcon size={26} />
@@ -169,6 +176,85 @@ export function LevelSelect(props: {
 }
 
 // ---------------------------------------------------------------------------
+// Friends (character select)
+// ---------------------------------------------------------------------------
+
+export function FriendsScreen(props: {
+  save: HopDashSave;
+  characters: readonly Skin[];
+  levels: readonly LevelDef[];
+  portraits: Record<string, string | null>;
+  activeId: string;
+  onPick(id: string): void;
+  onBack(): void;
+}) {
+  const { save, characters, levels } = props;
+  const [nudge, setNudge] = useState<string | null>(null);
+  const unlockedCount = characters.filter((c) => isCharacterUnlocked(save, c)).length;
+  const levelName = (id?: string) => levels.find((l) => l.id === id)?.name ?? '';
+
+  return (
+    <div className="hd-screen hd-friends">
+      <header className="hd-levels__head">
+        <button type="button" className="hd-btn hd-btn--light hd-btn--small" onClick={props.onBack}>
+          <BackIcon size={22} /> Back
+        </button>
+        <h2>Pick a friend</h2>
+        <span className="hd-chip hd-chip--big" aria-label={`${unlockedCount} of ${characters.length} friends found`}>
+          🐾 {unlockedCount} / {characters.length}
+        </span>
+      </header>
+      <div className="hd-friends__body">
+        <div className="hd-friends__grid" role="list">
+          {characters.map((c) => {
+            const unlocked = isCharacterUnlocked(save, c);
+            const active = c.id === props.activeId;
+            return (
+              <div role="listitem" key={c.id}>
+                <button
+                  type="button"
+                  className={`hd-friend${active ? ' is-active' : ''}${unlocked ? '' : ' is-locked'}${nudge === c.id ? ' is-nudge' : ''}`}
+                  style={{ '--friend': c.base, '--friend-dark': c.dark } as CSSProperties}
+                  aria-pressed={unlocked ? active : undefined}
+                  aria-label={
+                    unlocked
+                      ? `${c.name} ${c.species}${active ? ', playing' : ''}`
+                      : `${c.name}, locked. Finish ${levelName(c.unlockLevel)} to meet them.`
+                  }
+                  onClick={() => {
+                    if (unlocked) props.onPick(c.id);
+                    else {
+                      setNudge(c.id);
+                      setTimeout(() => setNudge(null), 500);
+                    }
+                  }}
+                >
+                  <span className="hd-friend__art">
+                    {props.portraits[c.id] ? <img src={props.portraits[c.id]!} alt="" draggable={false} /> : null}
+                    {!unlocked && (
+                      <span className="hd-friend__lock">
+                        <LockIcon size={26} />
+                      </span>
+                    )}
+                    {active && (
+                      <span className="hd-friend__check" aria-hidden="true">
+                        <CheckIcon size={16} />
+                      </span>
+                    )}
+                  </span>
+                  <span className="hd-friend__name">{unlocked ? c.name : '???'}</span>
+                  <span className="hd-friend__hint">{unlocked ? c.species : `Finish ${levelName(c.unlockLevel)}`}</span>
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Oops! (failure)
 // ---------------------------------------------------------------------------
 
@@ -241,6 +327,9 @@ export function CompleteOverlay(props: {
   previousBest: number;
   newBest: boolean;
   unlockedNext: LevelDef | null;
+  /** A character this clear just unlocked. */
+  newFriend: { skin: Skin; portrait: string | null; playing: boolean } | null;
+  onPlayAsFriend(): void;
   hasNext: boolean;
   allDone: boolean;
   reducedMotion: boolean;
@@ -298,6 +387,31 @@ export function CompleteOverlay(props: {
             </span>
           )}
         </p>
+        {props.newFriend && (
+          <div className="hd-newfriend">
+            {props.newFriend.portrait ? <img src={props.newFriend.portrait} alt="" draggable={false} /> : null}
+            <p>
+              <strong>New friend!</strong>
+              <span>
+                {props.newFriend.skin.name} {props.newFriend.skin.species}
+              </span>
+            </p>
+            <button
+              type="button"
+              className={`hd-btn hd-btn--small${props.newFriend.playing ? ' hd-btn--light' : ' hd-btn--friend'}`}
+              disabled={props.newFriend.playing}
+              onClick={props.onPlayAsFriend}
+            >
+              {props.newFriend.playing ? (
+                <>
+                  <CheckIcon size={18} /> Playing!
+                </>
+              ) : (
+                `Play as ${props.newFriend.skin.name}`
+              )}
+            </button>
+          </div>
+        )}
         {props.unlockedNext && <p className="hd-unlock">🔓 {props.unlockedNext.name} is now open!</p>}
         <div className="hd-panel__actions">
           {props.hasNext ? (

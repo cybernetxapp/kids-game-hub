@@ -3,6 +3,7 @@ import { createMockSdk, validateGameDefinition } from '@game-sdk';
 import { HopDash } from './HopDash';
 import config from './game.config';
 import { LEVELS } from './levels';
+import { CHARACTERS } from './render/character';
 import { defaultSave, recordCompletion, type HopDashSave } from './progress/progress';
 
 const folderName = import.meta.url.split('?')[0].split('/').slice(-2, -1)[0];
@@ -100,5 +101,27 @@ describe('Hop Dash', () => {
     expect(screen.getByRole('switch', { name: /Sounds/ })).toBeChecked();
     act(() => mock.setSettings({ musicEnabled: true }));
     expect(screen.getByRole('switch', { name: /Music/ })).toBeEnabled();
+  });
+
+  it('lets a child pick from the friends they have unlocked', () => {
+    const mock = createMockSdk({ gameId: 'hop-dash' });
+    mock.sdk.progress.save<HopDashSave>(recordCompletion(defaultSave(), LEVELS[0].id, 0).save);
+    render(<HopDash sdk={mock.sdk} />);
+    fireEvent.click(screen.getByRole('button', { name: /Friends. Playing as Pip/ }));
+    expect(screen.getByRole('button', { name: /Pip the sprout, playing/ })).toHaveAttribute('aria-pressed', 'true');
+    const second = CHARACTERS[1];
+    const locked = CHARACTERS[2];
+    expect(screen.getByRole('button', { name: new RegExp(`${locked.name}, locked. Finish ${LEVELS[1].name}`) })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${locked.name}, locked`) }));
+    expect(mock.sdk.progress.load<HopDashSave>()?.character).toBe('pip');
+
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${second.name} ${second.species}`) }));
+    expect(mock.sdk.progress.load<HopDashSave>()?.character).toBe(second.id);
+    expect(screen.getByRole('button', { name: new RegExp(`${second.name} ${second.species}, playing`) })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Back/ }));
+    expect(screen.getByRole('button', { name: new RegExp(`Friends. Playing as ${second.name}`) })).toBeInTheDocument();
+    expect(mock.errors).toEqual([]);
   });
 });

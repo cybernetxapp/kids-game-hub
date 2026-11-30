@@ -24,6 +24,8 @@ export interface HopDashSave {
   /** In-game toggles. They can only turn things OFF; the hub's settings always win. */
   musicOn: boolean;
   soundOn: boolean;
+  /** Id of the character this child plays as (see render/character.ts). */
+  character: string;
 }
 
 export const EMPTY_RECORD: LevelRecord = {
@@ -36,7 +38,7 @@ export const EMPTY_RECORD: LevelRecord = {
 };
 
 export function defaultSave(): HopDashSave {
-  return { version: 1, levels: {}, easyMode: false, musicOn: true, soundOn: true };
+  return { version: 1, levels: {}, easyMode: false, musicOn: true, soundOn: true, character: 'pip' };
 }
 
 const num = (v: unknown, min: number, max: number, fallback = 0) =>
@@ -50,6 +52,7 @@ export function normalizeSave(raw: unknown): HopDashSave {
   if (typeof r.easyMode === 'boolean') save.easyMode = r.easyMode;
   if (typeof r.musicOn === 'boolean') save.musicOn = r.musicOn;
   if (typeof r.soundOn === 'boolean') save.soundOn = r.soundOn;
+  if (typeof r.character === 'string' && r.character.length < 40) save.character = r.character;
   if (r.levels && typeof r.levels === 'object') {
     for (const [id, rec] of Object.entries(r.levels)) {
       if (!rec || typeof rec !== 'object') continue;
@@ -144,4 +147,23 @@ export function recordCompletion(save: HopDashSave, levelId: string, starsMask: 
     newStars: starCount(merged) - starCount(previous.stars),
     newBest: runStars > previous.bestRunStars,
   };
+}
+
+/** Characters are earned by completing their level; starters (no `unlockLevel`) are always open. */
+export function isCharacterUnlocked(save: HopDashSave, character: { unlockLevel?: string }): boolean {
+  return !character.unlockLevel || record(save, character.unlockLevel).completed;
+}
+
+/**
+ * The character to play as: the saved choice if it is unlocked, otherwise the first character.
+ * (A save could name a character that no longer exists, or one that is somehow still locked.)
+ */
+export function activeCharacter<T extends { id: string; unlockLevel?: string }>(save: HopDashSave, characters: readonly T[]): T {
+  const chosen = characters.find((c) => c.id === save.character);
+  return chosen && isCharacterUnlocked(save, chosen) ? chosen : characters[0];
+}
+
+/** The character that completing `levelId` unlocks, if any. */
+export function characterForLevel<T extends { unlockLevel?: string }>(characters: readonly T[], levelId: string): T | undefined {
+  return characters.find((c) => c.unlockLevel === levelId);
 }

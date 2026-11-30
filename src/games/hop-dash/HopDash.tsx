@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import type { GameProps } from '@game-sdk';
 import { GameEngine, type DeathInfo } from './engine/GameEngine';
 import { LEVELS } from './levels';
+import { CHARACTERS, characterById, characterPortrait } from './render/character';
 import {
+  activeCharacter,
+  characterForLevel,
   isUnlocked,
   loadSave,
   nextLevelIndex,
@@ -12,9 +15,9 @@ import {
   writeSave,
   type HopDashSave,
 } from './progress/progress';
-import { CompleteOverlay, FailOverlay, LevelSelect, MainMenu, SettingsSheet } from './ui/screens';
+import { CompleteOverlay, FailOverlay, FriendsScreen, LevelSelect, MainMenu, SettingsSheet } from './ui/screens';
 
-type Screen = 'menu' | 'levels' | 'play';
+type Screen = 'menu' | 'levels' | 'friends' | 'play';
 
 /** Dev only: `__hopDash.autoplay(true)` makes the next runs play themselves using the solver. */
 async function installDevTools(engine: GameEngine) {
@@ -42,6 +45,7 @@ type Overlay =
       newBest: boolean;
       unlockedNext: boolean;
       allDone: boolean;
+      newFriendId: string | null;
     };
 
 /** Reads the CSS safe-area insets (notches, home bars) so the canvas HUD can avoid them. */
@@ -66,6 +70,9 @@ export function HopDash({ sdk }: GameProps) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [hub, setHub] = useState(sdk.settings.get);
   const [thumbnails, setThumbnails] = useState<Array<string | null>>([]);
+  // Standing pictures of every character for the menus (drawn once).
+  const portraits = useMemo(() => Object.fromEntries(CHARACTERS.map((c) => [c.id, characterPortrait(c, 120)])), []);
+  const character = activeCharacter(save, CHARACTERS);
 
   useEffect(() => sdk.settings.subscribe(setHub), [sdk]);
 
@@ -105,6 +112,7 @@ export function HopDash({ sdk }: GameProps) {
         newBest: result.newBest && result.previous.completed,
         unlockedNext: idx + 1 < LEVELS.length && !wasUnlocked,
         allDone,
+        newFriendId: result.firstClear ? (characterForLevel(CHARACTERS, level.id)?.id ?? null) : null,
       });
     },
     [commit],
@@ -137,6 +145,7 @@ export function HopDash({ sdk }: GameProps) {
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(fit) : null;
     ro?.observe(root);
     window.addEventListener('resize', fit);
+    engine.setCharacter(activeCharacter(saveRef.current, CHARACTERS));
     engine.showMenu('sunny');
     if (sdk.lifecycle.isPaused()) engine.setPaused(true);
     const offPause = sdk.lifecycle.onPause(() => engine.setPaused(true));
@@ -159,6 +168,10 @@ export function HopDash({ sdk }: GameProps) {
   useEffect(() => {
     engineRef.current?.setAudio(hub.soundEnabled && save.soundOn, hub.musicEnabled && save.musicOn);
   }, [hub.soundEnabled, hub.musicEnabled, save.soundOn, save.musicOn]);
+
+  useEffect(() => {
+    engineRef.current?.setCharacter(character);
+  }, [character]);
 
   useEffect(() => {
     engineRef.current?.setReducedMotion(hub.reducedMotion);
@@ -190,6 +203,17 @@ export function HopDash({ sdk }: GameProps) {
     tap();
     setScreen('menu');
     engineRef.current?.showMenu('sunny');
+  };
+
+  const goFriends = () => {
+    tap();
+    setScreen('friends');
+  };
+
+  const pickCharacter = (id: string) => {
+    const skin = characterById(id);
+    if (saveRef.current.character !== id) commit({ ...saveRef.current, character: id });
+    engineRef.current?.setCharacter(skin, true);
   };
 
   const retry = (fromCheckpoint: boolean) => {
@@ -238,7 +262,10 @@ export function HopDash({ sdk }: GameProps) {
           nickname={sdk.player.nickname}
           emoji={sdk.player.avatar.emoji}
           onPlay={() => startLevel(nextLevelIndex(saveRef.current, LEVELS))}
+          character={character}
+          characterPortrait={portraits[character.id]}
           onLevels={goLevels}
+          onFriends={goFriends}
           onSettings={() => {
             tap();
             setSettingsOpen(true);
@@ -254,6 +281,18 @@ export function HopDash({ sdk }: GameProps) {
           onPick={startLevel}
           onBack={goMenu}
           onFocusLevel={(i) => engineRef.current?.setMenuTheme(LEVELS[i].theme)}
+        />
+      )}
+
+      {screen === 'friends' && (
+        <FriendsScreen
+          save={save}
+          characters={CHARACTERS}
+          levels={LEVELS}
+          portraits={portraits}
+          activeId={character.id}
+          onPick={pickCharacter}
+          onBack={goMenu}
         />
       )}
 
@@ -275,6 +314,12 @@ export function HopDash({ sdk }: GameProps) {
           previousBest={overlay.previousBest}
           newBest={overlay.newBest}
           unlockedNext={overlay.unlockedNext ? LEVELS[nextIndex] : null}
+          newFriend={
+            overlay.newFriendId
+              ? { skin: characterById(overlay.newFriendId), portrait: portraits[overlay.newFriendId], playing: character.id === overlay.newFriendId }
+              : null
+          }
+          onPlayAsFriend={() => overlay.newFriendId && pickCharacter(overlay.newFriendId)}
           hasNext={nextIndex < LEVELS.length}
           allDone={overlay.allDone}
           reducedMotion={hub.reducedMotion}

@@ -31,7 +31,7 @@ hop-dash/
   render/
     Renderer.ts         draws a frame (backgrounds, objects, Pip, HUD)
     themes.ts           the five worlds: colours, parallax layers, decorations
-    character.ts        Pip: drawing, animation, skins
+    character.ts        Pip and friends: drawing, animation, the character list
     particles.ts        pooled particle effects
   audio/
     AudioEngine.ts      synthesizer, music scheduler, sound effects
@@ -149,11 +149,31 @@ Give it a new key in `SONGS` and point a level's `song` at it. The tempo comes f
 `bpm`, and the music is scheduled from the game clock, so it always stays in time with the level,
 including Easy Mode's slower speed and checkpoint restarts.
 
-## Adding a skin
+## Characters (friends)
 
-Add a colour set to `SKINS` in `render/character.ts`. The engine uses `SKINS.sunny` today. To let
-children choose, store the chosen skin id in the save (`progress.ts`, add a field and default it in
-`normalizeSave`) and pass it to `GameEngine`.
+Pip is the starter. Finishing each level unlocks one new friend: Clover the bunny (Sunny Start),
+Sprinkles the candy kitty (Candy Bounce), Bubbles the axolotl (Underwater Rush), Coco the monkey
+(Jungle Jump) and Zip the space buddy (Neon Galaxy). Children pick who to play as from **Friends**
+on the main menu, or straight from the "New friend!" box on the level-complete screen. All friends
+share Pip's body, hitbox and animation, so they play exactly the same. Only the look changes.
+
+Unlocks aren't stored separately: a friend is unlocked when its `unlockLevel` is completed in the
+save, so old saves get their friends automatically. The choice is saved as `character`.
+
+### Adding a character
+
+Add an entry to `CHARACTERS` in `render/character.ts`:
+
+```ts
+{ id: 'pebble', name: 'Pebble', species: 'the penguin', unlockLevel: 'my-level',
+  light: '#…', base: '#…', dark: '#…', ink: '#…', cheek: '#…', accent: '#…',
+  topper: 'cat', spots: ['#fff'], whiskers: false, patch: undefined }
+```
+
+`light/base/dark` colour the body, `accent` colours the head extra (leaf, ear lining, frills,
+antenna tips) and the sparkles. `topper` picks the head extra; add a new one as a `case` in
+`drawTopper()`. A test checks there is one new character per level, so add a character when you
+add a level.
 
 ## Future ideas (where they'd go)
 
@@ -167,7 +187,7 @@ children choose, store the chosen skin id in the save (`progress.ts`, add a fiel
 ## Saved data
 
 ```ts
-{ version: 1, easyMode, musicOn, soundOn,
+{ version: 1, easyMode, musicOn, soundOn, character /* id from CHARACTERS */,
   levels: { [levelId]: { completed, stars /* bit mask */, bestRunStars, bestPercent, attempts, completions } } }
 ```
 
