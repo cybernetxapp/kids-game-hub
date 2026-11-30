@@ -1,0 +1,103 @@
+import { CATEGORIES, ITEMS, STARTER_KIT, itemById, itemsIn } from './equipment';
+import { FISH } from './fish';
+import { RARITIES, RARITY, rarityRank } from './rarity';
+import { MAX_DEPTH_M, ZONES, metresToUnits, unitsToMetres, zoneIndexAtMetres } from './zones';
+
+describe('fish data', () => {
+  it('has plenty of unique species', () => {
+    expect(FISH.length).toBeGreaterThanOrEqual(40);
+    expect(new Set(FISH.map((f) => f.id)).size).toBe(FISH.length);
+    expect(new Set(FISH.map((f) => f.name)).size).toBe(FISH.length);
+  });
+
+  it('uses every rarity, and every zone has its own species', () => {
+    for (const r of RARITIES) expect(FISH.some((f) => f.rarity === r)).toBe(true);
+    for (const z of ZONES) expect(FISH.filter((f) => f.zone === z.id).length).toBeGreaterThanOrEqual(6);
+  });
+
+  it('keeps each species in (or next to) its home zone', () => {
+    for (const f of FISH) {
+      const z = ZONES.find((x) => x.id === f.zone)!;
+      expect(f.min).toBeLessThan(f.max);
+      expect(f.min).toBeGreaterThanOrEqual(z.top - 120);
+      expect(f.max).toBeLessThanOrEqual(z.bottom + 150);
+      expect(f.value).toBeGreaterThan(0);
+      expect(f.length).toBeGreaterThan(0.5);
+      expect([1, 2, 3, 4]).toContain(f.size);
+    }
+  });
+
+  it('never leaves the sea empty: common fish swim at every depth', () => {
+    for (let m = 0; m <= MAX_DEPTH_M; m += 5) {
+      const commons = FISH.filter((f) => f.rarity === 'common' && m >= f.min && m <= f.max);
+      expect(commons.length, `no common fish at ${m} m`).toBeGreaterThan(0);
+    }
+  });
+
+  it('makes deeper fish worth more than shallow fish of the same rarity', () => {
+    for (const r of RARITIES) {
+      const list = FISH.filter((f) => f.rarity === r);
+      const byZone = ZONES.map((z) => list.filter((f) => f.zone === z.id).map((f) => f.value)).filter((v) => v.length);
+      for (let i = 1; i < byZone.length; i++) expect(Math.min(...byZone[i])).toBeGreaterThan(Math.max(...byZone[i - 1]) * 0.9);
+    }
+  });
+
+  it('gives rarer fish of the same zone higher values', () => {
+    for (const z of ZONES) {
+      const list = FISH.filter((f) => f.zone === z.id).sort((a, b) => rarityRank(a.rarity) - rarityRank(b.rarity));
+      for (let i = 1; i < list.length; i++) {
+        if (rarityRank(list[i].rarity) > rarityRank(list[i - 1].rarity)) expect(list[i].value).toBeGreaterThan(list[i - 1].value);
+      }
+    }
+  });
+
+  it('only gives glowing auras to genuinely rare fish', () => {
+    expect(RARITY.common.glow).toBe(0);
+    expect(RARITY.uncommon.glow).toBe(0);
+    expect(RARITY.mythical.glow).toBeGreaterThan(RARITY.rare.glow);
+  });
+});
+
+describe('zones', () => {
+  it('are continuous and get deeper', () => {
+    expect(ZONES[0].top).toBe(0);
+    for (let i = 1; i < ZONES.length; i++) expect(ZONES[i].top).toBe(ZONES[i - 1].bottom);
+    expect(ZONES.length).toBe(7);
+  });
+
+  it('converts depths both ways', () => {
+    for (const m of [0, 50, 100, 250, 999, 3000, 7777, 10000]) expect(unitsToMetres(metresToUnits(m))).toBeCloseTo(m, 5);
+    expect(zoneIndexAtMetres(99.9)).toBe(0);
+    expect(zoneIndexAtMetres(100)).toBe(1);
+  });
+});
+
+describe('equipment data', () => {
+  it('has unique ids and a valid starter kit', () => {
+    expect(new Set(ITEMS.map((i) => i.id)).size).toBe(ITEMS.length);
+    for (const [slot, id] of Object.entries(STARTER_KIT)) {
+      const item = itemById(id)!;
+      expect(item.category).toBe(slot);
+      expect(item.price).toBe(0);
+    }
+    for (const c of CATEGORIES) expect(itemsIn(c.id).length).toBeGreaterThan(0);
+  });
+
+  it('has a fishing line for every zone, each one reaching a new zone', () => {
+    const lines = itemsIn('line').sort((a, b) => a.price - b.price);
+    expect(lines.length).toBe(ZONES.length);
+    lines.forEach((line, i) => expect(line.depth).toBe(ZONES[i].bottom));
+  });
+
+  it('prices upgrades in a steady climb', () => {
+    for (const cat of ['line', 'rod', 'sinker', 'hook', 'bait'] as const) {
+      const list = itemsIn(cat);
+      for (let i = 1; i < list.length; i++) expect(list[i].price).toBeGreaterThan(list[i - 1].price);
+    }
+  });
+
+  it('can land every species with the best rod', () => {
+    const best = Math.max(...itemsIn('rod').map((r) => r.maxSize ?? 0));
+    for (const f of FISH) expect(f.size).toBeLessThanOrEqual(best);
+  });
+});
