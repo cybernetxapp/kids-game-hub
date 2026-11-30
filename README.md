@@ -7,8 +7,9 @@ for Android and iPhone, with player profiles, a parent area and a plug-in system
 - Everything (players, settings, progress) is stored only on the phone.
 - Works fully offline once installed, including every game.
 
-> **Games:** none are included yet. The library shows a "Games are on their way!" screen until the
-> first game is added. See **[docs/ADDING-A-GAME.md](docs/ADDING-A-GAME.md)**.
+> **Games:** [Hop Dash](src/games/hop-dash/README.md) (rhythm platformer) and
+> [My Happy Street](src/games/my-happy-street/README.md) (character creator, dress-up, dollhouse and
+> neighbourhood). To add more, see **[docs/ADDING-A-GAME.md](docs/ADDING-A-GAME.md)**.
 
 ## Quick start (computer)
 
