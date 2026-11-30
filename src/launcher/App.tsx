@@ -1,0 +1,98 @@
+import { useEffect, useState } from 'react';
+import type { GameDefinition } from '../game-system/types';
+import type { GameRegistry } from '../game-system/registry';
+import { useProfiles } from '../profiles/profileStore';
+import { settingsStore, useReducedMotion } from '../settings/settingsStore';
+import { ParentGate } from '../settings/ParentGate';
+import { ParentArea } from '../settings/ParentArea';
+import { isStandalone } from '../settings/pwaStatus';
+import { ErrorBoundary } from '../components/ErrorBoundary';
+import { Button } from '../components/Button';
+import { goHome, openFromHome, useRoute } from './router';
+import { HomeScreen } from './HomeScreen';
+import { PlayScreen } from './PlayScreen';
+import { Welcome } from './Welcome';
+import { uiSounds } from './uiSounds';
+
+function requestGameFullscreen() {
+  if (!settingsStore.get().fullScreenGames || isStandalone() || document.fullscreenElement) return;
+  const el = document.documentElement as HTMLElement & { requestFullscreen?: HTMLElement['requestFullscreen'] };
+  void el.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {
+    /* not allowed or unsupported (e.g. iPhone) — play in the normal window */
+  });
+}
+
+export function App({ registry }: { registry: GameRegistry }) {
+  const route = useRoute();
+  const { profiles, active } = useProfiles();
+  const reducedMotion = useReducedMotion();
+  const [parentUnlocked, setParentUnlocked] = useState(false);
+
+  // One switch for all animations, driven by the setting and the phone's preference.
+  useEffect(() => {
+    document.documentElement.dataset.motion = reducedMotion ? 'reduced' : 'full';
+  }, [reducedMotion]);
+
+  // Re-lock the grown-ups area whenever it is left.
+  useEffect(() => {
+    if (route.name !== 'parent') setParentUnlocked(false);
+  }, [route.name]);
+
+  const launch = (game: GameDefinition) => {
+    uiSounds.open();
+    requestGameFullscreen();
+    openFromHome({ name: 'play', gameId: game.id });
+  };
+
+  let screen;
+  if (route.name === 'parent') {
+    screen = parentUnlocked ? (
+      <ParentArea registry={registry} onDone={goHome} />
+    ) : (
+      <ParentGate onPass={() => setParentUnlocked(true)} onCancel={goHome} />
+    );
+  } else if (!active) {
+    // First run (or every player was deleted): a grown-up adds a player.
+    screen = <Welcome />;
+  } else if (route.name === 'play') {
+    screen = <PlayScreen registry={registry} gameId={route.gameId} player={active} onExit={goHome} />;
+  } else {
+    screen = (
+      <HomeScreen
+        registry={registry}
+        player={active}
+        playerCount={profiles.length}
+        onPlay={launch}
+        onOpenParent={() => openFromHome({ name: 'parent' })}
+      />
+    );
+  }
+
+  return (
+    <ErrorBoundary
+      fallback={(reset) => (
+        <div className="not-found" role="alert">
+          <div className="not-found__emoji" aria-hidden="true">
+            🙈
+          </div>
+          <h1>Oops! Something went wrong.</h1>
+          <Button
+            variant="primary"
+            size="lg"
+            icon="home"
+            onClick={() => {
+              goHome();
+              reset();
+            }}
+          >
+            Back to games
+          </Button>
+        </div>
+      )}
+    >
+      <div className="screen" key={route.name}>
+        {screen}
+      </div>
+    </ErrorBoundary>
+  );
+}

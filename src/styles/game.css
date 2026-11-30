@@ -1,0 +1,250 @@
+/* ==========================================================================
+   Game host: stage, loading, errors, pause menu, rotate prompt
+   ========================================================================== */
+.game-host {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: var(--game-bg);
+  overflow: hidden;
+}
+
+/* The game's own space. Fills the screen; games handle safe areas via the CSS env() values. */
+.game-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  background: var(--game-bg);
+  color: #fff;
+}
+.game-mount {
+  position: absolute;
+  inset: 0;
+}
+.game-host[data-phase='running'] .game-stage {
+  animation: fade-in 0.35s ease-out both;
+}
+.game-host:not([data-phase='running']) .game-stage {
+  visibility: hidden;
+}
+
+/* ---- Loading ------------------------------------------------------------ */
+.game-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 24px;
+  color: #fff;
+  background: radial-gradient(circle at 50% 40%, rgba(255, 255, 255, 0.25), transparent 60%), var(--game-bg);
+}
+.game-loading__art {
+  width: min(56vw, 240px);
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: var(--radius-lg);
+  border: 6px solid #fff;
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.25);
+  animation: loading-pop 0.6s var(--ease-bounce) both, bob 1.6s ease-in-out 0.6s infinite;
+}
+.game-loading__title {
+  font-size: clamp(1.6rem, 6vw, 2.3rem);
+  font-weight: 700;
+  text-shadow: 0 3px 0 rgba(0, 0, 0, 0.15);
+  text-align: center;
+}
+@keyframes loading-pop {
+  from {
+    transform: scale(0.3) rotate(-8deg);
+    opacity: 0;
+  }
+}
+@keyframes bob {
+  50% {
+    transform: translateY(-8px);
+  }
+}
+.loading-dots {
+  display: flex;
+  gap: 10px;
+}
+.loading-dots i {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  animation: dot 1s ease-in-out infinite;
+}
+.loading-dots i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.loading-dots i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+@keyframes dot {
+  50% {
+    transform: translateY(-10px);
+    opacity: 0.6;
+  }
+}
+
+/* ---- Home / pause button (always in the same place) --------------------- */
+.game-home-btn {
+  position: absolute;
+  z-index: 20;
+  top: calc(var(--safe-top) + 12px);
+  left: calc(var(--safe-left) + 12px);
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border: 3px solid rgba(255, 255, 255, 0.9);
+  border-radius: 50%;
+  background: rgba(43, 30, 92, 0.45);
+  color: #fff;
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+  transition: transform 0.15s var(--ease-bounce);
+}
+.game-home-btn:active {
+  transform: scale(0.88);
+}
+
+.pause-menu .sheet__body {
+  gap: 16px;
+}
+.pause-menu__game {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.pause-menu__game img {
+  width: 84px;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 14px;
+  background: var(--game-bg, var(--surface-2));
+}
+.pause-menu__title {
+  font-size: 1.3rem;
+  font-weight: 700;
+}
+.pause-menu__player {
+  color: var(--ink-soft);
+}
+
+/* ---- Error -------------------------------------------------------------- */
+.game-error {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: calc(var(--safe-top) + 20px) 24px calc(var(--safe-bottom) + 20px);
+  text-align: center;
+  background: var(--bg);
+  overflow-y: auto;
+}
+.game-error__emoji {
+  font-size: 5rem;
+  animation: bob 2s ease-in-out infinite;
+}
+.game-error__title {
+  font-size: 1.8rem;
+}
+.game-error__text {
+  color: var(--ink-soft);
+  font-size: 1.15rem;
+}
+.game-error__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+.game-error__details {
+  margin-top: 12px;
+  max-width: 480px;
+  color: var(--ink-soft);
+  font-size: 0.85rem;
+}
+.game-error__details code {
+  display: block;
+  margin-top: 6px;
+  word-break: break-word;
+  user-select: text;
+}
+
+/* ---- Rotate prompt ------------------------------------------------------ */
+.rotate-prompt {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+  padding: 24px;
+  background: rgba(43, 30, 92, 0.94);
+  color: #fff;
+  font-size: 1.5rem;
+  font-weight: 700;
+  text-align: center;
+}
+.rotate-prompt__phone {
+  width: 70px;
+  height: 120px;
+  border: 6px solid #fff;
+  border-radius: 16px;
+  position: relative;
+}
+.rotate-prompt__phone::after {
+  content: '';
+  position: absolute;
+  bottom: 6px;
+  left: 50%;
+  width: 16px;
+  height: 4px;
+  margin-left: -8px;
+  border-radius: 2px;
+  background: #fff;
+}
+.rotate-prompt__phone--to-landscape {
+  animation: rotate-to-landscape 2s ease-in-out infinite;
+}
+.rotate-prompt__phone--to-portrait {
+  animation: rotate-to-portrait 2s ease-in-out infinite;
+}
+@keyframes rotate-to-landscape {
+  0%,
+  20% {
+    transform: rotate(0);
+  }
+  60%,
+  100% {
+    transform: rotate(-90deg);
+  }
+}
+@keyframes rotate-to-portrait {
+  0%,
+  20% {
+    transform: rotate(-90deg);
+  }
+  60%,
+  100% {
+    transform: rotate(0);
+  }
+}

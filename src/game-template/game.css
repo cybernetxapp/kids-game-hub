@@ -1,0 +1,86 @@
+/*
+ * Scope every rule under your game's root class so styles never leak into the launcher
+ * or other games. Rename `.tpl-game` to something unique for your game.
+ */
+.tpl-game {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  /* Respect notches/home bars, and keep the top-left corner clear for the hub's pause button. */
+  padding: calc(env(safe-area-inset-top) + 80px) calc(env(safe-area-inset-right) + 16px)
+    calc(env(safe-area-inset-bottom) + 16px) calc(env(safe-area-inset-left) + 16px);
+  overflow-y: auto;
+  /*
+   * For a drag/swipe play area (canvas, board...), set `touch-action: none` on THAT element
+   * so gestures reach the game instead of scrolling. Leave scrollable screens like this one alone.
+   */
+  font-family: inherit;
+  color: #fff;
+  text-align: center;
+}
+.tpl-game__card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  max-width: 460px;
+}
+.tpl-game__hello {
+  font-size: 1.4rem;
+  font-weight: 600;
+}
+.tpl-game__title {
+  font-size: 2.4rem;
+  text-shadow: 0 3px 0 rgba(0, 0, 0, 0.15);
+}
+.tpl-game__note {
+  opacity: 0.9;
+}
+.tpl-game__stars {
+  padding: 10px 22px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+.tpl-game__row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+.tpl-game__btn {
+  min-height: 56px;
+  padding: 10px 22px;
+  border: 0;
+  border-radius: 999px;
+  background: #ffc83d;
+  color: #2b1e5c;
+  font: inherit;
+  font-size: 1.1rem;
+  font-weight: 700;
+  box-shadow: 0 5px 0 rgba(0, 0, 0, 0.15);
+}
+.tpl-game__btn:active {
+  transform: translateY(3px);
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.15);
+}
+.tpl-game__btn--light {
+  background: #fff;
+}
+.tpl-game__facts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9rem;
+}
+.tpl-game__facts li {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.15);
+}
