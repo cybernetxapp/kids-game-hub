@@ -424,26 +424,46 @@ export function Room({ houseId, room }: { houseId: string; room: RoomId }) {
   };
 
   // ---- pointer: new item from catalogue ----
+  /**
+   * Catalogue tiles: a TAP adds the item, dragging UP into the room places it where it's dropped,
+   * and a sideways swipe only scrolls the catalogue (it never adds anything).
+   */
   const startNewPointer = (def: FurnitureDef) => (e: React.PointerEvent) => {
     const start = { x: e.clientX, y: e.clientY };
-    let moved = false;
-    const move = (ev: PointerEvent) => {
-      if (!moved && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > 14 && ev.clientY < start.y - 6) moved = true;
-      if (moved) {
-        const p = toStage(ev.clientX, ev.clientY);
-        const c = clampItem(def, p.x, p.y + def.h / 3);
-        setDrag({ kind: 'new', id: def.id, x: c.x, y: c.y });
-      }
-    };
-    const up = (ev: PointerEvent) => {
+    let mode: 'pending' | 'drag' | 'scroll' = 'pending';
+    const stop = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
-      window.removeEventListener('pointercancel', up);
+      window.removeEventListener('pointercancel', cancel);
+    };
+    const move = (ev: PointerEvent) => {
+      const dx = ev.clientX - start.x;
+      const dy = ev.clientY - start.y;
+      if (mode === 'pending') {
+        if (Math.abs(dx) > 10 && Math.abs(dx) >= Math.abs(dy)) {
+          mode = 'scroll';
+          stop();
+          return;
+        }
+        if (dy < -14 && Math.abs(dy) > Math.abs(dx)) mode = 'drag';
+        else return;
+      }
+      const p = toStage(ev.clientX, ev.clientY);
+      const c = clampItem(def, p.x, p.y + def.h / 3);
+      setDrag({ kind: 'new', id: def.id, x: c.x, y: c.y });
+    };
+    const cancel = () => {
+      stop();
       setDrag(null);
-      if (!moved) {
-        addItem(def);
+    };
+    const up = (ev: PointerEvent) => {
+      stop();
+      setDrag(null);
+      if (mode === 'pending') {
+        if (Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 10) addItem(def);
         return;
       }
+      if (mode !== 'drag') return;
       const rect = svgRef.current!.getBoundingClientRect();
       if (ev.clientY > rect.bottom || ev.clientY < rect.top) return;
       const p = toStage(ev.clientX, ev.clientY);
@@ -451,7 +471,7 @@ export function Room({ houseId, room }: { houseId: string; room: RoomId }) {
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
-    window.addEventListener('pointercancel', up);
+    window.addEventListener('pointercancel', cancel);
   };
 
   // ---- events (party, photo, meal, birthday) ----

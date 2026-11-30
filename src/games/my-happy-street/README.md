@@ -22,7 +22,7 @@ Web Audio, so there are no image or audio files to download and the game works f
 
 ```
 my-happy-street/
-  game.config.ts          hub registration (orientation 'any': adapts to portrait and landscape)
+  game.config.ts          hub registration (orientation 'landscape', like Hop Dash)
   index.ts                entry (defineReactGame) + styles
   MyHappyStreet.tsx       root: World state, saving, pause, audio, screen routing
   game.css                character animation (joint rotations) and pause/calm rules
@@ -58,7 +58,7 @@ my-happy-street/
 | Pause / back to games | Uses the hub's pause button and return home. On pause the `.mhs-paused` class freezes every CSS animation and the audio context is suspended. The top-left 88 px are kept clear for the pause button. |
 | Sound & music | Plays only if the hub setting **and** the in-game toggle (menu → settings) are on. Silent while paused; the AudioContext is closed when the game closes. Unlocked on the first tap. |
 | Calm motion | `settings.reducedMotion` adds `.mhs-calm`: no idle bobbing, confetti, drifting clouds or screen transitions, and the creator skips its little twirl after each change. |
-| Orientation | `orientation: 'any'`. Landscape shows whole rooms; portrait zooms rooms in and the child pans sideways; creator/wardrobe stack vertically. Layout follows `ResizeObserver`. |
+| Orientation | `orientation: 'landscape'`: the hub locks the screen or shows its "turn your phone" prompt and pauses. Layouts still adapt to any size (and keep a portrait fallback for browsers that can't lock), following `ResizeObserver`. |
 | Offline | No network requests, no remote images or fonts. The JS/CSS chunk and thumbnail are precached by the hub's service worker. |
 
 ## The character system (most important part)

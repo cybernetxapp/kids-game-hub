@@ -33,7 +33,7 @@ describe('My Happy Street — registration', () => {
   it('has a valid definition that matches its folder', () => {
     expect(validateGameDefinition(config, folderName)).toEqual([]);
     expect(config.id).toBe('my-happy-street');
-    expect(config.orientation).toBe('any');
+    expect(config.orientation).toBe('landscape');
     expect(config.status).toBe('available');
   });
 });
@@ -300,6 +300,44 @@ describe('playing the game', () => {
     room = loadWorld(mock.sdk.progress.load()).houses[0].rooms.living;
     expect(room.items.length).toBe(before);
     expect(room.wallpaper).toBe(w.houses[0].rooms.living.wallpaper);
+    vi.useRealTimers();
+  });
+
+  it('swiping through the catalogue never adds furniture', async () => {
+    vi.useFakeTimers();
+    const mock = createMockSdk({ gameId: 'my-happy-street' });
+    const w = worldWith(['Nina']);
+    mock.sdk.progress.save(w);
+    render(<MyHappyStreet sdk={mock.sdk} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+    const house = screen.getByRole('button', { name: "Nina's House" });
+    fireEvent.pointerDown(house);
+    fireEvent.pointerUp(house);
+    fireEvent.click(screen.getByRole('button', { name: /go inside/i }));
+    await act(async () => {
+      vi.advanceTimersByTime(3500);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Decorate' }));
+    const tile = screen.getByRole('button', { name: 'Add Armchair' });
+    // sideways swipe that ends normally
+    fireEvent.pointerDown(tile, { clientX: 200, clientY: 500 });
+    fireEvent.pointerMove(window, { clientX: 150, clientY: 502 });
+    fireEvent.pointerUp(window, { clientX: 80, clientY: 503 });
+    // swipe the browser takes over for scrolling
+    fireEvent.pointerDown(tile, { clientX: 200, clientY: 500 });
+    fireEvent.pointerCancel(window);
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
+    const count = () => loadWorld(mock.sdk.progress.load()).houses[0].rooms.living.items.length;
+    expect(count()).toBe(w.houses[0].rooms.living.items.length);
+    // a real tap still adds it
+    fireEvent.pointerDown(tile, { clientX: 200, clientY: 500 });
+    fireEvent.pointerUp(window, { clientX: 202, clientY: 501 });
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(count()).toBe(w.houses[0].rooms.living.items.length + 1);
     vi.useRealTimers();
   });
 

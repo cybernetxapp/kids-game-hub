@@ -8,11 +8,11 @@ export default defineGame({
   thumbnail,
   category: 'creative',
   ageRange: { min: 4, max: 9 },
-  version: '1.0.0',
+  version: '1.0.1',
   status: 'available',
-  // The street and houses are wide, but the creator and wardrobe also work upright,
-  // so the game adapts to whichever way the device is held.
-  orientation: 'any',
+  // The street and rooms are wide scenes, so (like Hop Dash) the hub locks landscape or shows
+  // its "turn your phone" prompt.
+  orientation: 'landscape',
   theme: { background: '#FFB8D6', accent: '#7C5CFF' },
   order: 2,
   load: () => import('./index'),

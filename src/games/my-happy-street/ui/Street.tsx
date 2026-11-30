@@ -384,11 +384,15 @@ export function Street({ focusX, celebrate }: { focusX?: number; celebrate?: str
           ) : null;
         })}
         {/* street ends */}
-        <Tree kind="round" x={STREET.margin - 260} />
+        <g transform={`translate(0 ${STREET.ground})`}>
+          <Tree kind="round" x={STREET.margin - 260} />
+        </g>
         <g transform={`translate(${STREET.margin - 160} ${STREET.ground + 30})`}>
           <WelcomeSign />
         </g>
-        <Tree kind="blossom" x={STREET_W - STREET.margin + 200} />
+        <g transform={`translate(0 ${STREET.ground})`}>
+          <Tree kind="blossom" x={STREET_W - STREET.margin + 200} />
+        </g>
         {/* residents */}
         {sorted.map(residentNode)}
       </svg>
