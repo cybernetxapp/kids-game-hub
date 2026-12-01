@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8FD8FF"/>
+      <stop offset="0.6" stop-color="#CFF2FF"/>
+      <stop offset="1" stop-color="#F2FBE0"/>
+    </linearGradient>
+    <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7CC45A"/>
+      <stop offset="1" stop-color="#4E9A34"/>
+    </linearGradient>
+    <linearGradient id="shell" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8A5A3A"/>
+      <stop offset="1" stop-color="#4A2C1A"/>
+    </linearGradient>
+    <radialGradient id="sun" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#FFF6C8"/>
+      <stop offset="1" stop-color="#FFF6C8" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="pow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="0.5" stop-color="#FFE04A"/>
+      <stop offset="1" stop-color="#FFB020" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="800" height="600" fill="url(#sky)"/>
+  <circle cx="660" cy="110" r="150" fill="url(#sun)"/>
+  <!-- giant grass and daisies -->
+  <g fill="#9FD27A">
+    <path d="M30 420 Q50 200 90 120 Q70 260 70 420Z"/>
+    <path d="M120 420 Q150 260 220 170 Q170 300 160 420Z"/>
+    <path d="M640 420 Q650 250 720 150 Q690 300 690 420Z"/>
+    <path d="M740 420 Q760 280 800 220 L800 420Z"/>
+  </g>
+  <g stroke="#5FA840" stroke-width="9" fill="none" stroke-linecap="round">
+    <path d="M260 420 Q250 300 270 210"/>
+    <path d="M560 420 Q575 320 560 240"/>
+  </g>
+  <g fill="#FFFFFF">
+    <ellipse cx="270" cy="205" rx="44" ry="12"/>
+    <ellipse cx="270" cy="205" rx="12" ry="40"/>
+    <ellipse cx="270" cy="205" rx="34" ry="30" transform="rotate(45 270 205)"/>
+    <ellipse cx="270" cy="205" rx="34" ry="30" transform="rotate(-45 270 205)"/>
+    <ellipse cx="560" cy="236" rx="38" ry="11"/>
+    <ellipse cx="560" cy="236" rx="11" ry="34"/>
+    <ellipse cx="560" cy="236" rx="29" ry="26" transform="rotate(45 560 236)"/>
+    <ellipse cx="560" cy="236" rx="29" ry="26" transform="rotate(-45 560 236)"/>
+  </g>
+  <circle cx="270" cy="205" r="14" fill="#FFC83A"/>
+  <circle cx="560" cy="236" r="12" fill="#FFC83A"/>
+  <rect y="400" width="800" height="200" fill="url(#ground)"/>
+  <g fill="#5FAE40">
+    <path d="M0 410 L20 380 L35 410 L55 372 L70 410 L95 385 L110 410Z"/>
+    <path d="M690 410 L710 378 L726 410 L748 370 L766 410 L790 384 L800 410Z"/>
+  </g>
+  <!-- impact burst between the fighters -->
+  <circle cx="400" cy="330" r="110" fill="url(#pow)"/>
+  <g fill="#FFFFFF" opacity="0.95">
+    <path d="M400 250 L412 310 L470 300 L420 335 L455 385 L400 350 L350 390 L378 335 L330 305 L388 310Z"/>
+  </g>
+  <!-- rhinoceros beetle (left, facing right) -->
+  <g transform="translate(225 455)">
+    <ellipse cx="0" cy="8" rx="130" ry="18" fill="#3A7A2A" opacity="0.45"/>
+    <g stroke="#2A1A10" stroke-width="12" stroke-linecap="round" fill="none">
+      <path d="M-40 -50 Q-70 -20 -90 0"/>
+      <path d="M10 -48 Q-5 -20 -20 2"/>
+      <path d="M50 -45 Q70 -20 85 0"/>
+    </g>
+    <path d="M-120 -60 A110 80 0 0 1 90 -70 L90 -40 Q0 -20 -120 -40Z" fill="url(#shell)" stroke="#2A1A10" stroke-width="7"/>
+    <path d="M70 -110 Q-20 -150 -115 -60" stroke="#2A1A10" stroke-width="5" fill="none" opacity="0.6"/>
+    <ellipse cx="-30" cy="-110" rx="55" ry="18" fill="#FFFFFF" opacity="0.3"/>
+    <ellipse cx="100" cy="-80" rx="45" ry="38" fill="#3A2A20" stroke="#2A1A10" stroke-width="7"/>
+    <ellipse cx="148" cy="-62" rx="30" ry="26" fill="#2E2A2E" stroke="#1A1416" stroke-width="7"/>
+    <path d="M150 -80 Q205 -85 190 -190 Q175 -120 140 -92Z" fill="#4A3A30" stroke="#1A1416" stroke-width="7" stroke-linejoin="round"/>
+    <circle cx="158" cy="-68" r="13" fill="#FFFFFF" stroke="#1A1416" stroke-width="3"/>
+    <circle cx="163" cy="-67" r="7.5" fill="#1E1A2A"/>
+    <circle cx="160" cy="-71" r="2.6" fill="#FFFFFF"/>
+    <g stroke="#3A2418" stroke-width="13" stroke-linecap="round" fill="none">
+      <path d="M-50 -38 Q-80 -10 -100 4"/>
+      <path d="M10 -35 Q0 -10 -5 4"/>
+      <path d="M70 -40 Q100 -15 115 4"/>
+    </g>
+  </g>
+  <!-- praying mantis (right, facing left) -->
+  <g transform="translate(590 455) scale(-1 1)">
+    <ellipse cx="-10" cy="8" rx="110" ry="16" fill="#3A7A2A" opacity="0.45"/>
+    <g stroke="#4E8E2E" stroke-width="7" stroke-linecap="round" fill="none">
+      <path d="M-20 -70 Q-50 -40 -70 2"/>
+      <path d="M-60 -70 Q-100 -40 -120 2"/>
+      <path d="M0 -78 Q30 -40 45 2"/>
+    </g>
+    <path d="M-10 -95 Q-120 -110 -170 -60 Q-120 -50 -10 -70Z" fill="#79C24A" stroke="#3E6E22" stroke-width="6"/>
+    <path d="M-30 -110 Q-130 -125 -165 -75" stroke="#B8E07A" stroke-width="5" fill="none"/>
+    <path d="M-15 -85 Q5 -160 40 -205" stroke="#3E6E22" stroke-width="26" stroke-linecap="round" fill="none"/>
+    <path d="M-15 -85 Q5 -160 40 -205" stroke="#6AB83E" stroke-width="18" stroke-linecap="round" fill="none"/>
+    <path d="M15 -238 Q45 -252 75 -238 L52 -192 Q45 -184 38 -192Z" fill="#79C24A" stroke="#3E6E22" stroke-width="6" stroke-linejoin="round"/>
+    <circle cx="65" cy="-236" r="17" fill="#E4F6B0" stroke="#3E6E22" stroke-width="4"/>
+    <circle cx="71" cy="-235" r="9" fill="#1E1A2A"/>
+    <circle cx="67" cy="-240" r="3.2" fill="#FFFFFF"/>
+    <path d="M35 -250 Q55 -300 100 -310" stroke="#3E6E22" stroke-width="4" fill="none" stroke-linecap="round"/>
+    <path d="M30 -175 L95 -205 L130 -150" stroke="#3E6E22" stroke-width="17" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <path d="M30 -175 L95 -205 L130 -150" stroke="#6AB83E" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <path d="M30 -160 L90 -175 L120 -130" stroke="#3E6E22" stroke-width="15" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <path d="M30 -160 L90 -175 L120 -130" stroke="#79C24A" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  </g>
+  <!-- little dragonfly and bee buzzing above -->
+  <g transform="translate(150 120) rotate(-8)">
+    <ellipse cx="0" cy="-10" rx="40" ry="9" fill="#DDF2FF" opacity="0.85" transform="rotate(-25)"/>
+    <ellipse cx="-6" cy="-6" rx="38" ry="8" fill="#DDF2FF" opacity="0.75" transform="rotate(20)"/>
+    <path d="M-10 0 L-80 6" stroke="#2F8FE0" stroke-width="8" stroke-linecap="round"/>
+    <ellipse cx="0" cy="0" rx="13" ry="10" fill="#5CC45A" stroke="#1A2A44" stroke-width="3"/>
+    <circle cx="16" cy="-2" r="10" fill="#4ACF7A" stroke="#1A2A44" stroke-width="3"/>
+  </g>
+  <g transform="translate(470 120)">
+    <ellipse cx="-6" cy="-20" rx="20" ry="10" fill="#E6F4FF" opacity="0.85" transform="rotate(-30)"/>
+    <ellipse cx="-14" cy="4" rx="24" ry="19" fill="#F2B705" stroke="#3A2A12" stroke-width="4"/>
+    <path d="M-24 -12 v32 M-10 -14 v36" stroke="#3A2A12" stroke-width="6"/>
+    <circle cx="14" cy="2" r="13" fill="#5A3A12" stroke="#3A2A12" stroke-width="4"/>
+    <circle cx="18" cy="-1" r="5.5" fill="#FFFFFF"/>
+    <circle cx="20" cy="-1" r="3" fill="#1E1A2A"/>
+  </g>
+  <!-- tokens -->
+  <g transform="translate(690 520)">
+    <circle r="34" fill="#F2A300"/>
+    <circle r="28" fill="#FFD24A" stroke="#E89A00" stroke-width="3"/>
+    <ellipse cx="0" cy="4" rx="11" ry="13" fill="#C87A00"/>
+    <circle cx="0" cy="-11" r="6" fill="#C87A00"/>
+  </g>
+</svg>

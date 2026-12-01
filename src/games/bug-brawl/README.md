@@ -1,0 +1,55 @@
+# Bug Brawl: Backyard Champions
+
+A real-time insect battle RPG. Children collect real insect species, level them up to 30,
+choose skills, dress them up and battle through a six-tier championship to the legendary
+Ancient Rhinoceros Beetle. Battles are cartoony: losers get dizzy and wander off, nothing is
+ever lost.
+
+## Folder map
+
+| Path | What it is |
+| --- | --- |
+| `data/classes.ts` | The 6 combat classes: base stats, movement, basic/heavy attack, dodge, skill tree |
+| `data/species.ts` | Every insect (19 playable, 24 opponents, 5 champions): art params, facts, abilities, unlock rule |
+| `data/abilities.ts` | All abilities as data (`kind` + numbers) |
+| `data/opponents.ts` | AI opponents: personality, abilities, champion phases |
+| `data/arenas.ts`, `data/campaign.ts` | 5 arenas with props, 6 tiers / 35 battles |
+| `data/cosmetics.ts`, `data/achievements.ts` | 80+ cosmetics in 12 slots, 22 awards |
+| `engine/battle.ts` | Fixed-step (60 Hz) combat simulation, no drawing |
+| `engine/ai.ts` | Opponent brains (also plays the player in sims) |
+| `engine/rules.ts` | XP curve, stats per level, ability unlocks, skill-tree patches |
+| `engine/sim.ts` | Headless battles for tests |
+| `progress/save.ts` | Per-child save, rewards, unlocks, shop, wardrobe, skills (pure functions) |
+| `render/` | Procedural insect art (`insectArt.ts`), cosmetics, arenas, renderer, battle runner |
+| `audio/Sound.ts` | Synthesised music and effects (no audio files) |
+| `ui/` | React screens |
+
+## Adding content
+
+- **Insect:** add a `SPECIES` entry with `playable` (class, `special1`/`defense`/`special2`,
+  `unlock`, `fxColor`). Art comes from `art` (pick a `plan` and colours/horn/pattern).
+- **Ability:** add to `ABILITIES`. Existing kinds: charge, leap, slam, flurry, projectile,
+  cloud, buff, shield, heal, summon, trap, counter, dash. A new kind needs a case in
+  `Battle.beginActive` / `activeAbility` and `ai.ts#goodIdea`.
+- **Class:** add to `ClassId` and `CLASSES` (stats, movement, basic, heavy, dodge, 3 skill rows).
+  New skill flags are read in `battle.ts`.
+- **Opponent / champion:** add to `OPPONENTS` (champions get `phases`), then use it in `BATTLES`.
+- **Arena:** add to `ARENAS`, and a backdrop case in `render/arenaArt.ts#paintBackdrop`.
+- **Cosmetic:** add to `COSMETICS`; head/neck/back art lives in `render/cosmeticArt.ts`.
+
+Cosmetics are purely visual; a test plays the same seeded battle with and without cosmetics
+and checks the result is identical.
+
+## Testing
+
+```powershell
+npx vitest run src/games/bug-brawl
+```
+
+`engine/balance.test.ts` plays every campaign battle with one bug of each class at the
+suggested level, checks Easy Mode lets a beginner beat the final champion, compares class
+power, and plays the whole championship from a fresh save.
+
+In the browser (dev only): `__bugBrawl.give(500)` adds tokens, `__bugBrawl.set({...})` patches
+the save, and during a battle `__bugBattle.battle.setAutoplay(true)` lets the AI play.
+Test saves live in localStorage under `kgh.progress.<profile>.bug-brawl`.
