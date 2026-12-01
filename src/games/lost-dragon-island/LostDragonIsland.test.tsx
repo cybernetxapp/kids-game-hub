@@ -5,6 +5,8 @@ import config from './game.config';
 import { SPECIES } from './data/dragons';
 import * as L from './engine/logic';
 import { defaultSave, type LdiSave } from './engine/state';
+import { SitePanel, type SiteActions } from './ui/SitePanel';
+import { HOP_TIME, flightHeight, hop } from './render/dragonArt';
 
 const folderName = import.meta.url.split('?')[0].split('/').slice(-2, -1)[0];
 
@@ -175,6 +177,35 @@ describe('Lost Dragon Island', () => {
     act(() => mock.pause());
     act(() => mock.resume());
     expect(mock.errors).toEqual([]);
+  });
+
+  it('only builds a habitat after choosing one and pressing Build', () => {
+    const s = started((x) => ({ ...x, res: { ...x.res, gold: 9999, wood: 999, stone: 999 } }));
+    const build = vi.fn();
+    const actions = new Proxy({ build } as unknown as SiteActions, { get: (t, k) => (t as unknown as Record<string, unknown>)[k as string] ?? (() => {}) });
+    render(<SitePanel save={s} island="lost" siteId="plotA" now={Date.now()} actions={actions} onClose={() => {}} />);
+    expect(screen.queryByRole('button', { name: /^Build / })).toBeNull();
+    // a locked habitat can be looked at but not built
+    fireEvent.click(screen.getByRole('radio', { name: /Storm Habitat/ }));
+    expect(screen.getByRole('button', { name: 'Build Storm Habitat' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('radio', { name: 'Fire Habitat' }));
+    expect(build).not.toHaveBeenCalled();
+    expect(screen.getByRole('radio', { name: 'Fire Habitat' })).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Build Fire Habitat' }));
+    expect(build).toHaveBeenCalledWith('plotA', 'fire');
+  });
+
+  it('jumps and flies smoothly: no sudden pops in height or squash', () => {
+    let prev = hop(0);
+    for (let k = 0.01; k <= HOP_TIME * 2; k += 0.01) {
+      const h = hop(k);
+      expect(Math.abs(h.z - prev.z)).toBeLessThan(0.1);
+      expect(Math.abs(h.squash - prev.squash)).toBeLessThan(0.15);
+      prev = h;
+    }
+    expect(flightHeight(0, 3)).toBe(0);
+    expect(flightHeight(1.5, 3)).toBe(1);
+    expect(flightHeight(3, 3)).toBe(0);
   });
 
   it('restores the exact world when reopened', () => {

@@ -6,7 +6,7 @@ import { islandById, type IslandId } from '../data/islands';
 import { FOODS, type FoodId } from '../data/resources';
 import * as L from '../engine/logic';
 import type { LdiSave } from '../engine/state';
-import { drawDragon, dragonHeight, dragonScale, type DragonPose } from '../render/dragonArt';
+import { HOP_TIME, drawDragon, dragonHeight, dragonScale, flightHeight, hop, type DragonPose } from '../render/dragonArt';
 import { DragonPic, ResIcon, Stars } from './art';
 import { Icon, type IconName } from './icons';
 import { Bar, Btn, ElementBadge, Panel } from './kit';
@@ -32,11 +32,20 @@ const CARE: { action: L.CareAction; label: string; icon: IconName }[] = [
   { action: 'special', label: 'Magic', icon: 'magic' },
 ];
 
+const ACTION_TIME = 3.2;
+
+/** Four bouncy hops, then standing still (the portrait's jump). */
+function hops(k: number): Partial<DragonPose> {
+  if (k >= HOP_TIME * 4) return { happy: 0.8 };
+  const h = hop(k);
+  return { lift: h.z * 0.16, squash: h.squash, happy: 0.8 };
+}
+
 /** Pose for the big portrait while an action plays. */
 function poseFor(action: string | null, since: number, canFly: boolean): (t: number) => Partial<DragonPose> {
   return (t) => {
     const k = t - since;
-    if (!action || k > 3.2) return { look: Math.sin(t * 0.7) * 0.3, blink: t % 4 > 3.85 };
+    if (!action || k > ACTION_TIME) return { look: Math.sin(t * 0.7) * 0.3, blink: t % 4 > 3.85 };
     switch (action) {
       case 'pet':
         return { happy: 1, blink: true };
@@ -47,9 +56,12 @@ function poseFor(action: string | null, since: number, canFly: boolean): (t: num
       case 'dance':
         return { happy: 1, look: Math.sin(k * 8) * 0.7, squash: Math.sin(k * 16) * 0.3 };
       case 'jump':
-        return { squash: Math.sin(k * 7) > 0 ? 0.9 : -0.5, happy: 0.8 };
-      case 'fly':
-        return canFly ? { fly: 1, happy: 0.5 } : { squash: Math.sin(k * 10) * 0.8, happy: 1 };
+        return hops(k);
+      case 'fly': {
+        if (!canFly) return hops(k);
+        const h = flightHeight(k, ACTION_TIME);
+        return { fly: Math.min(1, h * 3), lift: h * (0.15 + Math.sin(k * 5) * 0.02), happy: 0.5 };
+      }
       case 'sleep':
         return { sleep: 1 };
       case 'stretch':

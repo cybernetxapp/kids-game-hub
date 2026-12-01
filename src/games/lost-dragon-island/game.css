@@ -737,6 +737,22 @@
   border-color: #ffb300;
   background: #fff8dc;
 }
+.lost-dragon-island .ldi-build__card.is-picked {
+  border-color: #3fae4a;
+  background: #ecffe6;
+  box-shadow: 0 0 0 3px #a6e39b, 0 4px 0 #8cc983;
+  transform: translateY(-2px);
+}
+.lost-dragon-island .ldi-build__confirm {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 0 2px;
+  background: linear-gradient(transparent, var(--paper) 30%);
+}
 .lost-dragon-island .ldi-build__flag {
   position: absolute;
   top: -10px;

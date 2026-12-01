@@ -9,7 +9,7 @@ import type { LdiSave } from '../engine/state';
 import { drawBuilding, drawCave, drawForage, drawHabitat, drawObstacle, drawPlot, farmFieldRects, hatcheryNests, sparkleStar } from './buildingArt';
 import { clamp, ease, lerp, rgba } from './color';
 import { drawDecor, drawTree } from './decorArt';
-import { drawDragon, dragonHeight, dragonScale, mouthPoint, type DragonPose } from './dragonArt';
+import { HOP_TIME, drawDragon, dragonHeight, dragonScale, flightHeight, hop, mouthPoint, type DragonPose } from './dragonArt';
 import { drawEgg } from './eggArt';
 import { drawResourceIcon } from './icons';
 import { Particles, type FxKind } from './particles';
@@ -81,6 +81,12 @@ interface Actor {
   buddy: string | null;
   work: { x: number; y: number; until: number; kind: string } | null;
   growPop: number;
+  /** World time the current jump or flight began. */
+  since: number;
+  /** Current squash for hops (-1..1). */
+  squash: number;
+  /** The loop a flight circles: centre, radii, starting angle and how long it lasts. */
+  flight: { cx: number; cy: number; rx: number; ry: number; a0: number; total: number } | null;
 }
 
 interface RestoreFx {
@@ -340,10 +346,31 @@ export class World {
         a.timer = 2.5;
         break;
       default:
-        a.mode = (['jump', 'dance', 'fly', 'sleep', 'stretch', 'special', 'play'].includes(action) ? action : 'happy') as Mode;
-        a.timer = action === 'sleep' ? 5 : 2.6;
-        if (action === 'fly' && !a.sp.flies) a.mode = 'jump';
+        if (action === 'fly' && a.sp.flies && a.stage > 0) {
+          // a little loop-the-loop right where the dragon is, then land back there
+          this.startFly(a, a.x, a.y - 10, 46, 16, 3.4);
+        } else if (action === 'jump' || action === 'fly') {
+          this.startJump(a, 4);
+        } else {
+          a.mode = (['dance', 'sleep', 'stretch', 'special', 'play'].includes(action) ? action : 'happy') as Mode;
+          a.timer = action === 'sleep' ? 5 : 2.6;
+        }
     }
+  }
+
+  private startJump(a: Actor, hops: number) {
+    a.mode = 'jump';
+    a.since = this.time;
+    a.timer = HOP_TIME * hops;
+    a.tx = a.x;
+    a.ty = a.y;
+  }
+
+  private startFly(a: Actor, cx: number, cy: number, rx: number, ry: number, total: number) {
+    a.mode = 'fly';
+    a.since = this.time;
+    a.timer = total;
+    a.flight = { cx, cy, rx, ry, a0: Math.atan2((a.y - cy) / ry, (a.x - cx) / rx), total };
   }
 
   worldToScreen(x: number, y: number) {
@@ -386,7 +413,13 @@ export class World {
 
   /** For tests/dev tools. */
   debugInfo() {
-    return { actors: this.actors.size, particles: this.fx.count, cam: { ...this.cam }, island: this.island.id };
+    return {
+      actors: this.actors.size,
+      dragons: [...this.actors.values()].map((a) => ({ id: a.id, mode: a.mode, x: a.x, y: a.y, z: a.z })),
+      particles: this.fx.count,
+      cam: { ...this.cam },
+      island: this.island.id,
+    };
   }
 
   // ===========================================================================================
@@ -525,8 +558,28 @@ export class World {
     }
     if (e.type === 'pointercancel') return;
     this.vel = { x: 0, y: 0 };
+    this.swallowNextClick();
     this.cb.onTap(this.hitTest(p.x, p.y));
   };
+
+  /**
+   * On touch screens the browser sends a "click" just after the finger lifts, aimed at whatever is
+   * under it by then. A tap on the island opens a panel right there, so that click would press the
+   * panel's button (e.g. build the first habitat in the list). Eat that one click.
+   */
+  private swallowNextClick() {
+    const stop = (ev: Event) => {
+      ev.stopPropagation();
+      ev.preventDefault();
+      done();
+    };
+    const done = () => {
+      window.removeEventListener('click', stop, true);
+      window.clearTimeout(timer);
+    };
+    window.addEventListener('click', stop, true);
+    const timer = window.setTimeout(done, 500);
+  }
 
   private onWheel = (e: WheelEvent) => {
     e.preventDefault();
@@ -684,14 +737,18 @@ export class World {
           buddy: null,
           work: null,
           growPop: 0,
+          since: 0,
+          squash: 0,
+          flight: null,
         };
         this.actors.set(d.id, a);
       } else {
         if (a.homeKey !== home.key) {
           // moving house: hop over to the new home
           a.homeKey = home.key;
-          a.mode = a.sp.flies && a.stage > 0 ? 'fly' : 'walk';
           a.timer = 3;
+          if (a.sp.flies && a.stage > 0) this.startFly(a, home.x, home.y, home.rx * 0.5, home.ry * 0.5, 3);
+          else a.mode = 'walk';
         }
         a.hx = home.x;
         a.hy = home.y;
@@ -811,7 +868,9 @@ export class World {
       a.buddy = null;
       const m = this.pickMode(a);
       a.mode = m;
-      a.timer = m === 'sleep' ? 6 + Math.random() * 6 : m === 'walk' ? 2 + Math.random() * 3 : m === 'fly' ? 5 + Math.random() * 3 : 1.8 + Math.random() * 2.5;
+      a.timer = m === 'sleep' ? 6 + Math.random() * 6 : m === 'walk' ? 2 + Math.random() * 3 : 1.8 + Math.random() * 2.5;
+      if (m === 'fly') this.startFly(a, home.x, home.y, a.hrx * 1.1, a.hry * 1.1, 5 + Math.random() * 3);
+      if (m === 'jump') this.startJump(a, 2 + Math.floor(Math.random() * 3));
       if (m === 'walk' || m === 'play') {
         const ang = Math.random() * Math.PI * 2;
         const r = Math.sqrt(Math.random()) * 0.9;
@@ -828,7 +887,7 @@ export class World {
           friend.timer = a.timer;
           friend.tx = a.tx + 34;
           friend.ty = a.ty;
-        } else a.mode = 'jump';
+        } else this.startJump(a, 3);
       }
       if (m === 'sleep') {
         // a friend might snuggle up for a nap too
@@ -860,11 +919,29 @@ export class World {
         a.z = Math.max(0, a.z - dt * 80);
         break;
       case 'fly': {
-        const ang = a.phase * 0.9;
-        a.z = lerp(a.z, a.timer > 0.8 ? 60 + Math.sin(a.phase * 2) * 10 : 0, 1 - Math.pow(0.1, dt));
-        const tx = home.x + Math.cos(ang) * a.hrx * 1.1;
-        const ty = home.y + Math.sin(ang) * a.hry * 1.1;
-        moveTo(tx, ty, speed * 2.2);
+        const f = a.flight;
+        if (!f) {
+          a.mode = 'idle';
+          break;
+        }
+        const k = this.time - a.since;
+        const h = flightHeight(k, f.total);
+        a.z = h * (60 + Math.sin(k * 2.4) * 8);
+        // glide smoothly onto the loop, round it, and come down where the loop ends
+        const ang = f.a0 + k * 1.5;
+        const reach = Math.min(1, k / 0.8);
+        const tx = lerp(a.x, f.cx + Math.cos(ang) * f.rx, reach);
+        const ty = lerp(a.y, f.cy + Math.sin(ang) * f.ry, reach);
+        const ox = a.x;
+        a.x = lerp(a.x, tx, 1 - Math.pow(0.004, dt));
+        a.y = lerp(a.y, ty, 1 - Math.pow(0.004, dt));
+        if (Math.abs(a.x - ox) > 0.2) a.facing = a.x > ox ? 1 : -1;
+        if (a.timer <= 0.05) {
+          a.flight = null;
+          a.z = 0;
+          a.mode = 'happy';
+          a.timer = 0.8;
+        }
         break;
       }
       case 'play': {
@@ -875,12 +952,21 @@ export class World {
           moveTo(a.tx + Math.cos(ang) * 22, a.ty + Math.sin(ang) * 8, speed * 1.4);
           a.z = Math.abs(Math.sin(this.time * 7 + a.phase)) * 12;
           if (Math.random() < dt * 1.5) this.fx.emit('heart', a.x, a.y - this.dragonTop(a), 1, { speed: 20, up: 30, size: 3 });
-        } else a.mode = 'jump';
+        } else this.startJump(a, 3);
         break;
       }
-      case 'jump':
-        a.z = Math.abs(Math.sin(a.phase * 6)) * 18;
+      case 'jump': {
+        const h = hop(this.time - a.since);
+        a.z = h.z * (a.stage === 0 ? 16 : 22);
+        a.squash = h.squash;
+        if (a.timer <= 0.02) {
+          a.z = 0;
+          a.squash = 0;
+          a.mode = 'happy';
+          a.timer = 0.5;
+        }
         break;
+      }
       case 'dance':
         a.z = Math.abs(Math.sin(a.phase * 8)) * 8;
         if (Math.random() < dt * 3) a.facing = a.facing === 1 ? -1 : 1;
@@ -940,7 +1026,7 @@ export class World {
         pose.happy = 1;
         break;
       case 'jump':
-        pose.squash = a.z > 2 ? 0.8 : -0.6;
+        pose.squash = a.squash;
         pose.happy = 0.7;
         break;
       case 'dance':

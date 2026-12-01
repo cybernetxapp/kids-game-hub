@@ -222,20 +222,27 @@ function Residents({ save, island, siteId, actions }: { save: LdiSave; island: I
 function BuildMenu({ save, island, siteId, actions }: { save: LdiSave; island: IslandId; siteId: string; actions: SiteActions }) {
   const homeless = save.dragons.filter((d) => !d.home);
   const wanted = new Set(homeless.map((d) => elementOf(L.elementOfDragon(d)).habitat));
+  // Tapping a card only chooses it; the Build button below spends the resources.
+  const [picked, setPicked] = useState<HabitatType | null>(null);
+  const choice = picked ? HABITAT_BY_TYPE.get(picked)! : null;
+  const unlocked = picked ? L.habitatUnlocked(save, picked) : false;
+  const cost = picked ? HABITAT_COSTS[picked][0] : {};
+  const afford = L.canAfford(save, cost);
   return (
     <div className="ldi-build">
       <p className="ldi-box__text">Choose a habitat to build here. Each element needs its own kind of home.</p>
-      <div className="ldi-build__grid">
+      <div className="ldi-build__grid" role="radiogroup" aria-label="Habitats">
         {HABITATS.map((h) => {
-          const unlocked = L.habitatUnlocked(save, h.type);
-          const cost = HABITAT_COSTS[h.type][0];
+          const open = L.habitatUnlocked(save, h.type);
           return (
             <button
               key={h.type}
               type="button"
-              className={`ldi-build__card${unlocked ? '' : ' is-locked'}${wanted.has(h.type) ? ' is-wanted' : ''}`}
-              onClick={() => actions.build(siteId, h.type)}
-              aria-label={`${h.name}${unlocked ? '' : ' (locked)'}`}
+              role="radio"
+              aria-checked={picked === h.type}
+              className={`ldi-build__card${open ? '' : ' is-locked'}${wanted.has(h.type) ? ' is-wanted' : ''}${picked === h.type ? ' is-picked' : ''}`}
+              onClick={() => setPicked(h.type)}
+              aria-label={`${h.name}${open ? '' : ' (locked)'}`}
             >
               {wanted.has(h.type) && <span className="ldi-build__flag">A dragon needs this!</span>}
               <HabitatPic type={h.type} level={1} size={120} />
@@ -245,8 +252,8 @@ function BuildMenu({ save, island, siteId, actions }: { save: LdiSave; island: I
                   <ElementBadge key={e} element={e} small />
                 ))}
               </span>
-              {unlocked ? (
-                <CostList cost={cost} have={save.res} small />
+              {open ? (
+                <CostList cost={HABITAT_COSTS[h.type][0]} have={save.res} small />
               ) : (
                 <span className="ldi-lock">
                   <Icon name="lock" size={14} /> {HABITAT_UNLOCKS[h.type].text}
@@ -255,6 +262,20 @@ function BuildMenu({ save, island, siteId, actions }: { save: LdiSave; island: I
             </button>
           );
         })}
+      </div>
+      <div className="ldi-build__confirm">
+        {!choice && <p className="ldi-hint">Tap a habitat to choose it.</p>}
+        {choice && !unlocked && (
+          <p className="ldi-hint">
+            <Icon name="lock" size={14} /> {choice.name}: {HABITAT_UNLOCKS[picked!].text}
+          </p>
+        )}
+        {choice && unlocked && !afford && <p className="ldi-hint">Collect from habitats, pick up logs and stones, or finish quests to earn more.</p>}
+        {choice && (
+          <Btn kind={unlocked && afford ? 'gold' : 'soft'} icon="build" disabled={!unlocked || !afford} onClick={() => actions.build(siteId, picked!)}>
+            Build {choice.name}
+          </Btn>
+        )}
       </div>
       {homeless.length > 0 && <p className="ldi-hint">Dragons without a home relax in the meadow, but they help the island more in a habitat.</p>}
       <span className="ldi-sr">{island}</span>

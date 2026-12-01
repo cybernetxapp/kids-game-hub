@@ -30,6 +30,8 @@ export interface DragonPose {
   stretch?: number;
   /** Jump squash (-1 squashed .. 1 stretched). */
   squash?: number;
+  /** Raise the dragon this far (drawing units) above its shadow, for hops and flights in previews. */
+  lift?: number;
   blink?: boolean;
 }
 
@@ -39,6 +41,40 @@ export interface DragonDrawOpts extends DragonPose {
   silhouette?: string;
   /** Skip the soft ground shadow. */
   noShadow?: boolean;
+}
+
+/** Length of one hop in seconds (see `hop`). */
+export const HOP_TIME = 0.72;
+
+/**
+ * One bouncy hop, `k` seconds in (repeats every HOP_TIME): crouch, spring up stretched, float at the
+ * top, land and squash. Returns the height (0..1) and squash (-1 squashed .. 1 stretched).
+ */
+export function hop(k: number): { z: number; squash: number } {
+  const u = (((k % HOP_TIME) + HOP_TIME) % HOP_TIME) / HOP_TIME;
+  const crouch = 0.18;
+  const land = 0.84;
+  if (u < crouch) return { z: 0, squash: -Math.sin((u / crouch) * PI) * 0.55 };
+  if (u < land) {
+    const a = (u - crouch) / (land - crouch);
+    // stretched on the way up and down, round at the top, eased in and out so nothing pops
+    const ease = Math.min(1, a / 0.12, (1 - a) / 0.12);
+    return { z: 4 * a * (1 - a), squash: Math.abs(1 - 2 * a) * 0.6 * ease };
+  }
+  return { z: 0, squash: -Math.sin(((u - land) / (1 - land)) * PI) * 0.45 };
+}
+
+const smooth = (x: number) => {
+  const c = Math.max(0, Math.min(1, x));
+  return c * c * (3 - 2 * c);
+};
+
+/**
+ * A short flight that takes off, loops and lands: height 0..1 at `k` seconds into a flight of
+ * `total` seconds.
+ */
+export function flightHeight(k: number, total: number): number {
+  return smooth(k / 0.7) * smooth((total - k) / 0.7);
 }
 
 const STAGE_K = [0, 0.55, 1];
@@ -160,11 +196,14 @@ export function drawDragon(ctx: Ctx, sp: SpeciesDef, o: DragonDrawOpts): void {
   ctx.lineCap = 'round';
 
   // Soft shadow on the ground (fades when flying high: the caller lifts the dragon).
+  const lift = Math.max(0, o.lift ?? 0);
   if (!o.noShadow && !p.sil) {
+    const shrink = (1 - fly * 0.4) * Math.max(0.45, 1 - lift / 60);
     ctx.fillStyle = 'rgba(30,40,20,0.22)';
-    ellipse(ctx, 0, 1, g.bodyW * 0.62 * (1 - fly * 0.4), 5 * (1 - fly * 0.4));
+    ellipse(ctx, 0, 1, g.bodyW * 0.62 * shrink, 5 * shrink);
     ctx.fill();
   }
+  if (lift) ctx.translate(0, -lift);
 
   // Squash & stretch for jumps and happy bounces.
   const sx = 1 - squash * 0.12;

@@ -79,9 +79,10 @@ export const DragonPic = memo(function DragonPic({
     const stageH = dragonHeight(sp, stage) * dragonScale(sp, stage);
     const s = ((h * 0.74 * [0.8, 0.9, 1][stage]) / Math.max(40, stageH)) * dragonScale(sp, stage);
     const p = poseRef.current?.(t) ?? {};
-    ctx.translate(w / 2 + (flip ? 1 : -1) * w * 0.04, h * 0.9 - (p.squash && p.squash > 0 ? p.squash * 10 : 0));
+    ctx.translate(w / 2 + (flip ? 1 : -1) * w * 0.04, h * 0.9);
     ctx.scale(s * (flip ? -1 : 1), s);
-    drawDragon(ctx, sp, { t, stage, silhouette, ...p });
+    // a preview's `lift` is a fraction of the dragon's height, so hops look the same at every size
+    drawDragon(ctx, sp, { t, stage, silhouette, ...p, lift: (p.lift ?? 0) * dragonHeight(sp, stage) });
   };
   return <ArtCanvas draw={draw} width={size} height={size} animate={animate} label={silhouette ? 'Undiscovered dragon' : sp.name} />;
 });
