@@ -40,7 +40,7 @@ export function ArtCanvas({ draw, width, height, animate = false, className, lab
       ctx!.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx!.clearRect(0, 0, width, height);
       try {
-        drawRef.current(ctx!, width, height, (now - start) / 1000);
+        drawRef.current(ctx!, width, height, Math.max(0, (now - start) / 1000));
       } catch {
         /* drawing must never crash the interface */
       }

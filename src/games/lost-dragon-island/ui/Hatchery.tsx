@@ -173,7 +173,7 @@ export function HatchScene({
     const el = elementOf(sp.element);
     const shards: { x: number; y: number; vx: number; vy: number; r: number; s: number }[] = [];
     const frame = (now: number) => {
-      const t = (now - start) / 1000;
+      const t = Math.max(0, (now - start) / 1000);
       tRef.current = t;
       const dpr = Math.min(2.5, window.devicePixelRatio || 1);
       const w = c.clientWidth;

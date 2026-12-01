@@ -73,7 +73,7 @@ export function DragonPanel({ save, id, actions, onClose, calm }: { save: LdiSav
   const sp = SPECIES_BY_ID.get(d.species)!;
   const el = elementOf(sp.element);
   const need = growthNeeded(sp, d.stage);
-  const t = () => (performance.now() - start.current) / 1000;
+  const t = () => Math.max(0, (performance.now() - start.current) / 1000);
   const play = (name: string) => setAction({ name, at: t() });
   const homeName = d.home ? `${L.siteName(d.home.island, d.home.site, save)} on ${islandById(d.home.island).name}` : 'The meadow (no habitat yet)';
   const hab = HABITAT_BY_TYPE.get(el.habitat)!;

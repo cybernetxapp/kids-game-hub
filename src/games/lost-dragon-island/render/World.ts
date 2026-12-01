@@ -715,7 +715,8 @@ export class World {
     const loop = (now: number) => {
       this.raf = 0;
       if (this.destroyed || this.paused) return;
-      const dt = Math.min(0.05, (now - this.last) / 1000);
+      // rAF's timestamp can be a hair earlier than performance.now() on the first frame: never step backwards
+      const dt = Math.max(0, Math.min(0.05, (now - this.last) / 1000));
       this.last = now;
       this.update(dt);
       this.render();
@@ -1176,7 +1177,7 @@ export class World {
         ctx.strokeStyle = 'rgba(255,255,255,0.45)';
         ctx.lineWidth = 2;
         for (let i = 0; i < 2; i++) {
-          const k = ((t * 0.4 + i * 0.5) % 1) * 0.8;
+          const k = (((t * 0.4 + i * 0.5) % 1) + 1) % 1 * 0.8;
           ctx.beginPath();
           ctx.ellipse(w.x, w.y, w.rx * k, w.ry * k, 0, 0, Math.PI * 2);
           ctx.stroke();
