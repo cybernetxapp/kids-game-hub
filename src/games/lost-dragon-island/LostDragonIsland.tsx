@@ -17,7 +17,7 @@ import { Hud, type HudHandle } from './ui/Hud';
 import { Icon } from './ui/icons';
 import { Btn, article } from './ui/kit';
 import { BookPanel, DecorTray, MapPanel, QuestPanel, SettingsPanel, StoryCard } from './ui/screens';
-import { SitePanel, type SiteActions } from './ui/SitePanel';
+import { SitePanel, UpgradeBox, type SiteActions } from './ui/SitePanel';
 
 type Panel =
   | null
@@ -885,6 +885,9 @@ export function LostDragonIsland({ sdk }: GameProps) {
   const selectedDecor = decorSel ? (save.islands[island].decor.find((d) => d.id === decorSel) ?? null) : null;
   const overlay = !!hatch || !!naming || !!story || !!sailing;
   const namingDragon = naming ? L.dragonById(save, naming.id) : null;
+  // The Hatchery panel doubles as the Hatchery building's panel, so it carries the upgrade box too
+  // (when the Hatchery is on the island being shown and its land is open).
+  const hatcherySite = islandById(island).sites.find((x) => x.kind === 'building' && x.building === 'hatchery' && save.islands[island].regions.includes(x.region));
 
   return (
     <div ref={rootRef} className="lost-dragon-island" data-mode={mode} data-calm={calm ? 'true' : undefined} onPointerDownCapture={unlockAudio} onContextMenu={(e) => e.preventDefault()}>
@@ -936,6 +939,7 @@ export function LostDragonIsland({ sdk }: GameProps) {
               sfx('magic');
             })
           }
+          upgrade={hatcherySite && <UpgradeBox save={save} island={island} site={hatcherySite} onUpgrade={(h) => siteActions.upgrade(hatcherySite.id, h)} />}
         />
       )}
       {panel?.type === 'book' && <BookPanel save={save} onClose={closePanel} focus={panel.focus} onOpenDragon={(id) => setPanel({ type: 'dragon', id })} />}

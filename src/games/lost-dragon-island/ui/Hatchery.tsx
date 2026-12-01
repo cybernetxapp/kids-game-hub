@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { RARITY, SPECIES_BY_ID, type SpeciesDef } from '../data/dragons';
 import { ELEMENTS, elementOf, type ElementId } from '../data/elements';
 import * as L from '../engine/logic';
@@ -16,12 +16,15 @@ export function HatcheryPanel({
   onPlace,
   onWarm,
   onFind,
+  upgrade,
 }: {
   save: LdiSave;
   onClose: () => void;
   onPlace: (eggId: string) => void;
   onWarm: (nest: number) => void;
   onFind: (el: ElementId) => void;
+  /** The building's restore/upgrade box (only when the Hatchery's island is the one on screen). */
+  upgrade?: ReactNode;
 }) {
   const count = L.nestCount(save);
   const level = L.buildingLevel(save, 'hatchery');
@@ -95,6 +98,7 @@ export function HatcheryPanel({
       ) : (
         <p className="ldi-note">Restore the Old Hatchery to look for new eggs.</p>
       )}
+      {upgrade}
     </Panel>
   );
 }

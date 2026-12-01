@@ -85,7 +85,7 @@ function HelperPicker({ save, element, value, onChange }: { save: LdiSave; eleme
   );
 }
 
-function UpgradeBox({ save, island, site, onUpgrade }: { save: LdiSave; island: IslandId; site: SiteDef; onUpgrade: (helper?: string) => void }) {
+export function UpgradeBox({ save, island, site, onUpgrade }: { save: LdiSave; island: IslandId; site: SiteDef; onUpgrade: (helper?: string) => void }) {
   const [helper, setHelper] = useState<string | null>(null);
   const info = L.upgradeInfo(save, island, site.id);
   if (!info.next) {

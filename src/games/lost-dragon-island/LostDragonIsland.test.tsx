@@ -195,6 +195,25 @@ describe('Lost Dragon Island', () => {
     expect(build).toHaveBeenCalledWith('plotA', 'fire');
   });
 
+  it('upgrades the Hatchery from its own panel', () => {
+    const s = started((x) => {
+      let n = must(L.hatch(must(L.warmEgg(x, 0, 20)), 0, Date.now()));
+      n = { ...n, res: { ...n.res, gold: 9999, wood: 999, stone: 999 } };
+      return must(L.upgradeSite(n, 'lost', 'hatchery', Date.now()));
+    });
+    // level 2 needs the Castle: the panel says so and nothing is spent
+    const first = setup({ save: s });
+    fireEvent.click(screen.getByRole('button', { name: 'Eggs' }));
+    expect(screen.getByText('Upgrade to level 2')).toBeInTheDocument();
+    expect(screen.getByText(/Castle/)).toBeInTheDocument();
+    cleanup();
+    const ready = must(L.upgradeSite(must(L.clearObstacle(first.saved(), 'lost', 'rubble')), 'lost', 'castle', Date.now()));
+    const { saved } = setup({ save: ready });
+    fireEvent.click(screen.getByRole('button', { name: 'Eggs' }));
+    fireEvent.click(screen.getByRole('button', { name: /Upgrade!/ }));
+    expect(saved().islands.lost.sites.hatchery.level).toBe(2);
+  });
+
   it('jumps and flies smoothly: no sudden pops in height or squash', () => {
     let prev = hop(0);
     for (let k = 0.01; k <= HOP_TIME * 2; k += 0.01) {
