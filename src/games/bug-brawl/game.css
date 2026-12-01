@@ -671,8 +671,10 @@
 .bug-brawl .bb-map__wrap {
   display: grid;
   grid-template-columns: 1fr minmax(260px, 0.75fr);
+  grid-template-rows: minmax(0, 1fr);
   gap: 12px;
-  min-height: 100%;
+  height: 100%;
+  min-height: 0;
 }
 .bug-brawl .bb-map .bb-screen__body {
   overflow: hidden;
@@ -684,7 +686,10 @@
   overflow-y: auto;
   touch-action: pan-y;
   padding: 2px 4px 14px 2px;
+  min-height: 0;
   max-height: 100%;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
 }
 .bug-brawl .bb-tier {
   padding: 10px 12px 12px;
@@ -810,6 +815,7 @@
   background: var(--card);
   box-shadow: 0 6px 0 rgba(35, 48, 31, 0.12);
   overflow: hidden;
+  min-height: 0;
   max-height: 100%;
 }
 .bug-brawl .bb-bcard__scene {
@@ -842,9 +848,22 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 6px;
-  padding: 10px 14px 14px;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 10px 14px 8px;
   overflow-y: auto;
   touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+/* the Fight button sits under the scrolling details so it is always on screen */
+.bug-brawl .bb-bcard__go {
+  flex: none;
+  display: flex;
+  padding: 4px 14px 12px;
+}
+.bug-brawl .bb-bcard__go .bb-fight {
+  flex: 1;
 }
 .bug-brawl .bb-bcard__info h3 {
   font-size: 1.2rem;
@@ -2210,19 +2229,32 @@
   .bug-brawl .bb-howto__grid small {
     font-size: 0.7rem;
   }
+  .bug-brawl .bb-bcard__scene {
+    min-height: 0;
+  }
+  .bug-brawl .bb-bcard__foes canvas {
+    height: 72px !important;
+    width: auto !important;
+  }
+  .bug-brawl .bb-bcard__info {
+    gap: 4px;
+    padding-top: 6px;
+  }
+  .bug-brawl .bb-fight {
+    min-height: 50px;
+    font-size: 1.2rem;
+  }
 }
 @media (max-width: 720px) {
   .bug-brawl .bb-menu__main,
-  .bug-brawl .bb-map__wrap,
   .bug-brawl .bb-detail__wrap,
   .bug-brawl .bb-wardrobe__wrap,
   .bug-brawl .bb-entry,
   .bug-brawl .bb-results__card {
     grid-template-columns: 1fr;
   }
-  .bug-brawl .bb-map .bb-screen__body {
-    overflow-y: auto;
-  }
+
+
   .bug-brawl .bb-howto__grid {
     grid-template-columns: 1fr 1fr;
   }
@@ -2233,5 +2265,24 @@
   }
   .bug-brawl .bb-rewards {
     overflow: visible;
+  }
+}
+/* very narrow screens: one column, the battle card (with Fight) first, the tiers below it */
+@media (max-width: 600px) {
+  .bug-brawl .bb-map .bb-screen__body {
+    overflow-y: auto;
+  }
+  .bug-brawl .bb-map__wrap {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto;
+    height: auto;
+  }
+  .bug-brawl .bb-map__tiers {
+    max-height: none;
+    overflow: visible;
+  }
+  .bug-brawl .bb-bcard {
+    order: -1;
+    max-height: none;
   }
 }

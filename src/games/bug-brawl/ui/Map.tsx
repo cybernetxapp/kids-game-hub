@@ -17,8 +17,12 @@ export function MapScreen({ save, onBack, onFight, onChangeBug }: { save: BugSav
   const sp = SPECIES_BY_ID.get(save.selected)!;
   const listRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const el = listRef.current?.querySelector('.is-current');
-    if (el && 'scrollIntoView' in el) (el as HTMLElement).scrollIntoView?.({ block: 'center' });
+    // scroll only the tier list (never the whole screen, which would hide the Fight button on phones)
+    const list = listRef.current;
+    const el = list?.querySelector<HTMLElement>('.is-current');
+    if (!list || !el || list.scrollHeight <= list.clientHeight) return;
+    const top = el.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop;
+    list.scrollTop = Math.max(0, top - list.clientHeight / 2 + el.offsetHeight / 2);
   }, []);
   return (
     <Screen
@@ -130,9 +134,6 @@ function BattleCard({ save, def, onFight }: { save: BugSave; def: BattleDef; onF
                 <Icon key={k} name="star" size={22} className={k <= stars ? 'is-on' : ''} />
               ))}
             </div>
-            <Btn kind={def.boss ? 'gold' : 'go'} icon="play" onClick={onFight} className="bb-fight">
-              {stars ? 'Fight again' : 'Fight!'}
-            </Btn>
           </>
         ) : (
           <p className="bb-bcard__locked">
@@ -140,6 +141,13 @@ function BattleCard({ save, def, onFight }: { save: BugSave; def: BattleDef; onF
           </p>
         )}
       </div>
+      {open && (
+        <div className="bb-bcard__go">
+          <Btn kind={def.boss ? 'gold' : 'go'} icon="play" onClick={onFight} className="bb-fight">
+            {stars ? 'Fight again' : 'Fight!'}
+          </Btn>
+        </div>
+      )}
     </aside>
   );
 }
