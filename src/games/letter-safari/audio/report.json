@@ -1,0 +1,1340 @@
+{
+ "clips": {
+  "fact-ant-0": {
+   "phones": "ae n t s l ih v t ax g eh dh ax r ih n b ih g g r uw p s k ao l d k aa l ax n iy z",
+   "ms": 2911
+  },
+  "fact-ant-1": {
+   "phones": "ae n t s k ae n k eh r iy th ih ng z m ah ch h eh v iy ax r dh ae n dh ax m s eh l v z",
+   "ms": 2902
+  },
+  "fact-bear-0": {
+   "phones": "b eh r z h ae v ax v eh r iy g uh d s eh n s ah v s m eh l",
+   "ms": 2105
+  },
+  "fact-bear-1": {
+   "phones": "m eh n iy b eh r z s l iy p th r uw dh ax k ow l d w ih n t ax r",
+   "ms": 2210
+  },
+  "fact-crocodile-0": {
+   "phones": "b ey b iy k r aa k ax d ay l z h ae ch f r aa m eh g z",
+   "ms": 2178
+  },
+  "fact-crocodile-1": {
+   "phones": "k r aa k ax d ay l z k ae n s t ey ah n d ax r w aa t ax r f ax r ax l ao ng t ay m",
+   "ms": 3034
+  },
+  "fact-dolphin-0": {
+   "phones": "d aa l f ih n z b r iy dh eh r th r uw ax b l ow h ow l aa n t aa p ah v dh eh r h eh d",
+   "ms": 3008
+  },
+  "fact-dolphin-1": {
+   "phones": "d aa l f ih n z l ih v ae n p l ey ih n g r uw p s k ao l d p aa d z",
+   "ms": 2815
+  },
+  "fact-elephant-0": {
+   "phones": "eh l ax f ax n t s y uw z dh eh r l ao ng t r ah ng k t uh d r ih ng k iy t ae n s ey h eh l ow",
+   "ms": 3595
+  },
+  "fact-elephant-1": {
+   "phones": "eh l ax f ax n t s f l ae p dh eh r b ih g ih r z t uh k iy p k uw l",
+   "ms": 2624
+  },
+  "fact-fox-0": {
+   "phones": "f aa k s ih z h ae v b ih g b ah sh iy t ey l z",
+   "ms": 2016
+  },
+  "fact-fox-1": {
+   "phones": "f aa k s ih z r ae p dh eh r t ey l ax r aw n d dh ax m s eh l v z t uh k iy p w ao r m",
+   "ms": 3230
+  },
+  "fact-frog-0": {
+   "phones": "f r aa g z s t aa r t l ay f ae z t ae d p ow l z ih n dh ax w ao t ax r",
+   "ms": 2619
+  },
+  "fact-frog-1": {
+   "phones": "m eh n iy f r aa g z k ae ch b ah g z w ih dh dh eh r l ao ng s t ih k iy t ah ng",
+   "ms": 3462
+  },
+  "fact-gorilla-0": {
+   "phones": "g ax r ih l ax z l ih v ih n f ae m l iy g r uw p s",
+   "ms": 1957
+  },
+  "fact-gorilla-1": {
+   "phones": "g ax r ih l ax z m ey k ax n uw b eh d ah v l iy v z eh v r iy n ay t",
+   "ms": 2596
+  },
+  "fact-hippo-0": {
+   "phones": "h ih p ow z s p eh n d m ow s t ah v dh ax d ey ih n w ao t ax r t uh k iy p k uw l",
+   "ms": 3054
+  },
+  "fact-hippo-1": {
+   "phones": "ey b ey b iy h ih p ow k ae n d r ih ng k m ih l k ah n d ax r w aa t ax r",
+   "ms": 2590
+  },
+  "fact-iguana-0": {
+   "phones": "ih g w aa n ax z s ih t ih n dh ax s ah n t uh w ao r m ah p",
+   "ms": 2077
+  },
+  "fact-iguana-1": {
+   "phones": "g r iy n ih g w aa n ax z aa r g uh d k l ay m ax r z ae n s w ih m ax r z",
+   "ms": 2636
+  },
+  "fact-jellyfish-0": {
+   "phones": "jh eh l iy f ih sh h ae v n ow b ow n z ae n n ow b r ey n",
+   "ms": 2438
+  },
+  "fact-jellyfish-1": {
+   "phones": "jh eh l iy f ih sh aa r n aa t r iy l iy f ih sh",
+   "ms": 1871
+  },
+  "fact-kiwi-0": {
+   "phones": "k iy w iy aa r b er r d z dh ae t k ae n aa t f l ay dh ey l ih v ow n l iy ih n n uw z iy l ax n d",
+   "ms": 4536
+  },
+  "fact-kiwi-1": {
+   "phones": "k iy w iy h ae v n aa s t r ax l z ae t dh ax v eh r iy t ih p ah v dh eh r l ao ng b iy k",
+   "ms": 3002
+  },
+  "fact-lion-0": {
+   "phones": "l ay ax n z l ih v ih n f ae m l iy g r uw p s k ao l d p r ay d z",
+   "ms": 2751
+  },
+  "fact-lion-1": {
+   "phones": "ey l ay ax n z r ao r k ae n b iy h er r d ax l ao ng w ey ax w ey",
+   "ms": 2614
+  },
+  "fact-monkey-0": {
+   "phones": "s ah m m ah ng k iy z k ae n h ow l d aa n t uh b r ae n ch ih z w ih dh dh eh r t ey l z",
+   "ms": 3169
+  },
+  "fact-monkey-1": {
+   "phones": "m ah ng k iy z l ih v ih n g r uw p s k ao l d t r uw p s",
+   "ms": 2334
+  },
+  "fact-narwhal-0": {
+   "phones": "ey n aa r w ax l z l ao ng t ah s k ih z r iy l iy ax t uw th",
+   "ms": 2362
+  },
+  "fact-narwhal-1": {
+   "phones": "n aa r w ax l z l ih v ih n v eh r iy k ow l d s iy z n iy r dh ax n ao r th p ow l",
+   "ms": 3079
+  },
+  "fact-octopus-0": {
+   "phones": "ax n aa k t ax p uh s h ae z ey t aa r m z",
+   "ms": 1800
+  },
+  "fact-octopus-1": {
+   "phones": "ax n aa k t ax p uh s h ae z th r iy h aa r t s",
+   "ms": 1905
+  },
+  "fact-penguin-0": {
+   "phones": "p eh ng g w ih n z aa r b er r d z dh ae t s w ih m ih n s t eh d ah v f l ay",
+   "ms": 2504
+  },
+  "fact-penguin-1": {
+   "phones": "dh ax l ih t ax l b l uw p eh ng g w ih n l ih v z ih n n uw z iy l ax n d",
+   "ms": 2326
+  },
+  "fact-quokka-0": {
+   "phones": "k w aa k aa z k eh r iy dh eh r b ey b iy z ih n ax p aw ch l ay k k ae ng g ax r uw z",
+   "ms": 3766
+  },
+  "fact-quokka-1": {
+   "phones": "k w aa k aa z aa r ax b aw t ae z b ih g ae z ax k ae t",
+   "ms": 2181
+  },
+  "fact-rabbit-0": {
+   "phones": "r ae b ih t s l ih v ih n b er r ow z ah n d ax r dh ax g r aw n d",
+   "ms": 2227
+  },
+  "fact-rabbit-1": {
+   "phones": "ax r ae b ih t s f r ah n t t iy th n eh v ax r s t aa p g r ow ih ng",
+   "ms": 2396
+  },
+  "fact-seal-0": {
+   "phones": "s iy l z h ae v ax th ih k l ey ax r ah v f ae t k ao l d b l ah b ax r t uh k iy p w ao r m",
+   "ms": 3421
+  },
+  "fact-seal-1": {
+   "phones": "n uw z iy l ax n d f er r s iy l z r eh s t aa n r aa k iy b iy ch ih z",
+   "ms": 2864
+  },
+  "fact-tiger-0": {
+   "phones": "eh v r iy t ay g ax r h ae z ih t s ow n p ae t ax r n ah v s t r ay p s",
+   "ms": 2648
+  },
+  "fact-tiger-1": {
+   "phones": "t ay g ax r z l ay k t uh s w ih m",
+   "ms": 1383
+  },
+  "fact-umbrellabird-0": {
+   "phones": "ah m b r eh l ax b er r d z h ae v f eh dh ax r z aa n dh eh r h eh d dh ae t l uh k l ay k ax n ah m b r eh l ax",
+   "ms": 3594
+  },
+  "fact-umbrellabird-1": {
+   "phones": "ah m b r eh l ax b er r d z l ay v h ay ah p ih n r ey n f ao r ih s t t r iy z",
+   "ms": 3102
+  },
+  "fact-vulture-0": {
+   "phones": "v ah l ch ax r z k ae n g l ay d f ax r aw ax r z w ih dh aw t f l ae p ih ng",
+   "ms": 2689
+  },
+  "fact-vulture-1": {
+   "phones": "v ah l ch ax r z h eh l p k iy p p l ey s ih z k l iy n b ay iy t ih ng l eh f t ow v ax r z",
+   "ms": 3521
+  },
+  "fact-wolf-0": {
+   "phones": "w uh l v z l ih v ih n f ae m l iy g r uw p s k ao l d p ae k s",
+   "ms": 2581
+  },
+  "fact-wolf-1": {
+   "phones": "w uh l v z h aw l t uh t ao k t uh iy ch ah dh ax r",
+   "ms": 1938
+  },
+  "fact-yak-0": {
+   "phones": "y ae k s h ae v l ao ng sh ae g iy h eh r t uh k iy p w ao r m",
+   "ms": 3070
+  },
+  "fact-yak-1": {
+   "phones": "y ae k s l ay v h ay ah p ih n dh ax m aw n t ih n z w eh r ih t ih z v eh r iy k ow l d",
+   "ms": 3099
+  },
+  "fact-zebra-0": {
+   "phones": "eh v r iy z iy b r ax h ae z ih t s ow n p ae t ax r n ah v s t r ay p s",
+   "ms": 2610
+  },
+  "fact-zebra-1": {
+   "phones": "z iy b r ax z l ih v ih n g r uw p s k ao l d h er r d z",
+   "ms": 2274
+  },
+  "found-ant": {
+   "phones": "y uw d ih s k ah v ax r d ax n ae n t",
+   "ms": 1236
+  },
+  "found-bear": {
+   "phones": "y uw d ih s k ah v ax r d ax b eh r",
+   "ms": 1190
+  },
+  "found-crocodile": {
+   "phones": "y uw d ih s k ah v ax r d ax k r aa k ax d ay l",
+   "ms": 1640
+  },
+  "found-dolphin": {
+   "phones": "y uw d ih s k ah v ax r d ax d aa l f ih n",
+   "ms": 1382
+  },
+  "found-elephant": {
+   "phones": "y uw d ih s k ah v ax r d ax n eh l ax f ax n t",
+   "ms": 1440
+  },
+  "found-fox": {
+   "phones": "y uw d ih s k ah v ax r d ax f aa k s",
+   "ms": 1401
+  },
+  "found-frog": {
+   "phones": "y uw d ih s k ah v ax r d ax f r aa g",
+   "ms": 1302
+  },
+  "found-gorilla": {
+   "phones": "y uw d ih s k ah v ax r d ax g ax r ih l ax",
+   "ms": 1344
+  },
+  "found-hippo": {
+   "phones": "y uw d ih s k ah v ax r d ax h ih p ow",
+   "ms": 1250
+  },
+  "found-iguana": {
+   "phones": "y uw d ih s k ah v ax r d ax n ih g w ao n ax",
+   "ms": 1404
+  },
+  "found-jellyfish": {
+   "phones": "y uw d ih s k ah v ax r d ax jh eh l iy f ih sh",
+   "ms": 1573
+  },
+  "found-kiwi": {
+   "phones": "y uw d ih s k ah v ax r d ax k iy w iy",
+   "ms": 1299
+  },
+  "found-lion": {
+   "phones": "y uw d ih s k ah v ax r d ax l ay ax n",
+   "ms": 1254
+  },
+  "found-monkey": {
+   "phones": "y uw d ih s k ah v ax r d ax m ah ng k iy",
+   "ms": 1294
+  },
+  "found-narwhal": {
+   "phones": "y uw d ih s k ah v ax r d ax n aa r w ax l",
+   "ms": 1344
+  },
+  "found-octopus": {
+   "phones": "y uw d ih s k ah v ax r d ax n aa k t ax p uh s",
+   "ms": 1590
+  },
+  "found-penguin": {
+   "phones": "y uw d ih s k ah v ax r d ax p eh ng g w ih n",
+   "ms": 1446
+  },
+  "found-quokka": {
+   "phones": "y uw d ih s k ah v ax r d ax k w aa k aa",
+   "ms": 1360
+  },
+  "found-rabbit": {
+   "phones": "y uw d ih s k ah v ax r d ax r ae b ih t",
+   "ms": 1274
+  },
+  "found-seal": {
+   "phones": "y uw d ih s k ah v ax r d ax s iy l",
+   "ms": 1268
+  },
+  "found-tiger": {
+   "phones": "y uw d ih s k ah v ax r d ax t ay g ax r",
+   "ms": 1311
+  },
+  "found-umbrellabird": {
+   "phones": "y uw d ih s k ah v ax r d ax n ah m b r eh l ax b er r d",
+   "ms": 1776
+  },
+  "found-vulture": {
+   "phones": "y uw d ih s k ah v ax r d ax v ah l ch ax r",
+   "ms": 1321
+  },
+  "found-wolf": {
+   "phones": "y uw d ih s k ah v ax r d ax w uh l f",
+   "ms": 1241
+  },
+  "found-yak": {
+   "phones": "y uw d ih s k ah v ax r d ax y ae k",
+   "ms": 1223
+  },
+  "found-zebra": {
+   "phones": "y uw d ih s k ah v ax r d ax z iy b r ax",
+   "ms": 1273
+  },
+  "line-also-says": {
+   "phones": "ih t k ae n ao l s ow m ey k dh ax s aw n d",
+   "ms": 1711
+  },
+  "line-as-in": {
+   "phones": "ae z ih n",
+   "ms": 531
+  },
+  "line-blend-go": {
+   "phones": "n aw l eh t s b l eh n d dh ax m t ax g eh dh ax r",
+   "ms": 1698
+  },
+  "line-blend-intro": {
+   "phones": "t ae p iy ch l eh t ax r t uh h iy r ih t s s aw n d",
+   "ms": 2135
+  },
+  "line-blend-which": {
+   "phones": "w ih ch p ih k ch ax r ih z ih t",
+   "ms": 1118
+  },
+  "line-book": {
+   "phones": "dh ih s ih z y ao r s ax f aa r iy ae n ax m ax l b uh k",
+   "ms": 1889
+  },
+  "line-book-hidden": {
+   "phones": "dh ih s ae n ax m ax l ih z s t ih l h ay d ih ng g ow aa n ax s ax f aa r iy m ih sh ax n t uh f ay n d ih t",
+   "ms": 4604
+  },
+  "line-build": {
+   "phones": "k ae n y uw b ih l d dh ax w er r d",
+   "ms": 1161
+  },
+  "line-build-tap": {
+   "phones": "t ae p dh ax l eh t ax r z ih n ao r d ax r",
+   "ms": 1455
+  },
+  "line-camp": {
+   "phones": "w eh l k ax m t uh y ao r s ax f aa r iy k ae m p t ae p ax t r eh zh ax r dh eh n t ae p w eh r t uh p uh t ih t",
+   "ms": 5399
+  },
+  "line-camp-new": {
+   "phones": "y uw h ae v ax n uw t r eh zh ax r f ax r y ao r k ae m p",
+   "ms": 1960
+  },
+  "line-choose-explorer": {
+   "phones": "ch uw z y ao r ih k s p l ao r ax r",
+   "ms": 1281
+  },
+  "line-explore": {
+   "phones": "h iy r ih z ax l eh t ax r t ae p dh ax b ah t ax n z t uh p l ey",
+   "ms": 3348
+  },
+  "line-find-big": {
+   "phones": "k ae n y uw f ay n d dh ax b ih g l eh t ax r",
+   "ms": 1582
+  },
+  "line-find-letter": {
+   "phones": "k ae n y uw f ay n d dh ax l eh t ax r",
+   "ms": 1309
+  },
+  "line-find-object-end": {
+   "phones": "f ay n d s ah m th ih ng dh ae t eh n d z w ih dh",
+   "ms": 1671
+  },
+  "line-find-object-start": {
+   "phones": "f ay n d s ah m th ih ng dh ae t s t aa r t s w ih dh",
+   "ms": 1834
+  },
+  "line-find-small": {
+   "phones": "k ae n y uw f ay n d dh ax s m ao l l eh t ax r",
+   "ms": 1735
+  },
+  "line-it-says": {
+   "phones": "ih t m ey k s dh ax s aw n d",
+   "ms": 1178
+  },
+  "line-letters": {
+   "phones": "t ae p ax l eh t ax r t uh l er r n ax b aw t ih t",
+   "ms": 1699
+  },
+  "line-like-end": {
+   "phones": "l ay k ae t dh ih eh n d ah v",
+   "ms": 1101
+  },
+  "line-like-start": {
+   "phones": "l ay k ae t dh ax s t aa r t ah v",
+   "ms": 1190
+  },
+  "line-listen-bush": {
+   "phones": "l ih s ax n s ah m th ih ng ih z h ay d ih ng ih n dh ax b uh sh ih z",
+   "ms": 3553
+  },
+  "line-locked": {
+   "phones": "f ay n d m ao r ae n ax m ax l z t uh ow p ax n dh ih s p l ey s",
+   "ms": 2402
+  },
+  "line-map": {
+   "phones": "w eh r sh ae l w iy ih k s p l ao r t ae p ax p l ey s aa n dh ax m ae p",
+   "ms": 3725
+  },
+  "line-match-to-big": {
+   "phones": "f ay n d dh ax b ih g l eh t ax r dh ae t g ow z w ih dh dh ih s s m ao l l eh t ax r",
+   "ms": 2708
+  },
+  "line-match-to-small": {
+   "phones": "f ay n d dh ax s m ao l l eh t ax r dh ae t g ow z w ih dh dh ih s b ih g l eh t ax r",
+   "ms": 2749
+  },
+  "line-middle": {
+   "phones": "w aa t s aw n d ih z ih n dh ax m ih d ax l ah v",
+   "ms": 1622
+  },
+  "line-mission-done": {
+   "phones": "m ih sh ax n k ax m p l iy t",
+   "ms": 1081
+  },
+  "line-name-not-sound": {
+   "phones": "dh ae t ih z ih t s n ey m ih t s s aw n d ih z",
+   "ms": 2989
+  },
+  "line-new-place": {
+   "phones": "h uh r ey ax n uw p l ey s t uh ih k s p l ao r h ae z ow p ax n d",
+   "ms": 3482
+  },
+  "line-pick-mission": {
+   "phones": "t ae p ax h ay d ih ng p l ey s t uh l uh k f ax r ax n ae n ax m ax l",
+   "ms": 2436
+  },
+  "line-practice": {
+   "phones": "l eh t s p r ae k t ih s s ah m l eh t ax r z",
+   "ms": 1648
+  },
+  "line-practice-done": {
+   "phones": "g r ey t p r ae k t ih s",
+   "ms": 1056
+  },
+  "line-praise-1": {
+   "phones": "g r ey t jh aa b",
+   "ms": 757
+  },
+  "line-praise-2": {
+   "phones": "b r ih l y ax n t",
+   "ms": 719
+  },
+  "line-praise-3": {
+   "phones": "y uw d ih d ih t",
+   "ms": 713
+  },
+  "line-praise-4": {
+   "phones": "w ah n d ax r f ax l",
+   "ms": 776
+  },
+  "line-praise-5": {
+   "phones": "s uw p ax r l ih s ax n ih ng",
+   "ms": 1152
+  },
+  "line-praise-6": {
+   "phones": "f ae n t ae s t ih k ih k s p l ao r ax r",
+   "ms": 2121
+  },
+  "line-q-friend": {
+   "phones": "k y uw n iy r l iy ao l w ey z h ae z ax f r eh n d dh ax l eh t ax r y uw t ax g eh dh ax r dh ey m ey k dh ax s aw n d",
+   "ms": 4448
+  },
+  "line-review": {
+   "phones": "l eh t s v ih z ih t ax n ow l d f r eh n d",
+   "ms": 1592
+  },
+  "line-rhyme": {
+   "phones": "w ih ch w ah n r ay m z w ih dh",
+   "ms": 1307
+  },
+  "line-sound-match": {
+   "phones": "w ih ch l eh t ax r m ey k s dh ih s s aw n d",
+   "ms": 1623
+  },
+  "line-this-is": {
+   "phones": "dh ih s ih z dh ax l eh t ax r",
+   "ms": 937
+  },
+  "line-trace": {
+   "phones": "l eh t s r ay t ih t s t aa r t ae t dh ax g r iy n d aa t ae n f aa l ow dh ih eh r ow z",
+   "ms": 4323
+  },
+  "line-trace-done": {
+   "phones": "b y uw t ax f ax l r ay t ih ng",
+   "ms": 956
+  },
+  "line-trace-tap-dot": {
+   "phones": "n aw t ae p dh ax d aa t",
+   "ms": 1245
+  },
+  "line-trail": {
+   "phones": "w eh l k ax m t uh dh ax s aw n d t r ey l l eh t s b l eh n d s aw n d z ih n t uw w er r d z",
+   "ms": 4416
+  },
+  "line-trail-done": {
+   "phones": "y uw b l eh n d ih d dh ax w er r d z w eh l d ah n",
+   "ms": 2907
+  },
+  "line-trail-locked": {
+   "phones": "f ay n d s ih k s ae n ax m ax l z t uh ow p ax n dh ax s aw n d t r ey l",
+   "ms": 2687
+  },
+  "line-try-1": {
+   "phones": "g uh d t r ay h ae v ax n ah dh ax r g ow",
+   "ms": 2466
+  },
+  "line-try-2": {
+   "phones": "l ih s ax n ax g eh n",
+   "ms": 870
+  },
+  "line-try-3": {
+   "phones": "l eh t s l uh k t ax g eh dh ax r h iy r ih t ih z",
+   "ms": 2867
+  },
+  "line-vowel-name": {
+   "phones": "s ah m t ay m z ih t s eh z ih t s n ey m t uw",
+   "ms": 2571
+  },
+  "line-welcome": {
+   "phones": "h eh l ow ih k s p l ao r ax r l eh t s g ow aa n ax l eh t ax r s ax f aa r iy",
+   "ms": 4304
+  },
+  "line-well-done-stars": {
+   "phones": "y uw er r n d s ax f aa r iy s t aa r z",
+   "ms": 1639
+  },
+  "line-what-end-b": {
+   "phones": "eh n d w ih dh",
+   "ms": 663
+  },
+  "line-what-start-a": {
+   "phones": "w aa t s aw n d d ah z",
+   "ms": 1092
+  },
+  "line-what-start-b": {
+   "phones": "s t aa r t w ih dh",
+   "ms": 885
+  },
+  "line-x-end": {
+   "phones": "eh k s l ay k s t uh h ay d ae t dh ih eh n d ah v w er r d z",
+   "ms": 2224
+  },
+  "name-a": {
+   "phones": "ey",
+   "ms": 297
+  },
+  "name-b": {
+   "phones": "b iy",
+   "ms": 304
+  },
+  "name-c": {
+   "phones": "s iy",
+   "ms": 422
+  },
+  "name-d": {
+   "phones": "d iy",
+   "ms": 337
+  },
+  "name-e": {
+   "phones": "iy",
+   "ms": 286
+  },
+  "name-f": {
+   "phones": "eh f",
+   "ms": 300
+  },
+  "name-g": {
+   "phones": "jh iy",
+   "ms": 386
+  },
+  "name-h": {
+   "phones": "ey ch",
+   "ms": 478
+  },
+  "name-i": {
+   "phones": "ay",
+   "ms": 290
+  },
+  "name-j": {
+   "phones": "jh ey",
+   "ms": 456
+  },
+  "name-k": {
+   "phones": "k ey",
+   "ms": 398
+  },
+  "name-l": {
+   "phones": "eh l",
+   "ms": 415
+  },
+  "name-m": {
+   "phones": "eh m",
+   "ms": 461
+  },
+  "name-n": {
+   "phones": "eh n",
+   "ms": 468
+  },
+  "name-o": {
+   "phones": "ow",
+   "ms": 292
+  },
+  "name-p": {
+   "phones": "p iy",
+   "ms": 347
+  },
+  "name-q": {
+   "phones": "k y uw",
+   "ms": 431
+  },
+  "name-r": {
+   "phones": "aa r",
+   "ms": 415
+  },
+  "name-s": {
+   "phones": "eh s",
+   "ms": 472
+  },
+  "name-t": {
+   "phones": "t iy",
+   "ms": 377
+  },
+  "name-u": {
+   "phones": "y uw",
+   "ms": 351
+  },
+  "name-v": {
+   "phones": "v iy",
+   "ms": 340
+  },
+  "name-w": {
+   "phones": "d ah b ax l y uw",
+   "ms": 651
+  },
+  "name-x": {
+   "phones": "eh k s",
+   "ms": 542
+  },
+  "name-y": {
+   "phones": "w ay",
+   "ms": 350
+  },
+  "name-z": {
+   "phones": "z eh d",
+   "ms": 432
+  },
+  "snd-a": {
+   "phones": "ae",
+   "from": "cat",
+   "ms": 316
+  },
+  "snd-ai": {
+   "phones": "ey",
+   "from": "gate",
+   "ms": 323
+  },
+  "snd-b": {
+   "phones": "b",
+   "from": "bat",
+   "ms": 85
+  },
+  "snd-ch": {
+   "phones": "ch",
+   "from": "chop",
+   "ms": 185
+  },
+  "snd-d": {
+   "phones": "d",
+   "from": "dig",
+   "ms": 75
+  },
+  "snd-e": {
+   "phones": "eh",
+   "from": "pet",
+   "ms": 318
+  },
+  "snd-ee": {
+   "phones": "iy",
+   "from": "seat",
+   "ms": 322
+  },
+  "snd-f": {
+   "phones": "f",
+   "from": "fan",
+   "ms": 403
+  },
+  "snd-g": {
+   "phones": "g",
+   "from": "gap",
+   "ms": 65
+  },
+  "snd-h": {
+   "phones": "h",
+   "from": "hat",
+   "ms": 176
+  },
+  "snd-i": {
+   "phones": "ih",
+   "from": "tip",
+   "ms": 324
+  },
+  "snd-j": {
+   "phones": "jh",
+   "from": "jam",
+   "ms": 90
+  },
+  "snd-k": {
+   "phones": "k",
+   "from": "kit",
+   "ms": 100
+  },
+  "snd-ks": {
+   "phones": "k s",
+   "from": "box",
+   "ms": 454
+  },
+  "snd-kw": {
+   "phones": "k w",
+   "from": "quick",
+   "ms": 155
+  },
+  "snd-l": {
+   "phones": "l",
+   "from": "leg",
+   "ms": 319
+  },
+  "snd-m": {
+   "phones": "m",
+   "from": "moon",
+   "ms": 295
+  },
+  "snd-n": {
+   "phones": "n",
+   "from": "nut",
+   "ms": 318
+  },
+  "snd-ng": {
+   "phones": "ng",
+   "from": "sing",
+   "ms": 445
+  },
+  "snd-o": {
+   "phones": "aa",
+   "from": "hot",
+   "ms": 321
+  },
+  "snd-oo": {
+   "phones": "uw",
+   "from": "boot",
+   "ms": 317
+  },
+  "snd-p": {
+   "phones": "p",
+   "from": "pot",
+   "ms": 105
+  },
+  "snd-r": {
+   "phones": "r",
+   "from": "red",
+   "ms": 290
+  },
+  "snd-s": {
+   "phones": "s",
+   "from": "sun",
+   "ms": 405
+  },
+  "snd-sh": {
+   "phones": "sh",
+   "from": "shop",
+   "ms": 390
+  },
+  "snd-t": {
+   "phones": "t",
+   "from": "top",
+   "ms": 110
+  },
+  "snd-th": {
+   "phones": "th",
+   "from": "thin",
+   "ms": 424
+  },
+  "snd-u": {
+   "phones": "ah",
+   "from": "cup",
+   "ms": 320
+  },
+  "snd-v": {
+   "phones": "v",
+   "from": "van",
+   "ms": 174
+  },
+  "snd-w": {
+   "phones": "w",
+   "from": "wet",
+   "ms": 70
+  },
+  "snd-y": {
+   "phones": "y",
+   "from": "yes",
+   "ms": 70
+  },
+  "snd-z": {
+   "phones": "z",
+   "from": "zoo",
+   "ms": 435
+  },
+  "word-anchor": {
+   "phones": "ae ng k ax r",
+   "ms": 617
+  },
+  "word-ant": {
+   "phones": "ae n t",
+   "ms": 519
+  },
+  "word-apple": {
+   "phones": "ae p ax l",
+   "ms": 559
+  },
+  "word-ball": {
+   "phones": "b ao l",
+   "ms": 506
+  },
+  "word-bear": {
+   "phones": "b eh r",
+   "ms": 509
+  },
+  "word-bed": {
+   "phones": "b eh d",
+   "ms": 439
+  },
+  "word-box": {
+   "phones": "b aa k s",
+   "ms": 699
+  },
+  "word-bug": {
+   "phones": "b ah g",
+   "ms": 478
+  },
+  "word-bus": {
+   "phones": "b ah s",
+   "ms": 594
+  },
+  "word-cat": {
+   "phones": "k ae t",
+   "ms": 528
+  },
+  "word-chip": {
+   "phones": "ch ih p",
+   "ms": 593
+  },
+  "word-city": {
+   "phones": "s ih t iy",
+   "ms": 597
+  },
+  "word-crocodile": {
+   "phones": "k r aa k ax d ay l",
+   "ms": 986
+  },
+  "word-cup": {
+   "phones": "k ah p",
+   "ms": 495
+  },
+  "word-dog": {
+   "phones": "d ao g",
+   "ms": 497
+  },
+  "word-dolphin": {
+   "phones": "d aa l f ih n",
+   "ms": 938
+  },
+  "word-duck": {
+   "phones": "d ah k",
+   "ms": 509
+  },
+  "word-egg": {
+   "phones": "eh g",
+   "ms": 427
+  },
+  "word-elephant": {
+   "phones": "eh l ax f ax n t",
+   "ms": 832
+  },
+  "word-fan": {
+   "phones": "f ae n",
+   "ms": 672
+  },
+  "word-fish": {
+   "phones": "f ih sh",
+   "ms": 704
+  },
+  "word-fox": {
+   "phones": "f aa k s",
+   "ms": 811
+  },
+  "word-frog": {
+   "phones": "f r aa g",
+   "ms": 656
+  },
+  "word-giraffe": {
+   "phones": "jh ax r ae f",
+   "ms": 747
+  },
+  "word-goat": {
+   "phones": "g ow t",
+   "ms": 488
+  },
+  "word-gorilla": {
+   "phones": "g ax r ih l ax",
+   "ms": 607
+  },
+  "word-guitar": {
+   "phones": "g ih t aa r",
+   "ms": 655
+  },
+  "word-hat": {
+   "phones": "h ae t",
+   "ms": 542
+  },
+  "word-hen": {
+   "phones": "h eh n",
+   "ms": 606
+  },
+  "word-hippo": {
+   "phones": "h ih p ow",
+   "ms": 516
+  },
+  "word-house": {
+   "phones": "h aw s",
+   "ms": 641
+  },
+  "word-igloo": {
+   "phones": "ih g l uw",
+   "ms": 561
+  },
+  "word-iguana": {
+   "phones": "ih g w ao n ax",
+   "ms": 658
+  },
+  "word-jam": {
+   "phones": "jh ae m",
+   "ms": 599
+  },
+  "word-jellyfish": {
+   "phones": "jh eh l iy f ih sh",
+   "ms": 965
+  },
+  "word-jug": {
+   "phones": "jh ah g",
+   "ms": 526
+  },
+  "word-key": {
+   "phones": "k iy",
+   "ms": 392
+  },
+  "word-kite": {
+   "phones": "k ay t",
+   "ms": 541
+  },
+  "word-kiwi": {
+   "phones": "k iy w iy",
+   "ms": 591
+  },
+  "word-leaf": {
+   "phones": "l iy f",
+   "ms": 592
+  },
+  "word-leg": {
+   "phones": "l eh g",
+   "ms": 525
+  },
+  "word-lemon": {
+   "phones": "l eh m ax n",
+   "ms": 757
+  },
+  "word-lion": {
+   "phones": "l ay ax n",
+   "ms": 723
+  },
+  "word-log": {
+   "phones": "l aa g",
+   "ms": 525
+  },
+  "word-map": {
+   "phones": "m ae p",
+   "ms": 485
+  },
+  "word-monkey": {
+   "phones": "m ah ng k iy",
+   "ms": 627
+  },
+  "word-moon": {
+   "phones": "m uw n",
+   "ms": 597
+  },
+  "word-mop": {
+   "phones": "m aa p",
+   "ms": 485
+  },
+  "word-narwhal": {
+   "phones": "n aa r w ax l",
+   "ms": 734
+  },
+  "word-nest": {
+   "phones": "n eh s t",
+   "ms": 746
+  },
+  "word-net": {
+   "phones": "n eh t",
+   "ms": 545
+  },
+  "word-nut": {
+   "phones": "n ah t",
+   "ms": 545
+  },
+  "word-octopus": {
+   "phones": "aa k t ax p uh s",
+   "ms": 829
+  },
+  "word-ostrich": {
+   "phones": "ao s t r ih ch",
+   "ms": 1078
+  },
+  "word-otter": {
+   "phones": "aa t ax r",
+   "ms": 526
+  },
+  "word-pan": {
+   "phones": "p ae n",
+   "ms": 600
+  },
+  "word-pen": {
+   "phones": "p eh n",
+   "ms": 600
+  },
+  "word-penguin": {
+   "phones": "p eh ng g w ih n",
+   "ms": 932
+  },
+  "word-pig": {
+   "phones": "p ih g",
+   "ms": 526
+  },
+  "word-pin": {
+   "phones": "p ih n",
+   "ms": 603
+  },
+  "word-pot": {
+   "phones": "p aa t",
+   "ms": 528
+  },
+  "word-queen": {
+   "phones": "k w iy n",
+   "ms": 706
+  },
+  "word-quilt": {
+   "phones": "k w ih l t",
+   "ms": 607
+  },
+  "word-quokka": {
+   "phones": "k w aa k aa",
+   "ms": 685
+  },
+  "word-rabbit": {
+   "phones": "r ae b ih t",
+   "ms": 683
+  },
+  "word-ring": {
+   "phones": "r ih ng",
+   "ms": 612
+  },
+  "word-rocket": {
+   "phones": "r aa k ih t",
+   "ms": 706
+  },
+  "word-rug": {
+   "phones": "r ah g",
+   "ms": 541
+  },
+  "word-seal": {
+   "phones": "s iy l",
+   "ms": 570
+  },
+  "word-ship": {
+   "phones": "sh ih p",
+   "ms": 583
+  },
+  "word-sock": {
+   "phones": "s aa k",
+   "ms": 595
+  },
+  "word-sun": {
+   "phones": "s ah n",
+   "ms": 664
+  },
+  "word-tap": {
+   "phones": "t ae p",
+   "ms": 514
+  },
+  "word-tent": {
+   "phones": "t eh n t",
+   "ms": 613
+  },
+  "word-tiger": {
+   "phones": "t ay g ax r",
+   "ms": 649
+  },
+  "word-tin": {
+   "phones": "t ih n",
+   "ms": 606
+  },
+  "word-umbrella": {
+   "phones": "ah m b r eh l ax",
+   "ms": 765
+  },
+  "word-umbrellabird": {
+   "phones": "ah m b r eh l ax b er r d",
+   "ms": 1097
+  },
+  "word-van": {
+   "phones": "v ae n",
+   "ms": 584
+  },
+  "word-volcano": {
+   "phones": "v aa l k ey n ow",
+   "ms": 905
+  },
+  "word-vulture": {
+   "phones": "v ah l ch ax r",
+   "ms": 741
+  },
+  "word-web": {
+   "phones": "w eh b",
+   "ms": 484
+  },
+  "word-wolf": {
+   "phones": "w uh l f",
+   "ms": 596
+  },
+  "word-worm": {
+   "phones": "w er r m",
+   "ms": 562
+  },
+  "word-yak": {
+   "phones": "y ae k",
+   "ms": 553
+  },
+  "word-yoyo": {
+   "phones": "y ow y ow",
+   "ms": 620
+  },
+  "word-zebra": {
+   "phones": "z iy b r ax",
+   "ms": 699
+  },
+  "word-zip": {
+   "phones": "z ih p",
+   "ms": 513
+  }
+ },
+ "voice": "Microsoft Zira Desktop",
+ "generated": "2026-12-02",
+ "cuts": {
+  "snd-a": {
+   "from": "cat",
+   "startMs": 264,
+   "endMs": 489
+  },
+  "snd-e": {
+   "from": "pet",
+   "startMs": 249,
+   "endMs": 469
+  },
+  "snd-i": {
+   "from": "tip",
+   "startMs": 249,
+   "endMs": 519
+  },
+  "snd-o": {
+   "from": "hot",
+   "startMs": 229,
+   "endMs": 514
+  },
+  "snd-u": {
+   "from": "cup",
+   "startMs": 259,
+   "endMs": 499
+  },
+  "snd-s": {
+   "from": "sun",
+   "startMs": 140,
+   "endMs": 319
+  },
+  "snd-m": {
+   "from": "moon",
+   "startMs": 165,
+   "endMs": 270
+  },
+  "snd-n": {
+   "from": "nut",
+   "startMs": 140,
+   "endMs": 250
+  },
+  "snd-f": {
+   "from": "fan",
+   "startMs": 150,
+   "endMs": 329
+  },
+  "snd-v": {
+   "from": "van",
+   "startMs": 140,
+   "endMs": 210
+  },
+  "snd-z": {
+   "from": "zoo",
+   "startMs": 150,
+   "endMs": 384
+  },
+  "snd-l": {
+   "from": "leg",
+   "startMs": 135,
+   "endMs": 244
+  },
+  "snd-r": {
+   "from": "red",
+   "startMs": 130,
+   "endMs": 237
+  },
+  "snd-h": {
+   "from": "hat",
+   "startMs": 150,
+   "endMs": 224
+  },
+  "snd-p": {
+   "from": "pot",
+   "startMs": 145,
+   "endMs": 249
+  },
+  "snd-t": {
+   "from": "top",
+   "startMs": 135,
+   "endMs": 244
+  },
+  "snd-k": {
+   "from": "kit",
+   "startMs": 160,
+   "endMs": 259
+  },
+  "snd-b": {
+   "from": "bat",
+   "startMs": 190,
+   "endMs": 274
+  },
+  "snd-d": {
+   "from": "dig",
+   "startMs": 185,
+   "endMs": 259
+  },
+  "snd-g": {
+   "from": "gap",
+   "startMs": 190,
+   "endMs": 254
+  },
+  "snd-j": {
+   "from": "jam",
+   "startMs": 145,
+   "endMs": 234
+  },
+  "snd-w": {
+   "from": "wet",
+   "startMs": 165,
+   "endMs": 235
+  },
+  "snd-y": {
+   "from": "yes",
+   "startMs": 140,
+   "endMs": 210
+  },
+  "snd-ks": {
+   "from": "box",
+   "startMs": 560,
+   "endMs": 1946
+  },
+  "snd-kw": {
+   "from": "quick",
+   "startMs": 165,
+   "endMs": 319
+  },
+  "snd-sh": {
+   "from": "shop",
+   "startMs": 140,
+   "endMs": 314
+  },
+  "snd-ch": {
+   "from": "chop",
+   "startMs": 145,
+   "endMs": 329
+  },
+  "snd-th": {
+   "from": "thin",
+   "startMs": 180,
+   "endMs": 324
+  },
+  "snd-ng": {
+   "from": "sing",
+   "startMs": 641,
+   "endMs": 838
+  },
+  "snd-oo": {
+   "from": "boot",
+   "startMs": 244,
+   "endMs": 474
+  },
+  "snd-ee": {
+   "from": "seat",
+   "startMs": 319,
+   "endMs": 594
+  },
+  "snd-ai": {
+   "from": "gate",
+   "startMs": 234,
+   "endMs": 499
+  }
+ }
+}

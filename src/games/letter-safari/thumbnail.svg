@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFC66B"/><stop offset="1" stop-color="#FFE6A8"/></linearGradient>
+    <linearGradient id="grass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#C9D96A"/><stop offset="1" stop-color="#9DBB4A"/></linearGradient>
+  </defs>
+  <rect width="800" height="600" fill="url(#sky)"/>
+  <circle cx="640" cy="130" r="70" fill="#FFF3C4"/>
+  <path d="M0 380 Q200 330 400 370 T800 350 V600 H0Z" fill="#E9B85C"/>
+  <path d="M0 440 Q220 400 420 440 T800 420 V600 H0Z" fill="url(#grass)"/>
+  <!-- acacia tree -->
+  <rect x="122" y="260" width="16" height="150" rx="6" fill="#8A5A34"/>
+  <ellipse cx="130" cy="250" rx="110" ry="34" fill="#6F9A3A"/>
+  <ellipse cx="160" cy="236" rx="70" ry="22" fill="#82AD45"/>
+  <!-- letter blocks -->
+  <g font-family="Fredoka, 'Comic Sans MS', sans-serif" font-weight="700" text-anchor="middle">
+    <g transform="rotate(-8 300 200)"><rect x="236" y="130" width="130" height="130" rx="26" fill="#F07B2B"/><text x="301" y="236" font-size="104" fill="#fff">A</text></g>
+    <g transform="rotate(6 450 180)"><rect x="390" y="116" width="120" height="120" rx="24" fill="#2BA3A8"/><text x="450" y="214" font-size="96" fill="#fff">b</text></g>
+    <g transform="rotate(-4 590 260)"><rect x="534" y="206" width="112" height="112" rx="22" fill="#8A63D2"/><text x="590" y="296" font-size="90" fill="#fff">c</text></g>
+  </g>
+  <!-- lion -->
+  <g transform="translate(250 330)">
+    <circle cx="80" cy="80" r="92" fill="#C9772E"/>
+    <circle cx="80" cy="86" r="66" fill="#F2B04F"/>
+    <circle cx="56" cy="74" r="9" fill="#3A2A1E"/><circle cx="104" cy="74" r="9" fill="#3A2A1E"/>
+    <circle cx="59" cy="71" r="3" fill="#fff"/><circle cx="107" cy="71" r="3" fill="#fff"/>
+    <ellipse cx="80" cy="102" rx="14" ry="10" fill="#7A4524"/>
+    <path d="M64 118 Q80 132 96 118" stroke="#7A4524" stroke-width="6" fill="none" stroke-linecap="round"/>
+    <circle cx="40" cy="104" r="10" fill="#F58E7A" opacity="0.6"/><circle cx="120" cy="104" r="10" fill="#F58E7A" opacity="0.6"/>
+  </g>
+  <!-- zebra-ish stripes card -->
+  <g transform="translate(520 380)">
+    <ellipse cx="80" cy="150" rx="90" ry="14" fill="#000" opacity="0.12"/>
+    <rect x="10" y="20" width="150" height="120" rx="60" fill="#fff"/>
+    <path d="M40 30 Q50 80 36 128 M74 22 Q86 80 70 138 M110 22 Q122 80 108 138 M140 40 Q150 80 142 122" stroke="#2E2E3A" stroke-width="10" fill="none" stroke-linecap="round"/>
+    <circle cx="128" cy="62" r="7" fill="#2E2E3A"/>
+  </g>
+  <!-- paw prints -->
+  <g fill="#7A5A2E" opacity="0.35">
+    <circle cx="80" cy="540" r="12"/><circle cx="66" cy="520" r="5"/><circle cx="80" cy="514" r="5"/><circle cx="94" cy="520" r="5"/>
+    <circle cx="160" cy="500" r="12"/><circle cx="146" cy="480" r="5"/><circle cx="160" cy="474" r="5"/><circle cx="174" cy="480" r="5"/>
+  </g>
+</svg>
