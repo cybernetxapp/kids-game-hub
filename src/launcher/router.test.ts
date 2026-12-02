@@ -8,12 +8,19 @@ describe('router', () => {
     ['#/play/shape-sorter', { name: 'play', gameId: 'shape-sorter' }],
     ['#/play/', { name: 'home' }],
     ['#/grown-ups', { name: 'parent' }],
+    ['#/fun', { name: 'library', section: 'fun' }],
+    ['#/learning/', { name: 'library', section: 'learning' }],
   ])('parses %s', (hash, route) => {
     expect(parseRoute(hash)).toEqual(route);
   });
 
   it('round-trips routes', () => {
-    for (const r of [{ name: 'home' }, { name: 'parent' }, { name: 'play', gameId: 'a-b' }] as const) {
+    for (const r of [
+      { name: 'home' },
+      { name: 'parent' },
+      { name: 'play', gameId: 'a-b' },
+      { name: 'library', section: 'learning' },
+    ] as const) {
       expect(parseRoute(routeToHash(r))).toEqual(r);
     }
   });

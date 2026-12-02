@@ -7,7 +7,7 @@ import { ParentGate } from '../settings/ParentGate';
 import { ParentArea } from '../settings/ParentArea';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { Button } from '../components/Button';
-import { goHome, openFromHome, useRoute } from './router';
+import { goHome, navigate, openFromHome, useRoute } from './router';
 import { HomeScreen } from './HomeScreen';
 import { PlayScreen } from './PlayScreen';
 import { Welcome } from './Welcome';
@@ -64,6 +64,11 @@ export function App({ registry }: { registry: GameRegistry }) {
         playerCount={profiles.length}
         onPlay={launch}
         onOpenParent={() => openFromHome({ name: 'parent' })}
+        section={route.name === 'library' ? route.section : undefined}
+        onSection={(section, fromChoice) =>
+          // From the choice screen, push so the phone's Back returns to it; between tabs, just swap.
+          navigate({ name: 'library', section }, { replace: !fromChoice })
+        }
       />
     );
   }
@@ -90,7 +95,7 @@ export function App({ registry }: { registry: GameRegistry }) {
         </div>
       )}
     >
-      <div className="screen" key={route.name}>
+      <div className="screen" key={route.name === 'library' ? 'library' : route.name}>
         {screen}
       </div>
     </ErrorBoundary>

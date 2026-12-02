@@ -1,4 +1,4 @@
-import type { GameCategory, GameDefinition, GameStatus, OrientationPreference } from './types';
+import type { GameCategory, GameDefinition, GameSection, GameStatus, OrientationPreference } from './types';
 
 export const GAME_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const STATUSES: GameStatus[] = ['available', 'coming-soon', 'hidden'];
@@ -14,6 +14,17 @@ export const CATEGORIES: Record<GameCategory, { label: string; emoji: string }> 
   other: { label: 'Fun', emoji: '✨' },
 };
 
+export const SECTIONS: Record<GameSection, { label: string; emoji: string }> = {
+  fun: { label: 'Fun & Games', emoji: '🎮' },
+  learning: { label: 'Learning', emoji: '📚' },
+};
+export const SECTION_IDS = Object.keys(SECTIONS) as GameSection[];
+
+/** The library tab a game belongs in (see `GameDefinition.section`). */
+export function sectionOf(game: Pick<GameDefinition, 'section' | 'category'>): GameSection {
+  return game.section ?? (game.category === 'learning' ? 'learning' : 'fun');
+}
+
 export interface RegistryEntry {
   /** Path the config was discovered at, used for helpful error messages. */
   source: string;
@@ -26,6 +37,8 @@ export interface GameRegistry {
   /** Games children can see in the library: available first, then coming soon. */
   visible: readonly GameDefinition[];
   get(id: string): GameDefinition | undefined;
+  /** Visible games in one library tab. */
+  inSection(section: GameSection): readonly GameDefinition[];
   /** Problems found while registering. Invalid games are skipped, never crash the hub. */
   errors: readonly string[];
 }
@@ -50,6 +63,8 @@ export function validateGameDefinition(def: unknown, folderName?: string): strin
   if (!STATUSES.includes(d.status as GameStatus)) problems.push(`"status" must be one of: ${STATUSES.join(', ')}`);
   if (d.orientation !== undefined && !ORIENTATIONS.includes(d.orientation as OrientationPreference))
     problems.push(`"orientation" must be one of: ${ORIENTATIONS.join(', ')}`);
+  if (d.section !== undefined && !SECTION_IDS.includes(d.section as GameSection))
+    problems.push(`"section" must be one of: ${SECTION_IDS.join(', ')}`);
   if (typeof d.load !== 'function') problems.push('"load" must be a function: () => import(\'./index\')');
 
   if (d.ageRange !== undefined) {
@@ -87,13 +102,15 @@ export function buildRegistry(entries: RegistryEntry[]): GameRegistry {
       errors.push(`${source}: duplicate game id "${def.id}" (already registered); skipped`);
       continue;
     }
-    byId.set(def.id, Object.freeze({ orientation: 'any', ...def }));
+    byId.set(def.id, Object.freeze({ orientation: 'any', ...def, section: sectionOf(def) }));
   }
 
   const all = [...byId.values()].sort(sortGames);
+  const visible = all.filter((g) => g.status !== 'hidden');
   return {
     all,
-    visible: all.filter((g) => g.status !== 'hidden'),
+    visible,
+    inSection: (section) => visible.filter((g) => g.section === section),
     get: (id) => byId.get(id),
     errors,
   };

@@ -34,6 +34,8 @@ describe('App navigation', () => {
     fireEvent.click(screen.getByRole('button', { name: /let's play/i }));
 
     expect(screen.getByRole('heading', { name: /hi robin/i })).toBeInTheDocument();
+    expect(screen.getByText('What shall we do?')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /fun & games/i }));
     expect(screen.getByText(/games are on their way/i)).toBeInTheDocument();
   });
 
@@ -45,6 +47,7 @@ describe('App navigation', () => {
 
   it('launches a game from its card and returns to the library', async () => {
     addPlayer();
+    window.history.replaceState(null, '', '#/fun');
     render(<App registry={registry} />);
 
     const cards = screen.getAllByRole('listitem');
@@ -57,13 +60,15 @@ describe('App navigation', () => {
 
     fireEvent.click(screen.getByText('Exit test module'));
     expect(await screen.findByRole('heading', { name: /hi robin/i })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /fun & games/i })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('does not launch coming-soon games', () => {
     addPlayer();
+    window.history.replaceState(null, '', '#/fun');
     render(<App registry={registry} />);
     fireEvent.click(screen.getByRole('button', { name: 'Later Game, coming soon' }));
-    expect(window.location.hash).toBe('#/');
+    expect(window.location.hash).toBe('#/fun');
     expect(screen.getByText('Coming soon')).toBeInTheDocument();
   });
 
@@ -79,6 +84,7 @@ describe('App navigation', () => {
     const withHidden = buildRegistry([
       { source: '../games/wip-game/game.config.ts', definition: makeGame({ id: 'wip-game', status: 'hidden' }) },
     ]);
+    window.history.replaceState(null, '', '#/fun');
     render(<App registry={withHidden} />);
     expect(screen.getByText(/games are on their way/i)).toBeInTheDocument();
 
@@ -86,6 +92,38 @@ describe('App navigation', () => {
       window.location.hash = '#/play/wip-game';
     });
     expect(await screen.findByText('Test module for Robin', {}, { timeout: 2000 })).toBeInTheDocument();
+  });
+
+  it('opens on a Fun or Learning choice and sorts games into tabs', () => {
+    addPlayer();
+    const mixed = buildRegistry([
+      { source: '../games/test-game/game.config.ts', definition: makeGame() },
+      {
+        source: '../games/abc-game/game.config.ts',
+        definition: makeGame({ id: 'abc-game', title: 'ABC Game', section: 'learning' }),
+      },
+    ]);
+    render(<App registry={mixed} />);
+    const fun = screen.getByRole('button', { name: /fun & games/i });
+    expect(fun).toHaveTextContent('1 game');
+
+    fireEvent.click(screen.getByRole('button', { name: /learning/i }));
+    expect(window.location.hash).toBe('#/learning');
+    expect(screen.getByRole('tab', { name: /learning/i })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('ABC Game')).toBeInTheDocument();
+    expect(screen.queryByText('Test Game')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: /fun & games/i }));
+    expect(window.location.hash).toBe('#/fun');
+    expect(screen.getByText('Test Game')).toBeInTheDocument();
+    expect(screen.queryByText('ABC Game')).not.toBeInTheDocument();
+  });
+
+  it('shows a friendly empty Learning tab', () => {
+    addPlayer();
+    window.history.replaceState(null, '', '#/learning');
+    render(<App registry={registry} />);
+    expect(screen.getByText(/learning games are on their way/i)).toBeInTheDocument();
   });
 
   it('switches between players', () => {

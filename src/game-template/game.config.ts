@@ -11,6 +11,7 @@ export default defineGame({
   description: 'Starter template that shows how games talk to the hub.',
   thumbnail,
   category: 'other',
+  section: 'fun', // library tab: 'fun' (Fun & Games) | 'learning' (Learning)
   ageRange: { min: 3, max: 8 },
   version: '1.0.0',
   status: 'available', // 'available' | 'coming-soon' | 'hidden'

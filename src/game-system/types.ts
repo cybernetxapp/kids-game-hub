@@ -24,6 +24,13 @@ export type GameCategory =
   | 'adventure'
   | 'other';
 
+/** Which shelf of the library a game sits on. */
+export type GameSection =
+  /** "Fun & Games": play for fun. */
+  | 'fun'
+  /** "Learning": apps that teach (letters, numbers, words...). */
+  | 'learning';
+
 export type OrientationPreference = 'any' | 'portrait' | 'landscape';
 export type Orientation = 'portrait' | 'landscape';
 
@@ -42,6 +49,11 @@ export interface GameDefinition {
   /** Artwork URL. Import an image from the game folder: `import thumbnail from './thumbnail.svg'`. */
   thumbnail: string;
   category: GameCategory;
+  /**
+   * Library tab the game appears in. Defaults to "learning" when `category` is "learning",
+   * otherwise "fun". The registry always fills this in.
+   */
+  section?: GameSection;
   /** Semantic version of the game, e.g. "1.0.0". Stored alongside saved progress. */
   version: string;
   status: GameStatus;

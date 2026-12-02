@@ -67,7 +67,8 @@ phone on the same Wi-Fi. That's fine for a look, but plain `http://` can't insta
 ## Using the app
 
 - **First launch:** a grown-up adds the first player (nickname + avatar).
-- **Home:** the game library. Tap a card to play. The player chip (top right) switches players.
+- **Home:** a "What shall we do?" choice between **Fun & Games** and **Learning**, then the game library
+  with a tab for each (games pick their tab with `section` in `game.config.ts`). Tap a card to play. The player chip (top right) switches players.
 - **In a game:** the round **pause** button (top left) opens **Keep playing / Back to games**.
   The phone's back gesture also returns to the library.
 - **Grown-ups** (lock button): protected by a spelled-out multiplication question
@@ -82,7 +83,7 @@ phone on the same Wi-Fi. That's fine for a look, but plain `http://` can't insta
 ## How it's built
 
 React 19 + TypeScript + Vite, with `vite-plugin-pwa` (Workbox) for the service worker. There is no
-router or state library: hash-based routing (`#/`, `#/play/<id>`, `#/grown-ups`) works offline and
+router or state library: hash-based routing (`#/`, `#/fun`, `#/learning`, `#/play/<id>`, `#/grown-ups`) works offline and
 with the back button, and small observable stores sit on `localStorage`.
 
 ```

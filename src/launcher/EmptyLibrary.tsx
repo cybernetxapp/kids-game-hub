@@ -1,4 +1,10 @@
-export function EmptyLibrary() {
+export function EmptyLibrary({
+  title = 'Games are on their way!',
+  text = 'New games will pop up right here, ready to play.',
+}: {
+  title?: string;
+  text?: string;
+}) {
   return (
     <section className="empty-library" aria-labelledby="empty-title">
       <svg className="empty-library__art" viewBox="0 0 320 240" aria-hidden="true">
@@ -40,9 +46,9 @@ export function EmptyLibrary() {
         </g>
       </svg>
       <h2 id="empty-title" className="empty-library__title">
-        Games are on their way!
+        {title}
       </h2>
-      <p className="empty-library__text">New games will pop up right here, ready to play.</p>
+      <p className="empty-library__text">{text}</p>
       <ul className="empty-library__slots" aria-hidden="true">
         <li />
         <li />

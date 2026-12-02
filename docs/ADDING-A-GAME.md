@@ -37,6 +37,7 @@ export default defineGame({
   description: 'Drag each shape into its matching hole!',
   thumbnail,
   category: 'puzzle',             // puzzle | learning | creative | action | music | memory | adventure | other
+  section: 'fun',                 // library tab: 'fun' (Fun & Games) | 'learning' (Learning) — see below
   ageRange: { min: 3, max: 5 },   // optional; shown as "Ages 3–5"
   version: '1.0.0',
   status: 'hidden',               // 'hidden' while you build it, then 'available'
@@ -54,6 +55,11 @@ What `status` does:
 | `available`   | Yes                   | Yes                                    |
 | `coming-soon` | Yes, with a badge     | No (the card wiggles)                  |
 | `hidden`      | No                    | Only by direct link `#/play/<id>`      |
+
+What `section` does: the library has two tabs, **Fun & Games** and **Learning**, and the hub opens
+on a "What shall we do?" screen that picks one. `section` decides which tab a game appears in. Leave it
+out and the game goes in **Learning** when `category` is `'learning'`, otherwise in **Fun & Games**. For
+a learning app, set `section: 'learning'` (and usually `category: 'learning'`).
 
 If something in the config is wrong (missing field, id not matching the folder, duplicate id) the game
 is skipped, the launcher keeps working, and the problem is listed under **Grown-ups → Installed games**

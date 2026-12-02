@@ -1,18 +1,27 @@
+import type { GameSection } from '../game-system/types';
 import { useSyncExternalStore } from 'react';
 
 /**
  * Hash-based routing: works offline, from any folder, and with the phone's back button.
- *   #/              → game library
+ *   #/              → "What shall we do?" — pick Fun & Games or Learning
+ *   #/fun           → Fun & Games library tab
+ *   #/learning      → Learning library tab
  *   #/play/<gameId> → a running game
  *   #/grown-ups     → parent area (behind the parental gate)
  */
-export type Route = { name: 'home' } | { name: 'play'; gameId: string } | { name: 'parent' };
+
+export type Route =
+  | { name: 'home' }
+  | { name: 'library'; section: GameSection }
+  | { name: 'play'; gameId: string }
+  | { name: 'parent' };
 
 export function parseRoute(hash: string): Route {
   const path = hash.replace(/^#/, '').replace(/^\/+|\/+$/g, '');
   const [first, second] = path.split('/');
   if (first === 'play' && second) return { name: 'play', gameId: decodeURIComponent(second) };
   if (first === 'grown-ups') return { name: 'parent' };
+  if (first === 'fun' || first === 'learning') return { name: 'library', section: first };
   return { name: 'home' };
 }
 
@@ -22,6 +31,8 @@ export function routeToHash(route: Route): string {
       return `#/play/${encodeURIComponent(route.gameId)}`;
     case 'parent':
       return '#/grown-ups';
+    case 'library':
+      return `#/${route.section}`;
     default:
       return '#/';
   }
@@ -30,12 +41,9 @@ export function routeToHash(route: Route): string {
 export function navigate(route: Route, options: { replace?: boolean } = {}) {
   const hash = routeToHash(route);
   if (window.location.hash === hash) return;
-  if (options.replace) {
-    window.history.replaceState(null, '', hash);
-    window.dispatchEvent(new HashChangeEvent('hashchange'));
-  } else {
-    window.location.hash = hash;
-  }
+  if (options.replace) window.history.replaceState(null, '', hash);
+  else window.history.pushState(null, '', hash);
+  window.dispatchEvent(new HashChangeEvent('hashchange'));
 }
 
 /** Leave the current screen for home. Uses history.back when home is the previous entry so the back stack stays tidy. */

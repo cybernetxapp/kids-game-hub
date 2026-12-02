@@ -25,6 +25,11 @@ describe('validateGameDefinition', () => {
     expect(validateGameDefinition(makeGame({ id: 'shape-sorter' }), 'test-game')[0]).toMatch(/folder name/);
   });
 
+  it('validates the library section', () => {
+    expect(validateGameDefinition(makeGame({ section: 'learning' }))).toEqual([]);
+    expect(validateGameDefinition(makeGame({ section: 'school' as never }))).toHaveLength(1);
+  });
+
   it('validates age ranges', () => {
     expect(validateGameDefinition(makeGame({ ageRange: { min: 6, max: 3 } }))).toHaveLength(1);
     expect(validateGameDefinition(makeGame({ ageRange: { min: 3 } }))).toEqual([]);
@@ -66,9 +71,23 @@ describe('buildRegistry', () => {
     expect(reg.all.map((g) => g.id)).toContain('secret');
   });
 
+  it('sorts games into the Fun & Games and Learning tabs', () => {
+    const reg = buildRegistry([
+      entry(makeGame({ id: 'plain' })),
+      entry(makeGame({ id: 'abc', category: 'learning' })),
+      entry(makeGame({ id: 'sums', section: 'learning', category: 'puzzle' })),
+      entry(makeGame({ id: 'quiz', section: 'fun', category: 'learning' })),
+      entry(makeGame({ id: 'wip', section: 'learning', status: 'hidden' })),
+    ]);
+    expect(reg.get('plain')!.section).toBe('fun');
+    expect(reg.inSection('fun').map((g) => g.id)).toEqual(['plain', 'quiz']);
+    expect(reg.inSection('learning').map((g) => g.id).sort()).toEqual(['abc', 'sums']);
+  });
+
   it('handles an empty catalogue', () => {
     const reg = buildRegistry([]);
     expect(reg.visible).toEqual([]);
+    expect(reg.inSection('learning')).toEqual([]);
     expect(reg.get('anything')).toBeUndefined();
   });
 });

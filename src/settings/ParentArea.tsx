@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import type { GameRegistry } from '../game-system/registry';
-import { CATEGORIES, formatAgeRange } from '../game-system/registry';
+import { CATEGORIES, SECTIONS, formatAgeRange, sectionOf } from '../game-system/registry';
 import {
   clearAllProgress,
   clearProgress,
@@ -299,7 +299,7 @@ function GamesSection({
                 <div className="row__text">
                   <span className="row__title">{g.title}</span>
                   <span className="row__sub">
-                    v{g.version} · {CATEGORIES[g.category].label}
+                    v{g.version} · {SECTIONS[sectionOf(g)].label} · {CATEGORIES[g.category].label}
                     {age ? ` · ${age}` : ''} · {STATUS_LABEL[g.status]}
                   </span>
                   <span className="row__sub">

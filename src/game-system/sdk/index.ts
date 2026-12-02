@@ -13,6 +13,7 @@ export type {
   GameDefinition,
   GameModule,
   GameSDK,
+  GameSection,
   GameSettings,
   GameStatus,
   Orientation,
