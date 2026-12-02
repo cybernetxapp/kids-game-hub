@@ -2,1339 +2,1877 @@
  "clips": {
   "fact-ant-0": {
    "phones": "ae n t s l ih v t ax g eh dh ax r ih n b ih g g r uw p s k ao l d k aa l ax n iy z",
-   "ms": 2911
+   "ms": 3103,
+   "voice": "qwen:ryan",
+   "heard": "ants live together in big groups called colonies"
   },
   "fact-ant-1": {
    "phones": "ae n t s k ae n k eh r iy th ih ng z m ah ch h eh v iy ax r dh ae n dh ax m s eh l v z",
-   "ms": 2902
+   "ms": 3025,
+   "voice": "qwen:ryan",
+   "heard": "ants can carry things much heavier than themselves"
   },
   "fact-bear-0": {
    "phones": "b eh r z h ae v ax v eh r iy g uh d s eh n s ah v s m eh l",
-   "ms": 2105
+   "ms": 2779,
+   "voice": "qwen:ryan",
+   "heard": "bears have a very good sense of smell"
   },
   "fact-bear-1": {
    "phones": "m eh n iy b eh r z s l iy p th r uw dh ax k ow l d w ih n t ax r",
-   "ms": 2210
+   "ms": 2284,
+   "voice": "qwen:ryan",
+   "heard": "many bears sleep through the cold winter"
   },
   "fact-crocodile-0": {
    "phones": "b ey b iy k r aa k ax d ay l z h ae ch f r aa m eh g z",
-   "ms": 2178
+   "ms": 1978,
+   "voice": "qwen:ryan",
+   "heard": "baby crocodiles hatch from eggs"
   },
   "fact-crocodile-1": {
    "phones": "k r aa k ax d ay l z k ae n s t ey ah n d ax r w aa t ax r f ax r ax l ao ng t ay m",
-   "ms": 3034
+   "ms": 2988,
+   "voice": "qwen:ryan",
+   "heard": "crocodiles can stay underwater for a long time"
   },
   "fact-dolphin-0": {
    "phones": "d aa l f ih n z b r iy dh eh r th r uw ax b l ow h ow l aa n t aa p ah v dh eh r h eh d",
-   "ms": 3008
+   "ms": 3180,
+   "voice": "qwen:ryan",
+   "heard": "dolphins breathe air through a blowhole on top of their head"
   },
   "fact-dolphin-1": {
    "phones": "d aa l f ih n z l ih v ae n p l ey ih n g r uw p s k ao l d p aa d z",
-   "ms": 2815
+   "ms": 3469,
+   "voice": "qwen:ryan",
+   "heard": "dolphins live and play in groups called pods"
   },
   "fact-elephant-0": {
    "phones": "eh l ax f ax n t s y uw z dh eh r l ao ng t r ah ng k t uh d r ih ng k iy t ae n s ey h eh l ow",
-   "ms": 3595
+   "ms": 4669,
+   "voice": "qwen:ryan",
+   "heard": "elephants use their long trunk to drink eat and say hello"
   },
   "fact-elephant-1": {
    "phones": "eh l ax f ax n t s f l ae p dh eh r b ih g ih r z t uh k iy p k uw l",
-   "ms": 2624
+   "ms": 2467,
+   "voice": "qwen:ryan",
+   "heard": "elephants flap their big ears to keep cool"
   },
   "fact-fox-0": {
    "phones": "f aa k s ih z h ae v b ih g b ah sh iy t ey l z",
-   "ms": 2016
+   "ms": 2251,
+   "voice": "qwen:ryan",
+   "heard": "foxes have big bushy tails"
   },
   "fact-fox-1": {
    "phones": "f aa k s ih z r ae p dh eh r t ey l ax r aw n d dh ax m s eh l v z t uh k iy p w ao r m",
-   "ms": 3230
+   "ms": 3283,
+   "voice": "qwen:ryan",
+   "heard": "foxes wrap their tail around themselves to keep warm"
   },
   "fact-frog-0": {
    "phones": "f r aa g z s t aa r t l ay f ae z t ae d p ow l z ih n dh ax w ao t ax r",
-   "ms": 2619
+   "ms": 2258,
+   "voice": "qwen:ryan",
+   "heard": "frogs start life as tadpoles in the water"
   },
   "fact-frog-1": {
    "phones": "m eh n iy f r aa g z k ae ch b ah g z w ih dh dh eh r l ao ng s t ih k iy t ah ng",
-   "ms": 3462
+   "ms": 3034,
+   "voice": "qwen:ryan",
+   "heard": "many frogs catch bugs with their long sticky tongue"
   },
   "fact-gorilla-0": {
    "phones": "g ax r ih l ax z l ih v ih n f ae m l iy g r uw p s",
-   "ms": 1957
+   "ms": 2718,
+   "voice": "qwen:ryan",
+   "heard": "gorillas live in family groups"
   },
   "fact-gorilla-1": {
    "phones": "g ax r ih l ax z m ey k ax n uw b eh d ah v l iy v z eh v r iy n ay t",
-   "ms": 2596
+   "ms": 2767,
+   "voice": "qwen:ryan",
+   "heard": "gorillas make a new bed of leaves every night"
   },
   "fact-hippo-0": {
    "phones": "h ih p ow z s p eh n d m ow s t ah v dh ax d ey ih n w ao t ax r t uh k iy p k uw l",
-   "ms": 3054
+   "ms": 3505,
+   "voice": "qwen:ryan",
+   "heard": "hippos spend most of the day in water to keep cool"
   },
   "fact-hippo-1": {
    "phones": "ey b ey b iy h ih p ow k ae n d r ih ng k m ih l k ah n d ax r w aa t ax r",
-   "ms": 2590
+   "ms": 4658,
+   "voice": "qwen:ryan",
+   "heard": "a baby hippo can drink milk underwater"
   },
   "fact-iguana-0": {
    "phones": "ih g w aa n ax z s ih t ih n dh ax s ah n t uh w ao r m ah p",
-   "ms": 2077
+   "ms": 2929,
+   "voice": "qwen:ryan",
+   "heard": "iguana sit in the sun to warm up"
   },
   "fact-iguana-1": {
    "phones": "g r iy n ih g w aa n ax z aa r g uh d k l ay m ax r z ae n s w ih m ax r z",
-   "ms": 2636
+   "ms": 2900,
+   "voice": "qwen:ryan",
+   "heard": "green iguanas are good climbers and swimmers"
   },
   "fact-jellyfish-0": {
    "phones": "jh eh l iy f ih sh h ae v n ow b ow n z ae n n ow b r ey n",
-   "ms": 2438
+   "ms": 2448,
+   "voice": "qwen:ryan",
+   "heard": "jellyfish have no bones and no brain"
   },
   "fact-jellyfish-1": {
    "phones": "jh eh l iy f ih sh aa r n aa t r iy l iy f ih sh",
-   "ms": 1871
+   "ms": 2176,
+   "voice": "qwen:ryan",
+   "heard": "jellyfish are not really fish"
   },
   "fact-kiwi-0": {
    "phones": "k iy w iy aa r b er r d z dh ae t k ae n aa t f l ay dh ey l ih v ow n l iy ih n n uw z iy l ax n d",
-   "ms": 4536
+   "ms": 6887,
+   "voice": "qwen:ryan",
+   "heard": "kiwi are birds that cannot fly they live only in new zealand"
   },
   "fact-kiwi-1": {
    "phones": "k iy w iy h ae v n aa s t r ax l z ae t dh ax v eh r iy t ih p ah v dh eh r l ao ng b iy k",
-   "ms": 3002
+   "ms": 4390,
+   "voice": "qwen:ryan",
+   "heard": "kiwi have nostrils at the very tip of their long beak"
   },
   "fact-lion-0": {
    "phones": "l ay ax n z l ih v ih n f ae m l iy g r uw p s k ao l d p r ay d z",
-   "ms": 2751
+   "ms": 3099,
+   "voice": "qwen:ryan",
+   "heard": "lions live in family groups called prides"
   },
   "fact-lion-1": {
    "phones": "ey l ay ax n z r ao r k ae n b iy h er r d ax l ao ng w ey ax w ey",
-   "ms": 2614
+   "ms": 3675,
+   "voice": "qwen:ryan",
+   "heard": "a lions roar can be heard a long way away"
   },
   "fact-monkey-0": {
    "phones": "s ah m m ah ng k iy z k ae n h ow l d aa n t uh b r ae n ch ih z w ih dh dh eh r t ey l z",
-   "ms": 3169
+   "ms": 3212,
+   "voice": "qwen:ryan",
+   "heard": "some monkeys can hold onto branches with their tails"
   },
   "fact-monkey-1": {
    "phones": "m ah ng k iy z l ih v ih n g r uw p s k ao l d t r uw p s",
-   "ms": 2334
+   "ms": 3627,
+   "voice": "qwen:ryan",
+   "heard": "monkeys live in groups called troops"
   },
   "fact-narwhal-0": {
    "phones": "ey n aa r w ax l z l ao ng t ah s k ih z r iy l iy ax t uw th",
-   "ms": 2362
+   "ms": 3365,
+   "voice": "qwen:ryan",
+   "heard": "a narwhals long tusk is really a tooth"
   },
   "fact-narwhal-1": {
    "phones": "n aa r w ax l z l ih v ih n v eh r iy k ow l d s iy z n iy r dh ax n ao r th p ow l",
-   "ms": 3079
+   "ms": 3385,
+   "voice": "qwen:ryan",
+   "heard": "narwhals live in very cold seas near the north pole"
   },
   "fact-octopus-0": {
    "phones": "ax n aa k t ax p uh s h ae z ey t aa r m z",
-   "ms": 1800
+   "ms": 2131,
+   "voice": "qwen:ryan",
+   "heard": "an octopus has eight arms"
   },
   "fact-octopus-1": {
    "phones": "ax n aa k t ax p uh s h ae z th r iy h aa r t s",
-   "ms": 1905
+   "ms": 2158,
+   "voice": "qwen:ryan",
+   "heard": "an octopus has three hearts"
   },
   "fact-penguin-0": {
    "phones": "p eh ng g w ih n z aa r b er r d z dh ae t s w ih m ih n s t eh d ah v f l ay",
-   "ms": 2504
+   "ms": 2365,
+   "voice": "qwen:ryan",
+   "heard": "penguins are birds that swim instead of fly"
   },
   "fact-penguin-1": {
    "phones": "dh ax l ih t ax l b l uw p eh ng g w ih n l ih v z ih n n uw z iy l ax n d",
-   "ms": 2326
+   "ms": 2966,
+   "voice": "qwen:ryan",
+   "heard": "the little blue penguin lives in new zealand"
   },
   "fact-quokka-0": {
    "phones": "k w aa k aa z k eh r iy dh eh r b ey b iy z ih n ax p aw ch l ay k k ae ng g ax r uw z",
-   "ms": 3766
+   "ms": 4828,
+   "voice": "qwen:ryan",
+   "heard": "quakas carry their babies in a pouch like kangaroos"
   },
   "fact-quokka-1": {
    "phones": "k w aa k aa z aa r ax b aw t ae z b ih g ae z ax k ae t",
-   "ms": 2181
+   "ms": 2141,
+   "voice": "qwen:ryan",
+   "heard": "quokkas are about as big as a cat"
   },
   "fact-rabbit-0": {
    "phones": "r ae b ih t s l ih v ih n b er r ow z ah n d ax r dh ax g r aw n d",
-   "ms": 2227
+   "ms": 2571,
+   "voice": "qwen:ryan",
+   "heard": "rabbits live in burrows under the ground"
   },
   "fact-rabbit-1": {
    "phones": "ax r ae b ih t s f r ah n t t iy th n eh v ax r s t aa p g r ow ih ng",
-   "ms": 2396
+   "ms": 2635,
+   "voice": "qwen:ryan",
+   "heard": "a rabbits front teeth never stop growing"
   },
   "fact-seal-0": {
    "phones": "s iy l z h ae v ax th ih k l ey ax r ah v f ae t k ao l d b l ah b ax r t uh k iy p w ao r m",
-   "ms": 3421
+   "ms": 3739,
+   "voice": "qwen:ryan",
+   "heard": "seals have a thick layer of fat called blubber to keep warm"
   },
   "fact-seal-1": {
    "phones": "n uw z iy l ax n d f er r s iy l z r eh s t aa n r aa k iy b iy ch ih z",
-   "ms": 2864
+   "ms": 3167,
+   "voice": "qwen:ryan",
+   "heard": "new zealand fur seals rest on rocky beaches"
   },
   "fact-tiger-0": {
    "phones": "eh v r iy t ay g ax r h ae z ih t s ow n p ae t ax r n ah v s t r ay p s",
-   "ms": 2648
+   "ms": 3214,
+   "voice": "qwen:ryan",
+   "heard": "every tiger has its own pattern of stripes"
   },
   "fact-tiger-1": {
    "phones": "t ay g ax r z l ay k t uh s w ih m",
-   "ms": 1383
+   "ms": 1077,
+   "voice": "qwen:ryan",
+   "heard": "tigers like to swim"
   },
   "fact-umbrellabird-0": {
    "phones": "ah m b r eh l ax b er r d z h ae v f eh dh ax r z aa n dh eh r h eh d dh ae t l uh k l ay k ax n ah m b r eh l ax",
-   "ms": 3594
+   "ms": 3518,
+   "voice": "qwen:ryan",
+   "heard": "umbrella birds have feathers on their head that look like an umbrella"
   },
   "fact-umbrellabird-1": {
    "phones": "ah m b r eh l ax b er r d z l ay v h ay ah p ih n r ey n f ao r ih s t t r iy z",
-   "ms": 3102
+   "ms": 3133,
+   "voice": "qwen:ryan",
+   "heard": "umbrella birds live high up in rainforest trees"
   },
   "fact-vulture-0": {
    "phones": "v ah l ch ax r z k ae n g l ay d f ax r aw ax r z w ih dh aw t f l ae p ih ng",
-   "ms": 2689
+   "ms": 4049,
+   "voice": "qwen:ryan",
+   "heard": "vultures can glide for hours without flapping"
   },
   "fact-vulture-1": {
    "phones": "v ah l ch ax r z h eh l p k iy p p l ey s ih z k l iy n b ay iy t ih ng l eh f t ow v ax r z",
-   "ms": 3521
+   "ms": 3748,
+   "voice": "qwen:ryan",
+   "heard": "vultures help keep places clean by eating leftovers"
   },
   "fact-wolf-0": {
    "phones": "w uh l v z l ih v ih n f ae m l iy g r uw p s k ao l d p ae k s",
-   "ms": 2581
+   "ms": 2679,
+   "voice": "qwen:ryan",
+   "heard": "wolves live in family groups called packs"
   },
   "fact-wolf-1": {
    "phones": "w uh l v z h aw l t uh t ao k t uh iy ch ah dh ax r",
-   "ms": 1938
+   "ms": 2336,
+   "voice": "qwen:ryan",
+   "heard": "wolves howl to talk to each other"
   },
   "fact-yak-0": {
    "phones": "y ae k s h ae v l ao ng sh ae g iy h eh r t uh k iy p w ao r m",
-   "ms": 3070
+   "ms": 2901,
+   "voice": "qwen:ryan",
+   "heard": "yaks have long shaggy hair to keep warm"
   },
   "fact-yak-1": {
    "phones": "y ae k s l ay v h ay ah p ih n dh ax m aw n t ih n z w eh r ih t ih z v eh r iy k ow l d",
-   "ms": 3099
+   "ms": 3604,
+   "voice": "qwen:ryan",
+   "heard": "yaks live high up in the mountains where it is very cold"
   },
   "fact-zebra-0": {
    "phones": "eh v r iy z iy b r ax h ae z ih t s ow n p ae t ax r n ah v s t r ay p s",
-   "ms": 2610
+   "ms": 3251,
+   "voice": "qwen:ryan",
+   "heard": "every zebra has its own pattern of stripes"
   },
   "fact-zebra-1": {
    "phones": "z iy b r ax z l ih v ih n g r uw p s k ao l d h er r d z",
-   "ms": 2274
+   "ms": 2307,
+   "voice": "qwen:ryan",
+   "heard": "zebras live in groups called herds"
   },
   "found-ant": {
    "phones": "y uw d ih s k ah v ax r d ax n ae n t",
-   "ms": 1236
+   "ms": 1621,
+   "voice": "qwen:ryan",
+   "heard": "you discovered an ant"
   },
   "found-bear": {
    "phones": "y uw d ih s k ah v ax r d ax b eh r",
-   "ms": 1190
+   "ms": 1104,
+   "voice": "qwen:ryan",
+   "heard": "you discovered a bear"
   },
   "found-crocodile": {
    "phones": "y uw d ih s k ah v ax r d ax k r aa k ax d ay l",
-   "ms": 1640
+   "ms": 1684,
+   "voice": "qwen:ryan",
+   "heard": "you discovered a crocodile"
   },
   "found-dolphin": {
    "phones": "y uw d ih s k ah v ax r d ax d aa l f ih n",
-   "ms": 1382
+   "ms": 1558,
+   "voice": "qwen:ryan",
+   "heard": "you discovered a dolphin"
   },
   "found-elephant": {
    "phones": "y uw d ih s k ah v ax r d ax n eh l ax f ax n t",
-   "ms": 1440
+   "ms": 1944,
+   "voice": "qwen:ryan",
+   "heard": "you discovered an elephant"
   },
   "found-fox": {
    "phones": "y uw d ih s k ah v ax r d ax f aa k s",
-   "ms": 1401
+   "ms": 1549,
+   "voice": "qwen:ryan",
+   "heard": "you discovered a fox"
   },
   "found-frog": {
    "phones": "y uw d ih s k ah v ax r d ax f r aa g",
-   "ms": 1302
+   "ms": 1915,
+   "voice": "qwen:ryan",
+   "heard": "you discovered a frog"
   },
   "found-gorilla": {
    "phones": "y uw d ih s k ah v ax r d ax g ax r ih l ax",
-   "ms": 1344
+   "ms": 1350,
+   "voice": "qwen:ryan",
+   "heard": "you discovered a gorilla"
   },
   "found-hippo": {
    "phones": "y uw d ih s k ah v ax r d ax h ih p ow",
-   "ms": 1250
+   "ms": 2451,
+   "voice": "qwen:ryan",
+   "heard": "you discovered a hippo"
   },
   "found-iguana": {
    "phones": "y uw d ih s k ah v ax r d ax n ih g w ao n ax",
-   "ms": 1404
+   "ms": 1787,
+   "voice": "qwen:ryan",
+   "heard": "you discovered an iguana"
   },
   "found-jellyfish": {
    "phones": "y uw d ih s k ah v ax r d ax jh eh l iy f ih sh",
-   "ms": 1573
+   "ms": 1943,
+   "voice": "qwen:ryan",
+   "heard": "you discovered a jellyfish"
   },
   "found-kiwi": {
    "phones": "y uw d ih s k ah v ax r d ax k iy w iy",
-   "ms": 1299
+   "ms": 1636,
+   "voice": "qwen:ryan",
+   "heard": "you discovered a kiwi"
   },
   "found-lion": {
    "phones": "y uw d ih s k ah v ax r d ax l ay ax n",
-   "ms": 1254
+   "ms": 1438,
+   "voice": "qwen:ryan",
+   "heard": "you discovered a lion"
   },
   "found-monkey": {
    "phones": "y uw d ih s k ah v ax r d ax m ah ng k iy",
-   "ms": 1294
+   "ms": 1623,
+   "voice": "qwen:ryan",
+   "heard": "you discovered a monkey"
   },
   "found-narwhal": {
    "phones": "y uw d ih s k ah v ax r d ax n aa r w ax l",
-   "ms": 1344
+   "ms": 1672,
+   "voice": "qwen:ryan",
+   "heard": "you discovered a narwhal"
   },
   "found-octopus": {
    "phones": "y uw d ih s k ah v ax r d ax n aa k t ax p uh s",
-   "ms": 1590
+   "ms": 2059,
+   "voice": "qwen:ryan",
+   "heard": "you discovered an octopus"
   },
   "found-penguin": {
    "phones": "y uw d ih s k ah v ax r d ax p eh ng g w ih n",
-   "ms": 1446
+   "ms": 1538,
+   "voice": "qwen:ryan",
+   "heard": "you discovered a penguin"
   },
   "found-quokka": {
    "phones": "y uw d ih s k ah v ax r d ax k w aa k aa",
-   "ms": 1360
+   "ms": 1935,
+   "voice": "qwen:ryan",
+   "heard": "you discovered a quacka"
   },
   "found-rabbit": {
    "phones": "y uw d ih s k ah v ax r d ax r ae b ih t",
-   "ms": 1274
+   "ms": 1438,
+   "voice": "qwen:ryan",
+   "heard": "you discovered a rabbit"
   },
   "found-seal": {
    "phones": "y uw d ih s k ah v ax r d ax s iy l",
-   "ms": 1268
+   "ms": 2066,
+   "voice": "qwen:ryan",
+   "heard": "you discovered a seal"
   },
   "found-tiger": {
    "phones": "y uw d ih s k ah v ax r d ax t ay g ax r",
-   "ms": 1311
+   "ms": 1514,
+   "voice": "qwen:ryan",
+   "heard": "you discovered a tiger"
   },
   "found-umbrellabird": {
    "phones": "y uw d ih s k ah v ax r d ax n ah m b r eh l ax b er r d",
-   "ms": 1776
+   "ms": 2223,
+   "voice": "qwen:ryan",
+   "heard": "you discovered an umbrella bird"
   },
   "found-vulture": {
    "phones": "y uw d ih s k ah v ax r d ax v ah l ch ax r",
-   "ms": 1321
+   "ms": 1641,
+   "voice": "qwen:ryan",
+   "heard": "you discovered a vulture"
   },
   "found-wolf": {
    "phones": "y uw d ih s k ah v ax r d ax w uh l f",
-   "ms": 1241
+   "ms": 1397,
+   "voice": "qwen:ryan",
+   "heard": "you discovered a wolf"
   },
   "found-yak": {
    "phones": "y uw d ih s k ah v ax r d ax y ae k",
-   "ms": 1223
+   "ms": 1228,
+   "voice": "qwen:ryan",
+   "heard": "you discovered a yak"
   },
   "found-zebra": {
    "phones": "y uw d ih s k ah v ax r d ax z iy b r ax",
-   "ms": 1273
+   "ms": 1670,
+   "voice": "qwen:ryan",
+   "heard": "you discovered a zebra"
   },
   "line-also-says": {
    "phones": "ih t k ae n ao l s ow m ey k dh ax s aw n d",
-   "ms": 1711
+   "ms": 3884,
+   "voice": "qwen:ryan",
+   "heard": "it can also make the sound"
   },
   "line-as-in": {
    "phones": "ae z ih n",
-   "ms": 531
+   "ms": 759,
+   "voice": "qwen:ryan",
+   "heard": "as in"
   },
   "line-blend-go": {
    "phones": "n aw l eh t s b l eh n d dh ax m t ax g eh dh ax r",
-   "ms": 1698
+   "ms": 2105,
+   "voice": "qwen:ryan",
+   "heard": "now lets blend them together"
   },
   "line-blend-intro": {
    "phones": "t ae p iy ch l eh t ax r t uh h iy r ih t s s aw n d",
-   "ms": 2135
+   "ms": 1878,
+   "voice": "qwen:ryan",
+   "heard": "tap each letter to hear its sound"
   },
   "line-blend-which": {
    "phones": "w ih ch p ih k ch ax r ih z ih t",
-   "ms": 1118
+   "ms": 1272,
+   "voice": "qwen:ryan",
+   "heard": "which picture is it"
   },
   "line-book": {
    "phones": "dh ih s ih z y ao r s ax f aa r iy ae n ax m ax l b uh k",
-   "ms": 1889
+   "ms": 2200,
+   "voice": "qwen:ryan",
+   "heard": "this is your safari animal book"
   },
   "line-book-hidden": {
    "phones": "dh ih s ae n ax m ax l ih z s t ih l h ay d ih ng g ow aa n ax s ax f aa r iy m ih sh ax n t uh f ay n d ih t",
-   "ms": 4604
+   "ms": 4394,
+   "voice": "qwen:ryan",
+   "heard": "this animal is still hiding go on a safari mission to find it"
   },
   "line-build": {
    "phones": "k ae n y uw b ih l d dh ax w er r d",
-   "ms": 1161
+   "ms": 2050,
+   "voice": "qwen:ryan",
+   "heard": "can you build the word"
   },
   "line-build-tap": {
    "phones": "t ae p dh ax l eh t ax r z ih n ao r d ax r",
-   "ms": 1455
+   "ms": 1466,
+   "voice": "qwen:ryan",
+   "heard": "tap the letters in order"
   },
   "line-camp": {
    "phones": "w eh l k ax m t uh y ao r s ax f aa r iy k ae m p t ae p ax t r eh zh ax r dh eh n t ae p w eh r t uh p uh t ih t",
-   "ms": 5399
+   "ms": 4779,
+   "voice": "qwen:ryan",
+   "heard": "welcome to your safari camp tap a treasure then tap where to put it"
   },
   "line-camp-new": {
    "phones": "y uw h ae v ax n uw t r eh zh ax r f ax r y ao r k ae m p",
-   "ms": 1960
+   "ms": 1962,
+   "voice": "qwen:ryan",
+   "heard": "you have a new treasure for your camp"
   },
   "line-choose-explorer": {
    "phones": "ch uw z y ao r ih k s p l ao r ax r",
-   "ms": 1281
+   "ms": 1282,
+   "voice": "qwen:ryan",
+   "heard": "choose your explorer"
   },
   "line-explore": {
    "phones": "h iy r ih z ax l eh t ax r t ae p dh ax b ah t ax n z t uh p l ey",
-   "ms": 3348
+   "ms": 3388,
+   "voice": "qwen:ryan",
+   "heard": "here is a letter tap the buttons to play"
   },
   "line-find-big": {
    "phones": "k ae n y uw f ay n d dh ax b ih g l eh t ax r",
-   "ms": 1582
+   "ms": 1678,
+   "voice": "qwen:ryan",
+   "heard": "can you find the big letter"
   },
   "line-find-letter": {
    "phones": "k ae n y uw f ay n d dh ax l eh t ax r",
-   "ms": 1309
+   "ms": 1192,
+   "voice": "qwen:ryan",
+   "heard": "can you find the letter"
   },
   "line-find-object-end": {
    "phones": "f ay n d s ah m th ih ng dh ae t eh n d z w ih dh",
-   "ms": 1671
+   "ms": 2075,
+   "voice": "qwen:ryan",
+   "heard": "find something that ends with"
   },
   "line-find-object-start": {
    "phones": "f ay n d s ah m th ih ng dh ae t s t aa r t s w ih dh",
-   "ms": 1834
+   "ms": 1624,
+   "voice": "qwen:ryan",
+   "heard": "find something that starts with"
   },
   "line-find-small": {
    "phones": "k ae n y uw f ay n d dh ax s m ao l l eh t ax r",
-   "ms": 1735
+   "ms": 2218,
+   "voice": "qwen:ryan",
+   "heard": "can you find the small letter"
   },
   "line-it-says": {
    "phones": "ih t m ey k s dh ax s aw n d",
-   "ms": 1178
+   "ms": 1277,
+   "voice": "qwen:ryan",
+   "heard": "it makes the sound"
   },
   "line-letters": {
    "phones": "t ae p ax l eh t ax r t uh l er r n ax b aw t ih t",
-   "ms": 1699
+   "ms": 1402,
+   "voice": "qwen:ryan",
+   "heard": "tap a letter to learn about it"
   },
   "line-like-end": {
    "phones": "l ay k ae t dh ih eh n d ah v",
-   "ms": 1101
+   "ms": 1144,
+   "voice": "qwen:ryan",
+   "heard": "like at the end of"
   },
   "line-like-start": {
    "phones": "l ay k ae t dh ax s t aa r t ah v",
-   "ms": 1190
+   "ms": 1699,
+   "voice": "qwen:ryan",
+   "heard": "like at the start of"
   },
   "line-listen-bush": {
    "phones": "l ih s ax n s ah m th ih ng ih z h ay d ih ng ih n dh ax b uh sh ih z",
-   "ms": 3553
+   "ms": 2950,
+   "voice": "qwen:ryan",
+   "heard": "listen something is hiding in the bushes"
   },
   "line-locked": {
    "phones": "f ay n d m ao r ae n ax m ax l z t uh ow p ax n dh ih s p l ey s",
-   "ms": 2402
+   "ms": 2294,
+   "voice": "qwen:ryan",
+   "heard": "find more animals to open this place"
   },
   "line-map": {
    "phones": "w eh r sh ae l w iy ih k s p l ao r t ae p ax p l ey s aa n dh ax m ae p",
-   "ms": 3725
+   "ms": 3051,
+   "voice": "qwen:ryan",
+   "heard": "where shall we explore tap a place on the map"
   },
   "line-match-to-big": {
    "phones": "f ay n d dh ax b ih g l eh t ax r dh ae t g ow z w ih dh dh ih s s m ao l l eh t ax r",
-   "ms": 2708
+   "ms": 3628,
+   "voice": "qwen:ryan",
+   "heard": "find the big letter that goes with this small letter"
   },
   "line-match-to-small": {
    "phones": "f ay n d dh ax s m ao l l eh t ax r dh ae t g ow z w ih dh dh ih s b ih g l eh t ax r",
-   "ms": 2749
+   "ms": 3442,
+   "voice": "qwen:ryan",
+   "heard": "find the small letter that goes with this big letter"
   },
   "line-middle": {
    "phones": "w aa t s aw n d ih z ih n dh ax m ih d ax l ah v",
-   "ms": 1622
+   "ms": 2662,
+   "voice": "qwen:ryan",
+   "heard": "what sound is in the middle of"
   },
   "line-mission-done": {
    "phones": "m ih sh ax n k ax m p l iy t",
-   "ms": 1081
+   "ms": 1003,
+   "voice": "qwen:ryan",
+   "heard": "mission complete"
   },
   "line-name-not-sound": {
    "phones": "dh ae t ih z ih t s n ey m ih t s s aw n d ih z",
-   "ms": 2989
+   "ms": 3117,
+   "voice": "qwen:ryan",
+   "heard": "that is its name its sound is"
   },
   "line-new-place": {
    "phones": "h uh r ey ax n uw p l ey s t uh ih k s p l ao r h ae z ow p ax n d",
-   "ms": 3482
+   "ms": 2907,
+   "voice": "qwen:ryan",
+   "heard": "hooray a new place to explore has opened"
   },
   "line-pick-mission": {
    "phones": "t ae p ax h ay d ih ng p l ey s t uh l uh k f ax r ax n ae n ax m ax l",
-   "ms": 2436
+   "ms": 2503,
+   "voice": "qwen:ryan",
+   "heard": "tap a hiding place to look for an animal"
   },
   "line-practice": {
    "phones": "l eh t s p r ae k t ih s s ah m l eh t ax r z",
-   "ms": 1648
+   "ms": 1936,
+   "voice": "qwen:ryan",
+   "heard": "lets practice some letters"
   },
   "line-practice-done": {
    "phones": "g r ey t p r ae k t ih s",
-   "ms": 1056
+   "ms": 1279,
+   "voice": "qwen:ryan",
+   "heard": "great practice"
   },
   "line-praise-1": {
    "phones": "g r ey t jh aa b",
-   "ms": 757
+   "ms": 1000,
+   "voice": "qwen:ryan",
+   "heard": "great job"
   },
   "line-praise-2": {
    "phones": "b r ih l y ax n t",
-   "ms": 719
+   "ms": 577,
+   "voice": "qwen:ryan",
+   "heard": "brilliant"
   },
   "line-praise-3": {
    "phones": "y uw d ih d ih t",
-   "ms": 713
+   "ms": 959,
+   "voice": "qwen:ryan",
+   "heard": "you did it"
   },
   "line-praise-4": {
    "phones": "w ah n d ax r f ax l",
-   "ms": 776
+   "ms": 811,
+   "voice": "qwen:ryan",
+   "heard": "wonderful"
   },
   "line-praise-5": {
    "phones": "s uw p ax r l ih s ax n ih ng",
-   "ms": 1152
+   "ms": 1141,
+   "voice": "qwen:ryan",
+   "heard": "super listening"
   },
   "line-praise-6": {
    "phones": "f ae n t ae s t ih k ih k s p l ao r ax r",
-   "ms": 2121
+   "ms": 1986,
+   "voice": "qwen:ryan",
+   "heard": "fantastic explorer"
   },
   "line-q-friend": {
    "phones": "k y uw n iy r l iy ao l w ey z h ae z ax f r eh n d dh ax l eh t ax r y uw t ax g eh dh ax r dh ey m ey k dh ax s aw n d",
-   "ms": 4448
+   "ms": 5049,
+   "voice": "qwen:ryan",
+   "heard": "q nearly always has a friend the letter u together they make the sound"
   },
   "line-review": {
    "phones": "l eh t s v ih z ih t ax n ow l d f r eh n d",
-   "ms": 1592
+   "ms": 1691,
+   "voice": "qwen:ryan",
+   "heard": "lets visit an old friend"
   },
   "line-rhyme": {
    "phones": "w ih ch w ah n r ay m z w ih dh",
-   "ms": 1307
+   "ms": 1861,
+   "voice": "qwen:ryan",
+   "heard": "which one rhymes with"
   },
   "line-sound-match": {
    "phones": "w ih ch l eh t ax r m ey k s dh ih s s aw n d",
-   "ms": 1623
+   "ms": 1797,
+   "voice": "qwen:ryan",
+   "heard": "which letter makes this sound"
   },
   "line-this-is": {
    "phones": "dh ih s ih z dh ax l eh t ax r",
-   "ms": 937
+   "ms": 1367,
+   "voice": "qwen:ryan",
+   "heard": "this is the letter"
   },
   "line-trace": {
    "phones": "l eh t s r ay t ih t s t aa r t ae t dh ax g r iy n d aa t ae n f aa l ow dh ih eh r ow z",
-   "ms": 4323
+   "ms": 4324,
+   "voice": "qwen:ryan",
+   "heard": "lets write it start at the green dot and follow the arrows"
   },
   "line-trace-done": {
    "phones": "b y uw t ax f ax l r ay t ih ng",
-   "ms": 956
+   "ms": 1229,
+   "voice": "qwen:ryan",
+   "heard": "beautiful writing"
   },
   "line-trace-tap-dot": {
    "phones": "n aw t ae p dh ax d aa t",
-   "ms": 1245
+   "ms": 1431,
+   "voice": "qwen:ryan",
+   "heard": "now tap the dot"
   },
   "line-trail": {
    "phones": "w eh l k ax m t uh dh ax s aw n d t r ey l l eh t s b l eh n d s aw n d z ih n t uw w er r d z",
-   "ms": 4416
+   "ms": 4247,
+   "voice": "qwen:ryan",
+   "heard": "welcome to the sound trail lets blend sounds into words"
   },
   "line-trail-done": {
    "phones": "y uw b l eh n d ih d dh ax w er r d z w eh l d ah n",
-   "ms": 2907
+   "ms": 2955,
+   "voice": "qwen:ryan",
+   "heard": "you blended the words well done"
   },
   "line-trail-locked": {
    "phones": "f ay n d s ih k s ae n ax m ax l z t uh ow p ax n dh ax s aw n d t r ey l",
-   "ms": 2687
+   "ms": 2637,
+   "voice": "qwen:ryan",
+   "heard": "find six animals to open the sound trail"
   },
   "line-try-1": {
    "phones": "g uh d t r ay h ae v ax n ah dh ax r g ow",
-   "ms": 2466
+   "ms": 2011,
+   "voice": "qwen:ryan",
+   "heard": "good try have another go"
   },
   "line-try-2": {
    "phones": "l ih s ax n ax g eh n",
-   "ms": 870
+   "ms": 1048,
+   "voice": "qwen:ryan",
+   "heard": "listen again"
   },
   "line-try-3": {
    "phones": "l eh t s l uh k t ax g eh dh ax r h iy r ih t ih z",
-   "ms": 2867
+   "ms": 2085,
+   "voice": "qwen:ryan",
+   "heard": "lets look together here it is"
   },
   "line-vowel-name": {
    "phones": "s ah m t ay m z ih t s eh z ih t s n ey m t uw",
-   "ms": 2571
+   "ms": 3302,
+   "voice": "qwen:ryan",
+   "heard": "sometimes it says its name too"
   },
   "line-welcome": {
    "phones": "h eh l ow ih k s p l ao r ax r l eh t s g ow aa n ax l eh t ax r s ax f aa r iy",
-   "ms": 4304
+   "ms": 3473,
+   "voice": "qwen:ryan",
+   "heard": "hello explorer lets go on a letter safari"
   },
   "line-well-done-stars": {
    "phones": "y uw er r n d s ax f aa r iy s t aa r z",
-   "ms": 1639
+   "ms": 2187,
+   "voice": "qwen:ryan",
+   "heard": "you earned safari stars"
   },
   "line-what-end-b": {
    "phones": "eh n d w ih dh",
-   "ms": 663
+   "ms": 654,
+   "voice": "qwen:ryan",
+   "heard": "end with"
   },
   "line-what-start-a": {
    "phones": "w aa t s aw n d d ah z",
-   "ms": 1092
+   "ms": 1619,
+   "voice": "qwen:ryan",
+   "heard": "what sound does"
   },
   "line-what-start-b": {
    "phones": "s t aa r t w ih dh",
-   "ms": 885
+   "ms": 823,
+   "voice": "qwen:ryan",
+   "heard": "start with"
   },
   "line-x-end": {
    "phones": "eh k s l ay k s t uh h ay d ae t dh ih eh n d ah v w er r d z",
-   "ms": 2224
+   "ms": 2487,
+   "voice": "qwen:ryan",
+   "heard": "x likes to hide at the end of words"
   },
   "name-a": {
    "phones": "ey",
-   "ms": 297
+   "ms": 405,
+   "voice": "qwen:ryan",
+   "heard": "a"
   },
   "name-b": {
    "phones": "b iy",
-   "ms": 304
+   "ms": 265,
+   "voice": "qwen:ryan",
+   "heard": "b"
   },
   "name-c": {
    "phones": "s iy",
-   "ms": 422
+   "ms": 453,
+   "voice": "qwen:ryan",
+   "heard": "c"
   },
   "name-d": {
    "phones": "d iy",
-   "ms": 337
+   "ms": 593,
+   "voice": "qwen:ryan",
+   "heard": "d"
   },
   "name-e": {
    "phones": "iy",
-   "ms": 286
+   "ms": 434,
+   "voice": "qwen:ryan",
+   "heard": "e"
   },
   "name-f": {
    "phones": "eh f",
-   "ms": 300
+   "ms": 277,
+   "voice": "qwen:ryan",
+   "heard": "f"
   },
   "name-g": {
    "phones": "jh iy",
-   "ms": 386
+   "ms": 613,
+   "voice": "qwen:ryan",
+   "heard": "g"
   },
   "name-h": {
    "phones": "ey ch",
-   "ms": 478
+   "ms": 587,
+   "voice": "qwen:ryan",
+   "heard": "h"
   },
   "name-i": {
    "phones": "ay",
-   "ms": 290
+   "ms": 502,
+   "voice": "qwen:ryan",
+   "heard": "i"
   },
   "name-j": {
    "phones": "jh ey",
-   "ms": 456
+   "ms": 514,
+   "voice": "qwen:ryan",
+   "heard": "j"
   },
   "name-k": {
    "phones": "k ey",
-   "ms": 398
+   "ms": 428,
+   "voice": "qwen:ryan",
+   "heard": "k"
   },
   "name-l": {
    "phones": "eh l",
-   "ms": 415
+   "ms": 455,
+   "voice": "qwen:ryan",
+   "heard": "l"
   },
   "name-m": {
    "phones": "eh m",
-   "ms": 461
+   "ms": 557,
+   "voice": "qwen:ryan",
+   "heard": "m"
   },
   "name-n": {
    "phones": "eh n",
-   "ms": 468
+   "ms": 409,
+   "voice": "qwen:ryan",
+   "heard": "n"
   },
   "name-o": {
    "phones": "ow",
-   "ms": 292
+   "ms": 267,
+   "voice": "qwen:ryan",
+   "heard": "oh"
   },
   "name-p": {
    "phones": "p iy",
-   "ms": 347
+   "ms": 522,
+   "voice": "qwen:ryan",
+   "heard": "p"
   },
   "name-q": {
    "phones": "k y uw",
-   "ms": 431
+   "ms": 519,
+   "voice": "qwen:ryan",
+   "heard": "q"
   },
   "name-r": {
    "phones": "aa r",
-   "ms": 415
+   "ms": 413,
+   "voice": "qwen:ryan",
+   "heard": "r"
   },
   "name-s": {
    "phones": "eh s",
-   "ms": 472
+   "ms": 493,
+   "voice": "qwen:ryan",
+   "heard": "s"
   },
   "name-t": {
    "phones": "t iy",
-   "ms": 377
+   "ms": 413,
+   "voice": "qwen:ryan",
+   "heard": "t"
   },
   "name-u": {
    "phones": "y uw",
-   "ms": 351
+   "ms": 360,
+   "voice": "qwen:ryan",
+   "heard": "you"
   },
   "name-v": {
    "phones": "v iy",
-   "ms": 340
+   "ms": 510,
+   "voice": "qwen:ryan",
+   "heard": "v"
   },
   "name-w": {
    "phones": "d ah b ax l y uw",
-   "ms": 651
+   "ms": 460,
+   "voice": "qwen:ryan",
+   "heard": "w"
   },
   "name-x": {
    "phones": "eh k s",
-   "ms": 542
+   "ms": 589,
+   "voice": "qwen:ryan",
+   "heard": "x"
   },
   "name-y": {
    "phones": "w ay",
-   "ms": 350
+   "ms": 735,
+   "voice": "qwen:ryan",
+   "heard": "why"
   },
   "name-z": {
    "phones": "z eh d",
-   "ms": 432
+   "ms": 533,
+   "voice": "qwen:ryan",
+   "heard": "zed"
   },
   "snd-a": {
    "phones": "ae",
    "from": "cat",
-   "ms": 316
+   "ms": 314,
+   "voice": "qwen:ryan"
   },
   "snd-ai": {
    "phones": "ey",
    "from": "gate",
-   "ms": 323
+   "ms": 283,
+   "voice": "qwen:ryan"
   },
   "snd-b": {
    "phones": "b",
    "from": "bat",
-   "ms": 85
+   "ms": 70,
+   "voice": "qwen:ryan"
   },
   "snd-ch": {
    "phones": "ch",
    "from": "chop",
-   "ms": 185
+   "ms": 230,
+   "voice": "qwen:ryan"
   },
   "snd-d": {
    "phones": "d",
    "from": "dig",
-   "ms": 75
+   "ms": 63,
+   "voice": "qwen:ryan"
   },
   "snd-e": {
    "phones": "eh",
    "from": "pet",
-   "ms": 318
+   "ms": 267,
+   "voice": "qwen:ryan"
   },
   "snd-ee": {
    "phones": "iy",
    "from": "seat",
-   "ms": 322
+   "ms": 327,
+   "voice": "qwen:ryan"
   },
   "snd-f": {
    "phones": "f",
    "from": "fan",
-   "ms": 403
+   "ms": 382,
+   "voice": "qwen:ryan"
   },
   "snd-g": {
    "phones": "g",
    "from": "gap",
-   "ms": 65
+   "ms": 70,
+   "voice": "qwen:ryan"
   },
   "snd-h": {
    "phones": "h",
    "from": "hat",
-   "ms": 176
+   "ms": 307,
+   "voice": "qwen:ryan"
   },
   "snd-i": {
    "phones": "ih",
    "from": "tip",
-   "ms": 324
+   "ms": 310,
+   "voice": "qwen:ryan"
   },
   "snd-j": {
    "phones": "jh",
    "from": "jam",
-   "ms": 90
+   "ms": 160,
+   "voice": "qwen:ryan"
   },
   "snd-k": {
    "phones": "k",
    "from": "kit",
-   "ms": 100
+   "ms": 100,
+   "voice": "qwen:ryan"
   },
   "snd-ks": {
    "phones": "k s",
    "from": "box",
-   "ms": 454
+   "ms": 458,
+   "voice": "qwen:ryan"
   },
   "snd-kw": {
    "phones": "k w",
    "from": "quick",
-   "ms": 155
+   "ms": 200,
+   "voice": "qwen:ryan"
   },
   "snd-l": {
    "phones": "l",
    "from": "leg",
-   "ms": 319
+   "ms": 379,
+   "voice": "qwen:ryan"
   },
   "snd-m": {
    "phones": "m",
    "from": "moon",
-   "ms": 295
+   "ms": 317,
+   "voice": "qwen:ryan"
   },
   "snd-n": {
    "phones": "n",
    "from": "nut",
-   "ms": 318
+   "ms": 437,
+   "voice": "qwen:ryan"
   },
   "snd-ng": {
    "phones": "ng",
    "from": "sing",
-   "ms": 445
+   "ms": 432,
+   "voice": "qwen:ryan"
   },
   "snd-o": {
    "phones": "aa",
    "from": "hot",
-   "ms": 321
+   "ms": 500,
+   "voice": "qwen:ryan"
   },
   "snd-oo": {
    "phones": "uw",
    "from": "boot",
-   "ms": 317
+   "ms": 360,
+   "voice": "qwen:ryan"
   },
   "snd-p": {
    "phones": "p",
    "from": "pot",
-   "ms": 105
+   "ms": 100,
+   "voice": "qwen:ryan"
   },
   "snd-r": {
    "phones": "r",
    "from": "red",
-   "ms": 290
+   "ms": 374,
+   "voice": "qwen:ryan"
   },
   "snd-s": {
    "phones": "s",
    "from": "sun",
-   "ms": 405
+   "ms": 463,
+   "voice": "qwen:ryan"
   },
   "snd-sh": {
    "phones": "sh",
    "from": "shop",
-   "ms": 390
+   "ms": 465,
+   "voice": "qwen:ryan"
   },
   "snd-t": {
    "phones": "t",
    "from": "top",
-   "ms": 110
+   "ms": 75,
+   "voice": "qwen:ryan"
   },
   "snd-th": {
    "phones": "th",
    "from": "thin",
-   "ms": 424
+   "ms": 426,
+   "voice": "qwen:ryan"
   },
   "snd-u": {
    "phones": "ah",
    "from": "cup",
-   "ms": 320
+   "ms": 317,
+   "voice": "qwen:ryan"
   },
   "snd-v": {
    "phones": "v",
    "from": "van",
-   "ms": 174
+   "ms": 480,
+   "voice": "qwen:ryan"
   },
   "snd-w": {
    "phones": "w",
    "from": "wet",
-   "ms": 70
+   "ms": 70,
+   "voice": "qwen:ryan"
   },
   "snd-y": {
    "phones": "y",
    "from": "yes",
-   "ms": 70
+   "ms": 70,
+   "voice": "qwen:ryan"
   },
   "snd-z": {
    "phones": "z",
    "from": "zoo",
-   "ms": 435
+   "ms": 459,
+   "voice": "qwen:ryan"
   },
   "word-anchor": {
    "phones": "ae ng k ax r",
-   "ms": 617
+   "ms": 914,
+   "voice": "qwen:ryan",
+   "heard": "anchor"
   },
   "word-ant": {
    "phones": "ae n t",
-   "ms": 519
+   "ms": 498,
+   "voice": "qwen:ryan",
+   "heard": "ant"
   },
   "word-apple": {
    "phones": "ae p ax l",
-   "ms": 559
+   "ms": 575,
+   "voice": "qwen:ryan",
+   "heard": "apple"
   },
   "word-ball": {
    "phones": "b ao l",
-   "ms": 506
+   "ms": 470,
+   "voice": "qwen:ryan",
+   "heard": "ball"
   },
   "word-bear": {
    "phones": "b eh r",
-   "ms": 509
+   "ms": 390,
+   "voice": "qwen:ryan",
+   "heard": "bear"
   },
   "word-bed": {
    "phones": "b eh d",
-   "ms": 439
+   "ms": 514,
+   "voice": "qwen:ryan",
+   "heard": "bed"
   },
   "word-box": {
    "phones": "b aa k s",
-   "ms": 699
+   "ms": 617,
+   "voice": "qwen:ryan",
+   "heard": "box"
   },
   "word-bug": {
    "phones": "b ah g",
-   "ms": 478
+   "ms": 453,
+   "voice": "qwen:ryan",
+   "heard": "bug"
   },
   "word-bus": {
    "phones": "b ah s",
-   "ms": 594
+   "ms": 542,
+   "voice": "qwen:ryan",
+   "heard": "bus"
   },
   "word-cat": {
    "phones": "k ae t",
-   "ms": 528
+   "ms": 535,
+   "voice": "qwen:ryan",
+   "heard": "cat"
   },
   "word-chip": {
    "phones": "ch ih p",
-   "ms": 593
+   "ms": 391,
+   "voice": "qwen:ryan",
+   "heard": "chip"
   },
   "word-city": {
    "phones": "s ih t iy",
-   "ms": 597
+   "ms": 642,
+   "voice": "qwen:ryan",
+   "heard": "city"
   },
   "word-crocodile": {
    "phones": "k r aa k ax d ay l",
-   "ms": 986
+   "ms": 1190,
+   "voice": "qwen:ryan",
+   "heard": "crocodile"
   },
   "word-cup": {
    "phones": "k ah p",
-   "ms": 495
+   "ms": 485,
+   "voice": "qwen:ryan",
+   "heard": "cup"
   },
   "word-dog": {
    "phones": "d ao g",
-   "ms": 497
+   "ms": 607,
+   "voice": "qwen:ryan",
+   "heard": "dog"
   },
   "word-dolphin": {
    "phones": "d aa l f ih n",
-   "ms": 938
+   "ms": 809,
+   "voice": "qwen:ryan",
+   "heard": "dolphin"
   },
   "word-duck": {
    "phones": "d ah k",
-   "ms": 509
+   "ms": 550,
+   "voice": "qwen:ryan",
+   "heard": "duck"
   },
   "word-egg": {
    "phones": "eh g",
-   "ms": 427
+   "ms": 911,
+   "voice": "qwen:ryan",
+   "heard": "egg"
   },
   "word-elephant": {
    "phones": "eh l ax f ax n t",
-   "ms": 832
+   "ms": 1388,
+   "voice": "qwen:ryan",
+   "heard": "elephant"
   },
   "word-fan": {
    "phones": "f ae n",
-   "ms": 672
+   "ms": 683,
+   "voice": "qwen:ryan",
+   "heard": "fan"
   },
   "word-fish": {
    "phones": "f ih sh",
-   "ms": 704
+   "ms": 634,
+   "voice": "qwen:ryan",
+   "heard": "fish"
   },
   "word-fox": {
    "phones": "f aa k s",
-   "ms": 811
+   "ms": 803,
+   "voice": "qwen:ryan",
+   "heard": "fox"
   },
   "word-frog": {
    "phones": "f r aa g",
-   "ms": 656
+   "ms": 781,
+   "voice": "qwen:ryan",
+   "heard": "frog"
   },
   "word-giraffe": {
    "phones": "jh ax r ae f",
-   "ms": 747
+   "ms": 725,
+   "voice": "qwen:ryan",
+   "heard": "giraffe"
   },
   "word-goat": {
    "phones": "g ow t",
-   "ms": 488
+   "ms": 346,
+   "voice": "qwen:ryan",
+   "heard": "goat"
   },
   "word-gorilla": {
    "phones": "g ax r ih l ax",
-   "ms": 607
+   "ms": 990,
+   "voice": "qwen:ryan",
+   "heard": "gorilla"
   },
   "word-guitar": {
    "phones": "g ih t aa r",
-   "ms": 655
+   "ms": 560,
+   "voice": "qwen:ryan",
+   "heard": "guitar"
   },
   "word-hat": {
    "phones": "h ae t",
-   "ms": 542
+   "ms": 695,
+   "voice": "qwen:ryan",
+   "heard": "hat"
   },
   "word-hen": {
    "phones": "h eh n",
-   "ms": 606
+   "ms": 416,
+   "voice": "qwen:ryan",
+   "heard": "hen"
   },
   "word-hippo": {
    "phones": "h ih p ow",
-   "ms": 516
+   "ms": 517,
+   "voice": "qwen:ryan",
+   "heard": "hippo"
   },
   "word-house": {
    "phones": "h aw s",
-   "ms": 641
+   "ms": 686,
+   "voice": "qwen:ryan",
+   "heard": "house"
   },
   "word-igloo": {
    "phones": "ih g l uw",
-   "ms": 561
+   "ms": 610,
+   "voice": "qwen:ryan",
+   "heard": "igloo"
   },
   "word-iguana": {
    "phones": "ih g w ao n ax",
-   "ms": 658
+   "ms": 1172,
+   "voice": "qwen:ryan",
+   "heard": "iguana"
   },
   "word-jam": {
    "phones": "jh ae m",
-   "ms": 599
+   "ms": 585,
+   "voice": "qwen:ryan",
+   "heard": "jam"
   },
   "word-jellyfish": {
    "phones": "jh eh l iy f ih sh",
-   "ms": 965
+   "ms": 945,
+   "voice": "qwen:ryan",
+   "heard": "jellyfish"
   },
   "word-jug": {
    "phones": "jh ah g",
-   "ms": 526
+   "ms": 575,
+   "voice": "qwen:ryan",
+   "heard": "jug"
   },
   "word-key": {
    "phones": "k iy",
-   "ms": 392
+   "ms": 415,
+   "voice": "qwen:ryan",
+   "heard": "key"
   },
   "word-kite": {
    "phones": "k ay t",
-   "ms": 541
+   "ms": 522,
+   "voice": "qwen:ryan",
+   "heard": "kite"
   },
   "word-kiwi": {
    "phones": "k iy w iy",
-   "ms": 591
+   "ms": 582,
+   "voice": "qwen:ryan",
+   "heard": "kiwi"
   },
   "word-leaf": {
    "phones": "l iy f",
-   "ms": 592
+   "ms": 632,
+   "voice": "qwen:ryan",
+   "heard": "leaf"
   },
   "word-leg": {
    "phones": "l eh g",
-   "ms": 525
+   "ms": 590,
+   "voice": "qwen:ryan",
+   "heard": "leg"
   },
   "word-lemon": {
    "phones": "l eh m ax n",
-   "ms": 757
+   "ms": 890,
+   "voice": "qwen:ryan",
+   "heard": "lemon"
   },
   "word-lion": {
    "phones": "l ay ax n",
-   "ms": 723
+   "ms": 932,
+   "voice": "qwen:ryan",
+   "heard": "lion"
   },
   "word-log": {
    "phones": "l aa g",
-   "ms": 525
+   "ms": 795,
+   "voice": "qwen:ryan",
+   "heard": "log"
   },
   "word-map": {
    "phones": "m ae p",
-   "ms": 485
+   "ms": 437,
+   "voice": "qwen:ryan",
+   "heard": "map"
   },
   "word-monkey": {
    "phones": "m ah ng k iy",
-   "ms": 627
+   "ms": 992,
+   "voice": "qwen:ryan",
+   "heard": "monkey"
   },
   "word-moon": {
    "phones": "m uw n",
-   "ms": 597
+   "ms": 589,
+   "voice": "qwen:ryan",
+   "heard": "moon"
   },
   "word-mop": {
    "phones": "m aa p",
-   "ms": 485
+   "ms": 477,
+   "voice": "qwen:ryan",
+   "heard": "mop"
   },
   "word-narwhal": {
    "phones": "n aa r w ax l",
-   "ms": 734
+   "ms": 917,
+   "voice": "qwen:ryan",
+   "heard": "narwhal"
   },
   "word-nest": {
    "phones": "n eh s t",
-   "ms": 746
+   "ms": 798,
+   "voice": "qwen:ryan",
+   "heard": "nest"
   },
   "word-net": {
    "phones": "n eh t",
-   "ms": 545
+   "ms": 601,
+   "voice": "qwen:ryan",
+   "heard": "net"
   },
   "word-nut": {
    "phones": "n ah t",
-   "ms": 545
+   "ms": 473,
+   "voice": "qwen:ryan",
+   "heard": "nut"
   },
   "word-octopus": {
    "phones": "aa k t ax p uh s",
-   "ms": 829
+   "ms": 1095,
+   "voice": "qwen:ryan",
+   "heard": "octopus"
   },
   "word-ostrich": {
    "phones": "ao s t r ih ch",
-   "ms": 1078
+   "ms": 907,
+   "voice": "qwen:ryan",
+   "heard": "ostrich"
   },
   "word-otter": {
    "phones": "aa t ax r",
-   "ms": 526
+   "ms": 717,
+   "voice": "qwen:ryan",
+   "heard": "otter"
   },
   "word-pan": {
    "phones": "p ae n",
-   "ms": 600
+   "ms": 523,
+   "voice": "qwen:ryan",
+   "heard": "pan"
   },
   "word-pen": {
    "phones": "p eh n",
-   "ms": 600
+   "ms": 455,
+   "voice": "qwen:ryan",
+   "heard": "pen"
   },
   "word-penguin": {
    "phones": "p eh ng g w ih n",
-   "ms": 932
+   "ms": 847,
+   "voice": "qwen:ryan",
+   "heard": "penguin"
   },
   "word-pig": {
    "phones": "p ih g",
-   "ms": 526
+   "ms": 408,
+   "voice": "qwen:ryan",
+   "heard": "pig"
   },
   "word-pin": {
    "phones": "p ih n",
-   "ms": 603
+   "ms": 410,
+   "voice": "qwen:ryan",
+   "heard": "pin"
   },
   "word-pot": {
    "phones": "p aa t",
-   "ms": 528
+   "ms": 348,
+   "voice": "qwen:ryan",
+   "heard": "pot"
   },
   "word-queen": {
    "phones": "k w iy n",
-   "ms": 706
+   "ms": 663,
+   "voice": "qwen:ryan",
+   "heard": "queen"
   },
   "word-quilt": {
    "phones": "k w ih l t",
-   "ms": 607
+   "ms": 516,
+   "voice": "qwen:ryan",
+   "heard": "quilt"
   },
   "word-quokka": {
    "phones": "k w aa k aa",
-   "ms": 685
+   "ms": 858,
+   "voice": "qwen:ryan",
+   "heard": "quacka"
   },
   "word-rabbit": {
    "phones": "r ae b ih t",
-   "ms": 683
+   "ms": 808,
+   "voice": "qwen:ryan",
+   "heard": "rabbit"
   },
   "word-ring": {
    "phones": "r ih ng",
-   "ms": 612
+   "ms": 656,
+   "voice": "qwen:ryan",
+   "heard": "ring"
   },
   "word-rocket": {
    "phones": "r aa k ih t",
-   "ms": 706
+   "ms": 766,
+   "voice": "qwen:ryan",
+   "heard": "rocket"
   },
   "word-rug": {
    "phones": "r ah g",
-   "ms": 541
+   "ms": 1325,
+   "voice": "qwen:ryan",
+   "heard": "rug"
   },
   "word-seal": {
    "phones": "s iy l",
-   "ms": 570
+   "ms": 742,
+   "voice": "qwen:ryan",
+   "heard": "seal"
   },
   "word-ship": {
    "phones": "sh ih p",
-   "ms": 583
+   "ms": 596,
+   "voice": "qwen:ryan",
+   "heard": "ship"
   },
   "word-sock": {
    "phones": "s aa k",
-   "ms": 595
+   "ms": 589,
+   "voice": "qwen:ryan",
+   "heard": "sock"
   },
   "word-sun": {
    "phones": "s ah n",
-   "ms": 664
+   "ms": 566,
+   "voice": "qwen:ryan",
+   "heard": "sun"
   },
   "word-tap": {
    "phones": "t ae p",
-   "ms": 514
+   "ms": 370,
+   "voice": "qwen:ryan",
+   "heard": "tap"
   },
   "word-tent": {
    "phones": "t eh n t",
-   "ms": 613
+   "ms": 734,
+   "voice": "qwen:ryan",
+   "heard": "tent"
   },
   "word-tiger": {
    "phones": "t ay g ax r",
-   "ms": 649
+   "ms": 673,
+   "voice": "qwen:ryan",
+   "heard": "tiger"
   },
   "word-tin": {
    "phones": "t ih n",
-   "ms": 606
+   "ms": 496,
+   "voice": "qwen:ryan",
+   "heard": "10"
   },
   "word-umbrella": {
    "phones": "ah m b r eh l ax",
-   "ms": 765
+   "ms": 1276,
+   "voice": "qwen:ryan",
+   "heard": "umbrella"
   },
   "word-umbrellabird": {
    "phones": "ah m b r eh l ax b er r d",
-   "ms": 1097
+   "ms": 1665,
+   "voice": "qwen:ryan",
+   "heard": "umbrella bird"
   },
   "word-van": {
    "phones": "v ae n",
-   "ms": 584
+   "ms": 523,
+   "voice": "qwen:ryan",
+   "heard": "van"
   },
   "word-volcano": {
    "phones": "v aa l k ey n ow",
-   "ms": 905
+   "ms": 1000,
+   "voice": "qwen:ryan",
+   "heard": "volcano"
   },
   "word-vulture": {
    "phones": "v ah l ch ax r",
-   "ms": 741
+   "ms": 1134,
+   "voice": "qwen:ryan",
+   "heard": "vulture"
   },
   "word-web": {
    "phones": "w eh b",
-   "ms": 484
+   "ms": 577,
+   "voice": "qwen:ryan",
+   "heard": "web"
   },
   "word-wolf": {
    "phones": "w uh l f",
-   "ms": 596
+   "ms": 686,
+   "voice": "qwen:ryan",
+   "heard": "wolf"
   },
   "word-worm": {
    "phones": "w er r m",
-   "ms": 562
+   "ms": 812,
+   "voice": "qwen:ryan",
+   "heard": "worm"
   },
   "word-yak": {
    "phones": "y ae k",
-   "ms": 553
+   "ms": 874,
+   "voice": "qwen:ryan",
+   "heard": "yack"
   },
   "word-yoyo": {
    "phones": "y ow y ow",
-   "ms": 620
+   "ms": 1592,
+   "voice": "qwen:ryan",
+   "heard": "yo yo"
   },
   "word-zebra": {
    "phones": "z iy b r ax",
-   "ms": 699
+   "ms": 1708,
+   "voice": "qwen:ryan",
+   "heard": "zebra"
   },
   "word-zip": {
    "phones": "z ih p",
-   "ms": 513
+   "ms": 552,
+   "voice": "qwen:ryan",
+   "heard": "zip"
   }
  },
- "voice": "Microsoft Zira Desktop",
+ "voice": "Qwen3-TTS 12Hz 1.7B CustomVoice, speaker \"ryan\" (pronunciation: Microsoft Zira Desktop)",
  "generated": "2026-12-02",
  "cuts": {
   "snd-a": {
    "from": "cat",
-   "startMs": 264,
-   "endMs": 489
+   "startMs": 100,
+   "endMs": 315
   },
   "snd-e": {
    "from": "pet",
-   "startMs": 249,
-   "endMs": 469
+   "startMs": 100,
+   "endMs": 215
   },
   "snd-i": {
    "from": "tip",
-   "startMs": 249,
-   "endMs": 519
+   "startMs": 190,
+   "endMs": 430
   },
   "snd-o": {
    "from": "hot",
-   "startMs": 229,
-   "endMs": 514
+   "startMs": 285,
+   "endMs": 785
   },
   "snd-u": {
    "from": "cup",
-   "startMs": 259,
-   "endMs": 499
+   "startMs": 135,
+   "endMs": 410
   },
   "snd-s": {
    "from": "sun",
-   "startMs": 140,
-   "endMs": 319
+   "startMs": 10,
+   "endMs": 300
   },
   "snd-m": {
    "from": "moon",
-   "startMs": 165,
-   "endMs": 270
+   "startMs": 0,
+   "endMs": 118
   },
   "snd-n": {
    "from": "nut",
-   "startMs": 140,
-   "endMs": 250
+   "startMs": 25,
+   "endMs": 170
   },
   "snd-f": {
    "from": "fan",
-   "startMs": 150,
-   "endMs": 329
+   "startMs": 0,
+   "endMs": 125
   },
   "snd-v": {
    "from": "van",
-   "startMs": 140,
-   "endMs": 210
+   "startMs": 20,
+   "endMs": 290
   },
   "snd-z": {
    "from": "zoo",
-   "startMs": 150,
-   "endMs": 384
+   "startMs": 30,
+   "endMs": 355
   },
   "snd-l": {
    "from": "leg",
-   "startMs": 135,
-   "endMs": 244
+   "startMs": 35,
+   "endMs": 185
   },
   "snd-r": {
    "from": "red",
-   "startMs": 130,
-   "endMs": 237
+   "startMs": 45,
+   "endMs": 173
   },
   "snd-h": {
    "from": "hat",
-   "startMs": 150,
-   "endMs": 224
+   "startMs": 30,
+   "endMs": 150
   },
   "snd-p": {
    "from": "pot",
-   "startMs": 145,
-   "endMs": 249
+   "startMs": 30,
+   "endMs": 130
   },
   "snd-t": {
    "from": "top",
-   "startMs": 135,
-   "endMs": 244
+   "startMs": 25,
+   "endMs": 100
   },
   "snd-k": {
    "from": "kit",
-   "startMs": 160,
-   "endMs": 259
+   "startMs": 10,
+   "endMs": 110
   },
   "snd-b": {
    "from": "bat",
-   "startMs": 190,
-   "endMs": 274
+   "startMs": 0,
+   "endMs": 70
   },
   "snd-d": {
    "from": "dig",
-   "startMs": 185,
-   "endMs": 259
+   "startMs": 180,
+   "endMs": 250
   },
   "snd-g": {
    "from": "gap",
-   "startMs": 190,
-   "endMs": 254
+   "startMs": 30,
+   "endMs": 100
   },
   "snd-j": {
    "from": "jam",
-   "startMs": 145,
-   "endMs": 234
+   "startMs": 0,
+   "endMs": 160
   },
   "snd-w": {
    "from": "wet",
-   "startMs": 165,
-   "endMs": 235
+   "startMs": 0,
+   "endMs": 70
   },
   "snd-y": {
    "from": "yes",
-   "startMs": 140,
-   "endMs": 210
+   "startMs": 35,
+   "endMs": 105
   },
   "snd-ks": {
    "from": "box",
-   "startMs": 560,
-   "endMs": 1946
+   "startMs": 330,
+   "endMs": 655
   },
   "snd-kw": {
    "from": "quick",
-   "startMs": 165,
-   "endMs": 319
+   "startMs": 35,
+   "endMs": 235
   },
   "snd-sh": {
    "from": "shop",
-   "startMs": 140,
-   "endMs": 314
+   "startMs": 45,
+   "endMs": 410
   },
   "snd-ch": {
    "from": "chop",
-   "startMs": 145,
-   "endMs": 329
+   "startMs": 25,
+   "endMs": 255
   },
   "snd-th": {
    "from": "thin",
-   "startMs": 180,
-   "endMs": 324
+   "startMs": 45,
+   "endMs": 230
   },
   "snd-ng": {
    "from": "sing",
-   "startMs": 641,
-   "endMs": 838
+   "startMs": 502,
+   "endMs": 695
   },
   "snd-oo": {
    "from": "boot",
-   "startMs": 244,
-   "endMs": 474
+   "startMs": 35,
+   "endMs": 395
   },
   "snd-ee": {
    "from": "seat",
-   "startMs": 319,
-   "endMs": 594
+   "startMs": 350,
+   "endMs": 600
   },
   "snd-ai": {
    "from": "gate",
-   "startMs": 234,
-   "endMs": 499
+   "startMs": 175,
+   "endMs": 320
   }
  }
 }

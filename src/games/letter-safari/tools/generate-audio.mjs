@@ -10,7 +10,9 @@
  * What it does:
  *  1. Reads every clip from audio/clips.ts (letter names, sounds, words, facts, instructions).
  *  2. Speaks each one with a Windows voice (tools/tts.ps1), which also reports the exact phonemes
- *     it said and when.
+ *     it said and when. With the Qwen engine (the default) that is only the pronunciation
+ *     dictionary: the audio is recorded again by Qwen3-TTS, every take checked by Whisper
+ *     (tools/qwen_tts.py), and a clip that never passes keeps its old recording.
  *  3. Speech clips are trimmed and normalised.
  *     Letter SOUNDS are cut out of real words at the phoneme boundaries ("m" from "moon"), so
  *     they are pure sounds with no added "uh". Continuous sounds are gently stretched so a child
@@ -40,6 +42,10 @@ const argOf = (name) => {
 };
 const voice = argOf('--voice') ?? '';
 const only = argOf('--only')?.split(',');
+// Who records the audio: Qwen3-TTS (default) or the Windows voice itself.
+const engine = argOf('--engine') ?? 'qwen';
+const speaker = argOf('--speaker') ?? 'ryan';
+const python = argOf('--python') ?? process.env.QWEN_TTS_PYTHON ?? 'python';
 
 // ---- 1. Load the clip list and phoneme data through Vite (TypeScript, bundler imports) ----------
 const server = await createServer({ root: repoRoot, configFile: false, logLevel: 'error', server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' });
@@ -53,7 +59,9 @@ try {
 const clips = only ? CLIPS.filter((c) => only.includes(c.id)) : CLIPS;
 
 // ---- 2. Record --------------------------------------------------------------------------------
-const work = join(tmpdir(), `letter-safari-audio-${process.pid}`);
+// --reuse <dir> re-cuts and re-encodes from a folder kept by an earlier --keep run, without recording.
+const reuse = argOf('--reuse');
+const work = reuse ? resolve(reuse) : join(tmpdir(), `letter-safari-audio-${process.pid}`);
 mkdirSync(work, { recursive: true });
 mkdirSync(outDir, { recursive: true });
 
@@ -66,14 +74,89 @@ for (const c of clips) {
     jobs.push({ id: `src-${p.id}`, text: p.source.word, spell: false, rate: -3 });
   }
 }
-writeFileSync(join(work, 'jobs.json'), JSON.stringify(jobs));
-const ps = spawnSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(here, 'tts.ps1'), '-Jobs', join(work, 'jobs.json'), '-OutDir', work, ...(voice ? ['-Voice', voice] : [])], { encoding: 'utf8' });
-if (ps.status !== 0) {
-  console.error(ps.stdout, ps.stderr);
-  process.exit(1);
+if (!reuse) {
+  writeFileSync(join(work, 'jobs.json'), JSON.stringify(jobs));
+  const ps = spawnSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(here, 'tts.ps1'), '-Jobs', join(work, 'jobs.json'), '-OutDir', work, ...(voice ? ['-Voice', voice] : [])], { encoding: 'utf8' });
+  if (ps.status !== 0) {
+    console.error(ps.stdout, ps.stderr);
+    process.exit(1);
+  }
+  console.log(ps.stdout.trim());
 }
-console.log(ps.stdout.trim());
 const recorded = JSON.parse(readFileSync(join(work, 'phones.json'), 'utf8'));
+
+// ---- 2b. Record again with Qwen3-TTS ------------------------------------------------------------
+//
+// With the Qwen engine the Windows voice above is only the pronunciation dictionary: it says which
+// phonemes each word has (checked against `expect` and used by the tests) and roughly where they
+// fall. The audio the game plays is recorded by Qwen3-TTS, and every take is transcribed by Whisper
+// and only kept if it says the right thing (tools/qwen_tts.py).
+const qwenDir = join(work, 'qwen');
+let qwen = {};
+if (engine === 'qwen') {
+  // Letter names: how to write each one for the model (takes alternate between the two), and
+  // what Whisper writes when it hears it. Whisper writes "zed" as "z", so Z is also checked by ear.
+  const LETTER_SAY = {
+    a: ['A.', 'Ay.'], b: ['B.', 'Bee.'], c: ['C.', 'See.'], d: ['D.', 'Dee.'], e: ['E.', 'Ee.'], f: ['F.', 'Eff.'],
+    g: ['G.', 'Gee.'], h: ['H.', 'Aitch.'], i: ['I.', 'Eye.'], j: ['J.', 'Jay.'], k: ['K.', 'Kay.'], l: ['L.', 'Ell.'],
+    m: ['M.', 'Em.'], n: ['N.', 'En.'], o: ['O.', 'Oh.'], p: ['P.', 'Pee.'], q: ['Q.', 'Queue.'], r: ['R.', 'Ar.'],
+    s: ['S.', 'Ess.'], t: ['T.', 'Tee.'], u: ['You.', 'U.'], v: ['V.', 'Vee.'], w: ['W.', 'Double you.'], x: ['X.', 'Ex.'],
+    y: ['Y.', 'Why.'], z: ['Zed.'],
+  };
+  const LETTER_HEARD = {
+    a: ['a', 'ay'], b: ['b', 'bee'], c: ['c', 'see'], d: ['d', 'dee'], e: ['e'], f: ['f', 'ef'], g: ['g', 'gee'], h: ['h', 'aitch'],
+    i: ['i', 'eye'], j: ['j', 'jay'], k: ['k', 'kay'], l: ['l', 'el'], m: ['m', 'em'], n: ['n', 'en'], o: ['o', 'oh'], p: ['p', 'pee'],
+    q: ['q', 'queue', 'cue'], r: ['r', 'ar'], s: ['s', 'es', 'ess'], t: ['t', 'tee'], u: ['u', 'you'], v: ['v', 'vee'],
+    w: ['w', 'double u', 'double you'], x: ['x', 'ex'], y: ['y', 'why'], z: ['zed', 'z'],
+  };
+  const PRAISE = /^line-(praise-|mission-done|trail-done|practice-done|well-done-stars|trace-done|new-place|camp-new)/;
+  const norm = (s) => s.toLowerCase().replace(/-/g, ' ').replace(/[^a-z0-9' ]+/g, ' ').replace(/'/g, '').replace(/\s+/g, ' ').trim();
+  const cap = (s) => s[0].toUpperCase() + s.slice(1);
+  // How Whisper spells some words it hears correctly (it does not know "quokka", writes "tin" as
+  // "10" and uses US spelling). Every combination is accepted.
+  const HEARD_AS = { quokka: ['quacka', 'quaka', 'quaca', 'kwaka', 'quakka', 'kwokka', 'quokker'], quokkas: ['quackas', 'kwakas', 'quakas', 'quacas', 'kwokkas'], tin: ['10'], practise: ['practice'], yak: ['yack'], 'iguanas sit': ['iguana sit'] };
+  // Spellings that steer the model to the right sound ("yak" otherwise tends towards "yuck").
+  const SAY_AS = { yak: ['Yak.', 'Yack.', 'Yak!'] };
+  const accepts = (text) => {
+    let out = [norm(text)];
+    for (const [w, alts] of Object.entries(HEARD_AS)) {
+      const re = new RegExp(`\\b${w}\\b`);
+      out = out.flatMap((s) => (re.test(s) ? [s, ...alts.map((a) => s.replace(re, a))] : [s]));
+    }
+    return out;
+  };
+  const WORD = 'Here is the next word.';
+  const LETTER = 'Here is the next letter.';
+  const qjobs = [];
+  for (const c of clips) {
+    if (c.kind === 'sound') {
+      const w = PHONEME_BY_ID[c.phoneme].source.word;
+      qjobs.push({ id: `src-${c.phoneme}`, say: `${WORD} ${cap(w)}.`, carrier: WORD, style: 'source', accept: [w] });
+    } else if (c.id.startsWith('name-')) {
+      const l = c.id.slice(5);
+      qjobs.push({ id: c.id, say: LETTER_SAY[l].map((s) => `${LETTER} ${s}`), carrier: LETTER, style: 'letter', accept: LETTER_HEARD[l] });
+    } else if (c.id.startsWith('word-')) {
+      qjobs.push({ id: c.id, say: (SAY_AS[c.text] ?? [`${cap(c.text)}.`]).map((s) => `${WORD} ${s}`), carrier: WORD, style: 'word', accept: accepts(c.text) });
+    } else {
+      const style = c.id.startsWith('fact-') ? 'fact' : PRAISE.test(c.id) ? 'praise' : 'line';
+      qjobs.push({ id: c.id, say: c.text, style, accept: accepts(c.text) });
+    }
+  }
+  if (!reuse) {
+    writeFileSync(join(work, 'qwen-jobs.json'), JSON.stringify(qjobs));
+    const py = spawnSync(python, ['-I', join(here, 'qwen_tts.py'), join(work, 'qwen-jobs.json'), qwenDir, '--speaker', speaker], {
+      stdio: ['ignore', 'inherit', 'inherit'],
+      env: { ...process.env, HF_HUB_DISABLE_SYMLINKS_WARNING: '1' },
+    });
+    if (py.status !== 0) process.exit(1);
+  }
+  qwen = JSON.parse(readFileSync(join(qwenDir, 'qwen.json'), 'utf8'));
+}
+/** The recording the game will use for a job, or null if Qwen could not get it right. */
+const recording = (jobId) => {
+  if (engine !== 'qwen') return join(work, `${jobId}.wav`);
+  return qwen[jobId]?.ok ? join(qwenDir, `${jobId}.wav`) : null;
+};
 
 // ---- helpers ----------------------------------------------------------------------------------
 const PHONE = /^[a-z]{1,2}$/;
@@ -138,12 +221,14 @@ function calibrate(events, data, rate) {
   const closing = events.filter((x) => x.p === '_' && x.t > real[real.length - 1].t)[0];
   const evStart = real[0].t;
   const evEnd = closing ? closing.t : real[real.length - 1].t + real[real.length - 1].d;
-  let a = 0;
-  while (a < data.length && Math.abs(data[a]) < 0.015) a++;
-  let b = data.length - 1;
-  while (b > a && Math.abs(data[b]) < 0.006) b--;
-  const onset = (a / rate) * 1000;
-  const offset = (b / rate) * 1000;
+  // Sound starts and ends where the 5 ms energy rises above the recording's own quiet edges.
+  const fr = frames(data, rate);
+  const onset = soundOnset(fr);
+  const tail = fr.slice(-3).map((f) => f.rms).sort((x, y) => x - y)[1] ?? 0;
+  const endThr = Math.max(0.006, tail * 3);
+  let bi = fr.length - 1;
+  while (bi > 0 && fr[bi].rms <= endThr) bi--;
+  const offset = fr[bi].t + FRAME_MS;
   return (t) => onset + ((t - evStart) * (offset - onset)) / (evEnd - evStart);
 }
 
@@ -180,7 +265,36 @@ function vowelStart(fr, fromMs) {
   }
   return null;
 }
-const soundOnset = (fr) => (fr.find((f) => f.rms > 0.003) ?? fr[0]).t;
+/**
+ * Where sound begins. A Qwen recording starts with a little of the pause before the word, which
+ * carries a faint noise floor, so "sound" means clearly above that floor.
+ */
+function soundOnset(fr) {
+  const lead = Math.min(...fr.slice(0, 6).map((f) => f.rms));
+  const thr = Math.max(0.003, lead * 3);
+  // A soft fricative (/f/, /th/) is barely louder than the pause but crosses zero constantly, and
+  // may already be under way when the recording starts.
+  const hiss = (f) => f.zcr > 0.25 && f.rms > 0.002;
+  return (fr.find((f) => f.rms > thr || hiss(f)) ?? fr[0]).t;
+}
+
+/** Time of a stop's release: the first sudden jump in energy before the vowel (or the vowel). */
+function burst(fr, fromMs, vowelMs) {
+  for (let i = 1; i < fr.length && fr[i].t < vowelMs; i++) {
+    if (fr[i].t > fromMs && fr[i].rms > 0.03 && fr[i].rms > 2 * fr[i - 1].rms) return fr[i].t;
+  }
+  return vowelMs;
+}
+
+/** Voiceless hissing sounds: they end where the hiss stops (before any voicing). */
+const HISS = new Set(['s', 'f', 'th', 'sh', 'ch']);
+function hissEnd(fr, fromMs) {
+  for (let i = 0; i + 2 < fr.length; i++) {
+    if (fr[i].t < fromMs) continue;
+    if (fr[i].zcr < 0.15 && fr[i + 1].zcr < 0.15 && fr[i + 2].zcr < 0.15) return fr[i].t;
+  }
+  return null;
+}
 
 /** Sounds whose end is found acoustically: frication, bursts, aspiration. */
 const BEFORE_VOWEL = new Set(['s', 'f', 'th', 'sh', 'z', 'v', 'h', 'ch', 'j', 'p', 't', 'k', 'b', 'd', 'g', 'kw']);
@@ -194,14 +308,30 @@ function findCut(p, phones, all, data, rate) {
   const after = all.find((x) => x.t > phones[take[take.length - 1]].t);
   const roughEnd = toAudio(after ? after.t : phones[take[take.length - 1]].t + 200);
 
+  if (HISS.has(p.id) && take[0] === 0) {
+    // From the start of the hiss to where it stops, so not even the start of the vowel's voicing
+    // is kept. (/ch/ starts with a short silent closure, so it looks past its burst.)
+    const end = hissEnd(fr, onset + (p.id === 'ch' ? 30 : 15));
+    const v = vowelStart(fr, onset + 10);
+    const stop = Math.min(end ?? Infinity, v ?? Infinity);
+    if (!Number.isFinite(stop)) throw new Error(`${p.id}: no end of the hiss found in "${p.source.word}"`);
+    return [onset, stop];
+  }
   if (BEFORE_VOWEL.has(p.id) && take[0] === 0) {
     // From the first sound to just before the vowel. /kw/ skips its burst before looking.
     const v = vowelStart(fr, onset + (p.id === 'kw' ? 40 : 10));
     if (v == null) throw new Error(`${p.id}: no vowel found in "${p.source.word}"`);
-    // b, d, g are so quiet on their own that they keep 20 ms of the vowel's very start:
-    // far too short to be heard as "buh", but enough to be heard at all.
-    const extra = ['b', 'd', 'g'].includes(p.id) ? 20 : -FRAME_MS;
-    return [onset, v + extra];
+    // b, d, g are so quiet on their own that they keep 30 ms of the vowel's very start:
+    // far too short to be heard as "buh", but enough to be heard at all. A long run of voicing
+    // before their burst (a hum) is trimmed to its last 40 ms.
+    const voicedStop = ['b', 'd', 'g'].includes(p.id);
+    const extra = voicedStop ? 30 : -FRAME_MS;
+    const start = voicedStop ? Math.max(onset, burst(fr, onset, v) - 40) : onset;
+    // Caps: /p/ /t/ /k/ keep the burst and a short puff, not a long breath; /kw/ the burst and the
+    // start of the /w/, not a long glide; /j/ stays brief.
+    const cap = { p: 100, t: 100, k: 100, kw: 200, j: 160 }[p.id];
+    const end = Math.min(p.id === 'kw' ? v - FRAME_MS : v + extra, cap ? onset + cap : Infinity);
+    return [start, end];
   }
   if (VOWELS.has(p.id)) {
     // Source words put the vowel before a voiceless stop (cat, tip, cup...), so the vowel ends
@@ -218,8 +348,21 @@ function findCut(p, phones, all, data, rate) {
   }
   if (p.id === 'ks') return [toAudio(phones[take[0]].t), (fr[fr.length - 1].t)];
   if (p.id === 'ng') return [toAudio(phones[take[0]].t) + 25, roughEnd];
-  // m, n, l, r: a nasal or liquid before a vowel. Stop a little early so no vowel leaks in.
-  return [onset, Math.min(roughEnd - 25, onset + 150)];
+  // l, r melt into the vowel with no clear step in energy: stop a little early, by the engine's
+  // timing, so no vowel leaks in.
+  if (p.id === 'l' || p.id === 'r' || p.id === 'm') return [onset, Math.min(roughEnd - 25, onset + 150)];
+  // m, n: a nasal murmur before a vowel. The vowel is clearly louder than the murmur, so
+  // the sound ends where the energy rises well above the murmur's own level (and a little
+  // early, so no vowel leaks in). The engine's rough timing is only a fallback.
+  const body = fr.filter((f) => f.t >= onset + 15 && f.t < onset + 45).map((f) => f.rms).sort((a, b) => a - b);
+  const murmur = body[Math.floor(body.length / 2)] ?? 0;
+  let rise = null;
+  for (let i = 0; i + 1 < fr.length; i++) {
+    if (fr[i].t < onset + 50) continue;
+    if (fr[i].rms > 1.45 * murmur && fr[i + 1].rms > 1.45 * murmur) { rise = fr[i].t; break; }
+  }
+  const end = (rise ?? roughEnd) - 20;
+  return [onset, Math.max(onset + 60, Math.min(end, onset + 220))];
 }
 
 function fade(data, rate, inMs, outMs) {
@@ -265,10 +408,13 @@ function encode(id, rate, data) {
 }
 
 // ---- 3 & 4. Process ---------------------------------------------------------------------------
-const report = existsSync(reportPath) && only ? JSON.parse(readFileSync(reportPath, 'utf8')) : { clips: {} };
-report.voice = recorded.voice;
+// Clips that are not re-recorded (or fail their checks) keep their old file and report entry.
+const report = existsSync(reportPath) ? JSON.parse(readFileSync(reportPath, 'utf8')) : { clips: {} };
+report.voice = engine === 'qwen' ? `Qwen3-TTS 12Hz 1.7B CustomVoice, speaker "${speaker}" (pronunciation: ${recorded.voice})` : recorded.voice;
 report.generated = new Date().toISOString().slice(0, 10);
+const voiceTag = engine === 'qwen' ? `qwen:${speaker}` : 'sapi';
 const problems = [];
+const notRecorded = (id, jobId) => `${id}: Qwen did not say "${jobId}" right in any take (Whisper heard "${qwen[jobId]?.heard ?? ''}"); kept the old clip`;
 
 for (const c of clips) {
   if (c.kind === 'speech') {
@@ -278,10 +424,15 @@ for (const c of clips) {
       problems.push(`${c.id}: expected "${c.expect.join(' ')}" but the voice said "${said.join(' ')}"`);
       continue;
     }
-    const { rate, data } = readWav(join(work, `${c.id}.wav`));
-    const out = normalise(fade(trimSilence(data, rate, 30), rate, 5, 25), 0.85);
+    const file = recording(c.id);
+    if (!file) {
+      problems.push(notRecorded(c.id, c.id));
+      continue;
+    }
+    const { rate, data } = readWav(file);
+    const out = normalise(fade(trimSilence(data, rate, 30, engine === 'qwen' ? 0.008 : 0.012), rate, 5, 25), 0.85);
     encode(c.id, rate, out);
-    report.clips[c.id] = { phones: said.join(' '), ms: Math.round((out.length / rate) * 1000) };
+    report.clips[c.id] = { phones: said.join(' '), ms: Math.round((out.length / rate) * 1000), voice: voiceTag, ...(engine === 'qwen' ? { heard: qwen[c.id].heard } : {}) };
   } else {
     const p = PHONEME_BY_ID[c.phoneme];
     const all = recorded.clips[`src-${p.id}`] ?? [];
@@ -291,13 +442,22 @@ for (const c of clips) {
       problems.push(`${c.id}: cutting [${p.source.take}] from "${p.source.word}" gives "${got.join(' ')}", expected "${p.source.sapi.join(' ')}" (heard: ${phones.map((x) => x.p).join(' ')})`);
       continue;
     }
-    const { rate, data } = readWav(join(work, `src-${p.id}.wav`));
+    const file = recording(`src-${p.id}`);
+    if (!file) {
+      problems.push(notRecorded(c.id, `src-${p.id}`));
+      continue;
+    }
+    const { rate, data } = readWav(file);
     const [startMs, endMs] = findCut(p, phones, all, data, rate);
     let seg = data.slice(ms(rate, startMs), ms(rate, endMs));
-    report.cuts ??= {};
-    report.cuts[c.id] = { from: p.source.word, startMs: Math.round(startMs), endMs: Math.round(endMs) };
     seg = trimSilence(seg, rate, 5, 0.004);
     const segMs = (seg.length / rate) * 1000;
+    if (segMs < 25) {
+      problems.push(`${c.id}: the cut from "${p.source.word}" is only ${Math.round(segMs)} ms of sound; kept the old clip`);
+      continue;
+    }
+    report.cuts ??= {};
+    report.cuts[c.id] = { from: p.source.word, startMs: Math.round(startMs), endMs: Math.round(endMs) };
     if (p.kind === 'continuous') {
       const vowel = ['a', 'e', 'i', 'o', 'u', 'oo', 'ee', 'ai'].includes(p.id);
       const target = vowel ? 330 : 480;
@@ -306,7 +466,7 @@ for (const c of clips) {
     }
     const out = normalise(fade(seg, rate, 6, p.kind === 'stop' ? 8 : 30), p.kind === 'stop' ? 0.9 : 0.8);
     encode(c.id, rate, out);
-    report.clips[c.id] = { phones: got.join(' '), from: p.source.word, ms: Math.round((out.length / rate) * 1000) };
+    report.clips[c.id] = { phones: got.join(' '), from: p.source.word, ms: Math.round((out.length / rate) * 1000), voice: voiceTag };
   }
 }
 
@@ -319,7 +479,7 @@ if (!only) {
 report.clips = Object.fromEntries(Object.entries(report.clips).sort(([a], [b]) => a.localeCompare(b)));
 writeFileSync(reportPath, JSON.stringify(report, null, 1) + '\n');
 if (args.includes('--keep')) console.log(`Kept recordings in ${work}`);
-else rmSync(work, { recursive: true, force: true });
+else if (!reuse) rmSync(work, { recursive: true, force: true });
 
 if (problems.length) {
   console.error(`\n${problems.length} clip(s) NOT written because the speech did not match:`);

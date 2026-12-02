@@ -49,7 +49,14 @@ export class SafariAudio {
   /** Called with true while a clip is speaking (the UI animates the guide). */
   onSpeaking: ((speaking: boolean) => void) | null = null;
 
-  constructor() {
+  /**
+   * Creates the audio context, unless it is already open. Nothing plays until this is called.
+   * The game calls it as it mounts (not in a constructor, which React may run for an object it
+   * then throws away), and again after dispose() when React mounts the game a second time, as
+   * StrictMode does in development: mount, unmount, mount.
+   */
+  open() {
+    if (this.ctx) return;
     const C: Ctor | undefined = typeof window !== 'undefined' ? window.AudioContext ?? (window as unknown as { webkitAudioContext?: Ctor }).webkitAudioContext : undefined;
     if (!C) return;
     try {
@@ -108,6 +115,9 @@ export class SafariAudio {
     this.updateMusic();
     if (this.ctx) void this.ctx.close().catch(() => undefined);
     this.ctx = null;
+    this.master = this.voiceBus = this.musicBus = null;
+    // Clips still loading belong to the closed context.
+    this.loading.clear();
   }
 
   hasClip(id: string) {

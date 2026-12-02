@@ -134,27 +134,41 @@ every device. Device speech is used only as a fallback for a spoken line that fa
 for letter sounds. Sound effects and music are synthesised. Everything respects the hub's Sound and
 Music settings, and every instruction has a replay button.
 
-The clips are generated on Windows with the built-in speech engine:
+The narrator is **Ryan**, a voice of the local AI speech model Qwen3-TTS (12Hz 1.7B CustomVoice),
+used for every clip so the game always sounds like one friendly guide. The clips are generated on
+Windows:
 
 ```powershell
+$env:QWEN_TTS_PYTHON = "C:\path\to\qwen-tts-venv\Scripts\python.exe"
 node src/games/letter-safari/tools/generate-audio.mjs
 ```
 
-Options: `--voice "<voice name>"` to choose a voice, `--only <id,id>` to regenerate a few clips, and
-`--keep` to keep the intermediate WAV files. The generator prefers an en-NZ, en-GB, en-AU or en-IE
-voice when one is installed, and otherwise uses an en-US voice. It needs `ffmpeg` on the PATH.
+The Python environment needs `qwen-tts` (with PyTorch and a CUDA GPU) and `faster-whisper`; set
+`HF_HOME` if the models live outside the default Hugging Face cache. `ffmpeg` must be on the PATH.
+Options: `--only <id,id>` to regenerate a few clips, `--speaker <name>` for another Qwen voice,
+`--keep` to keep the intermediate recordings, `--reuse <folder>` to re-cut and re-encode from a kept
+folder without recording again, and `--engine sapi` to record with the Windows voice instead (with
+`--voice "<voice name>"`). Generating everything takes about half an hour on an RTX 3080.
 
-How letter sounds are made: the engine says the source word (for example "bat") while reporting each
-phoneme. The generator checks the phones are the expected ones, then finds the exact sound boundaries
-acoustically (energy and zero-crossing rate in 5 ms frames), because the engine's own timings drift.
-A stop such as /b/ is cut from its burst to the moment the vowel starts, so no "uh" is kept; continuous
-sounds are cut from their steady part and stretched without changing pitch. Every cut is recorded in
-`audio/report.json`, and the tests check it. Listen to the result in Progress, Grown-ups, Sound check.
+How speech is checked: Qwen sometimes babbles or laughs, especially on a single word, so every take
+is transcribed by Whisper and kept only if it says the right words; otherwise another take is made
+(up to 6, or `QWEN_MAX_TAKES`). Single letters and words are said as a second sentence after a
+carrier ("Here is the next word. Bat."), cut at the pause, and checked again on their own. A clip
+that never passes keeps its previous recording, and the generator lists it. Whisper's transcript is
+stored as `heard` in `audio/report.json`. Whisper writes "zed" as "z", so listen to the Z name by ear.
 
-The bundled voice is a US English voice (no NZ or UK voice is installed on the machine that generated
-it), so a few vowels follow US speech; the clearest example is the short o in "octopus" and "dog". To
-change it, install an English (New Zealand or United Kingdom) voice in Windows speech settings and run
-the generator again.
+How letter sounds are made: the Windows speech engine still runs, but only as a pronunciation
+dictionary. It reports the phonemes of every word (checked against the expected ones, stored as
+`phones` in the report, and audited by the tests) and roughly where they fall. The sound itself is cut
+from Ryan saying the source word (for example "bat"), at boundaries found acoustically (energy and
+zero-crossing rate in 5 ms frames). A stop such as /b/ is cut from its burst to the moment the vowel
+starts, so no "uh" is kept; hissing sounds end where the hiss stops; continuous sounds are cut from
+their steady part and stretched without changing pitch. Every cut is recorded in `audio/report.json`,
+and the tests check it. **Listen to the result** in Progress, Grown-ups, Sound check: the cuts are
+measured, but only an ear can confirm a sound is pure.
+
+Ryan is an American voice, so a few vowels follow US speech; the clearest example is the short o in
+"octopus" and "dog". The recordings made with the Windows voice before the switch are in git history.
 
 ## Tests
 

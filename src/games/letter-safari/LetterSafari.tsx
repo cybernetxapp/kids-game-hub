@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { GameProps } from '@game-sdk';
 import { line, SafariAudio } from './audio/voice';
 import { ENV_BY_ID, envOfLetter } from './data/environments';
@@ -90,6 +90,13 @@ export function LetterSafari({ sdk }: GameProps) {
   const [screen, setScreen] = useState<Screen>(() => (save.explorer ? { name: 'title' } : { name: 'explorer', then: { name: 'title' } }));
 
   // ---- Hub integration: settings, pause, cleanup ------------------------------------------------
+  // Open the audio before any screen's effects try to speak (layout effects run before all passive
+  // effects), and close it on unmount. React may mount the game twice in development.
+  useLayoutEffect(() => {
+    audio.open();
+    return () => audio.dispose();
+  }, [audio]);
+
   useEffect(() => {
     const unsubs = [
       sdk.settings.subscribe(setSettings),
@@ -102,10 +109,7 @@ export function LetterSafari({ sdk }: GameProps) {
         audio.resume();
       }),
     ];
-    return () => {
-      unsubs.forEach((u) => u());
-      audio.dispose();
-    };
+    return () => unsubs.forEach((u) => u());
   }, [sdk, audio]);
 
   useEffect(() => {

@@ -1,4 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { StrictMode } from 'react';
+import { SafariAudio } from './audio/voice';
 import { createMockSdk, validateGameDefinition } from '@game-sdk';
 import config from './game.config';
 import { LetterSafari } from './LetterSafari';
@@ -24,8 +26,9 @@ import type { Difficulty, SafariSave, SkillId } from './engine/types';
 
 const folderName = import.meta.url.split('?')[0].split('/').slice(-2, -1)[0];
 const clipFiles = Object.keys(import.meta.glob('./audio/clips/*.mp3', { query: '?url', import: 'default', eager: true })).map((p) => p.split('/').pop()!.replace('.mp3', ''));
-type Report = { clips: Record<string, { phones: string; ms: number; from?: string }> };
-const heard = (id: string) => (report as Report).clips[id]?.phones.split(' ') ?? [];
+type Report = { clips: Record<string, { phones: string; ms: number; from?: string; voice?: string; heard?: string }> };
+// The pronunciation of a clip, from the speech engine's dictionary (see tools/generate-audio.mjs).
+const phonesOf = (id: string) => (report as Report).clips[id]?.phones.split(' ') ?? [];
 const T0 = Date.UTC(2026, 11, 2, 9, 0);
 const DIFFS: Difficulty[] = ['beginner', 'standard', 'challenge'];
 
@@ -60,11 +63,11 @@ describe('Letter Safari: alphabet and phonics data', () => {
   it('calls Z "zed", and never spells a letter name as its sound', () => {
     expect(LETTER_BY_ID.z.name).toBe('Zed');
     expect(LETTER_BY_ID.z.nameSpeech.text).toBe('zed');
-    expect(heard('name-z')).toEqual(['z', 'eh', 'd']);
+    expect(phonesOf('name-z')).toEqual(['z', 'eh', 'd']);
     // Letters whose names start with a different sound are spelled out as names, not sounded.
-    expect(heard('name-h')[0]).toBe('ey');
-    expect(heard('name-w')[0]).toBe('d');
-    expect(heard('name-y')[0]).toBe('w');
+    expect(phonesOf('name-h')[0]).toBe('ey');
+    expect(phonesOf('name-w')[0]).toBe('d');
+    expect(phonesOf('name-y')[0]).toBe('w');
   });
 
   it('teaches the tricky letters correctly: C, G, X, Q and the vowels', () => {
@@ -94,11 +97,11 @@ describe('Letter Safari: alphabet and phonics data', () => {
     }
   });
 
-  it('the recorded voice says each example word with the right first (or last) sound', () => {
+  it('each example word is pronounced with the right first (or last) sound', () => {
     for (const l of LETTERS) {
       const p = PHONEME_BY_ID[l.sounds[0]];
       for (const id of l.examples) {
-        const phones = heard(`word-${id}`);
+        const phones = phonesOf(`word-${id}`);
         expect(phones.length, `word-${id} missing from the audio report`).toBeGreaterThan(0);
         if (p.source.sapi.length > 1) {
           // Two-sound letters: X is /ks/ at the end, Q is /kw/ at the start.
@@ -130,6 +133,27 @@ describe('Letter Safari: alphabet and phonics data', () => {
     for (const id of ids) expect(clipFiles, id).toContain(id);
     for (const f of clipFiles) expect(ids, f).toContain(f);
     expect(Object.keys(LINES).length).toBeGreaterThan(40);
+  });
+
+  it('every clip is in the one narrator voice, and the recorded words and letter names were heard right', () => {
+    const clips = (report as Report).clips;
+    const voices = new Set(CLIPS.map((c) => clips[c.id]?.voice));
+    expect([...voices]).toHaveLength(1);
+    const squash = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+    // How the speech-recognition check spells a few things it heard correctly.
+    const SPELT: Record<string, string[]> = {
+      quokka: ['quacka', 'quaka', 'quaca', 'kwaka', 'quakka', 'kwokka', 'quokker'], tin: ['10'], yak: ['yack'],
+      o: ['oh'], u: ['you'], y: ['why'], z: ['zed'],
+    };
+    for (const c of CLIPS) {
+      const h = clips[c.id]?.heard;
+      if (c.kind === 'speech' && !voices.has('sapi')) expect(h, `${c.id} has no speech-recognition check`).toBeDefined();
+      if (h === undefined) continue;
+      let said: string | undefined;
+      if (c.id.startsWith('word-')) said = WORD_BY_ID[c.id.slice(5)].text;
+      if (c.id.startsWith('name-')) said = c.id.slice(5);
+      if (said) expect([said, ...(SPELT[said] ?? [])].map(squash), `${c.id} was heard as "${h}"`).toContain(squash(h));
+    }
   });
 
   it('has art for every animal and picture for every word', () => {
@@ -561,5 +585,65 @@ describe('Letter Safari: the game', () => {
     expect(screen.getByText(/Robin's progress/)).toBeInTheDocument();
     expect(screen.getByText(/There are no timers and no lives/)).toBeInTheDocument();
     expect(view.container.textContent).not.toMatch(/buy|purchase|\$\d/i);
+  });
+});
+
+describe('Letter Safari: audio across remounts', () => {
+  // jsdom has no Web Audio, so a small stand-in records which contexts were opened and closed.
+  class FakeAudioContext {
+    static made: FakeAudioContext[] = [];
+    state = 'suspended';
+    closed = false;
+    currentTime = 0;
+    destination = {};
+    constructor() {
+      FakeAudioContext.made.push(this);
+    }
+    createGain() {
+      return { gain: { value: 1, setTargetAtTime() {} }, connect() {}, disconnect() {} };
+    }
+    resume() {
+      return Promise.resolve();
+    }
+    suspend() {
+      return Promise.resolve();
+    }
+    close() {
+      this.closed = true;
+      return Promise.resolve();
+    }
+  }
+
+  beforeEach(() => {
+    FakeAudioContext.made = [];
+    vi.stubGlobal('AudioContext', FakeAudioContext);
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it('reopens its audio after being disposed', () => {
+    const audio = new SafariAudio();
+    expect(audio.available).toBe(false);
+    audio.open();
+    expect(audio.available).toBe(true);
+    audio.dispose();
+    expect(audio.available).toBe(false);
+    audio.open();
+    expect(audio.available).toBe(true);
+    expect(FakeAudioContext.made.filter((c) => !c.closed)).toHaveLength(1);
+  });
+
+  it('still has working audio after StrictMode mounts the game twice', () => {
+    const mock = createMockSdk({ gameId: 'letter-safari', player: { nickname: 'Robin' } });
+    render(
+      <StrictMode>
+        <LetterSafari sdk={mock.sdk} />
+      </StrictMode>,
+    );
+    expect(FakeAudioContext.made.filter((c) => !c.closed)).toHaveLength(1);
+    cleanup();
+    expect(FakeAudioContext.made.filter((c) => !c.closed)).toHaveLength(0);
   });
 });
