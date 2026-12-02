@@ -315,7 +315,8 @@ function findCut(p, phones, all, data, rate) {
     const v = vowelStart(fr, onset + 10);
     const stop = Math.min(end ?? Infinity, v ?? Infinity);
     if (!Number.isFinite(stop)) throw new Error(`${p.id}: no end of the hiss found in "${p.source.word}"`);
-    return [onset, stop];
+    // /f/ is soft, so the vowel's voicing is under way a little before the hiss test sees it.
+    return [onset, p.id === 'f' ? stop - 15 : stop];
   }
   if (BEFORE_VOWEL.has(p.id) && take[0] === 0) {
     // From the first sound to just before the vowel. /kw/ skips its burst before looking.
@@ -343,8 +344,14 @@ function findCut(p, phones, all, data, rate) {
     return [v, fr[end].t];
   }
   if (p.id === 'w' || p.id === 'y') {
-    // Glides melt straight into the vowel; keep only their first 70 ms.
-    return [onset, onset + 70];
+    // Glides melt straight into the vowel and cannot be held (a held /w/ is just "oo"), so they
+    // keep the glide and the soft start of the vowel, ending as it gets loud: /w/ from "wit"
+    // as a light "wih", /y/ from "yes" until halfway up. Both chosen by ear; a fixed 70 ms
+    // was only a click.
+    const peak = Math.max(...fr.map((f) => f.rms));
+    const share = p.id === 'w' ? 0.7 : 0.48;
+    const loud = fr.find((f) => f.t > onset + 60 && f.rms >= share * peak);
+    return [onset, loud ? loud.t : onset + 200];
   }
   if (p.id === 'ks') return [toAudio(phones[take[0]].t), (fr[fr.length - 1].t)];
   if (p.id === 'ng') return [toAudio(phones[take[0]].t) + 25, roughEnd];
@@ -537,9 +544,14 @@ for (const c of clips) {
       const vowel = ['a', 'e', 'i', 'o', 'u', 'oo', 'ee', 'ai'].includes(p.id);
       const target = vowel ? 330 : 480;
       // Keep the edges crisp: fade a touch before stretching, then again after.
-      if (segMs < target) seg = stretch(fade(seg, rate, 4, 4), rate, Math.max(0.3, segMs / target), c.id);
+      // /f/ is stretched at most to 1.7x: further, it warbles (chosen by ear).
+      const slowest = p.id === 'f' ? 0.6 : 0.3;
+      if (segMs < target) seg = stretch(fade(seg, rate, 4, 4), rate, Math.max(slowest, segMs / target), c.id);
     }
-    const out = normalise(fade(seg, rate, 6, p.kind === 'stop' ? 8 : 30), p.kind === 'stop' ? 0.9 : 0.8);
+    // Glides fade out slowly into where the vowel would go; /f/ is a little quieter, as a
+    // full-volume /f/ sounds harsh.
+    const fadeOut = p.kind === 'stop' ? 8 : p.id === 'w' ? 70 : p.id === 'y' ? 60 : p.id === 'f' ? 40 : 30;
+    const out = normalise(fade(seg, rate, 6, fadeOut), p.kind === 'stop' ? 0.9 : p.id === 'f' ? 0.7 : 0.8);
     encode(c.id, rate, out);
     report.clips[c.id] = { phones: got.join(' '), from: p.source.word, ms: Math.round((out.length / rate) * 1000), voice: voiceTag };
   }

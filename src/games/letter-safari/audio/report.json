@@ -1035,7 +1035,7 @@
   "snd-f": {
    "phones": "f",
    "from": "fan",
-   "ms": 382,
+   "ms": 256,
    "voice": "qwen:ryan"
   },
   "snd-g": {
@@ -1166,14 +1166,14 @@
   },
   "snd-w": {
    "phones": "w",
-   "from": "wet",
-   "ms": 70,
+   "from": "wit",
+   "ms": 240,
    "voice": "qwen:ryan"
   },
   "snd-y": {
    "phones": "y",
    "from": "yes",
-   "ms": 70,
+   "ms": 240,
    "voice": "qwen:ryan"
   },
   "snd-z": {
@@ -1756,8 +1756,8 @@
   },
   "snd-f": {
    "from": "fan",
-   "startMs": 0,
-   "endMs": 125
+   "startMs": 10,
+   "endMs": 180
   },
   "snd-v": {
    "from": "van",
@@ -1819,14 +1819,14 @@
    "endMs": 160
   },
   "snd-w": {
-   "from": "wet",
-   "startMs": 0,
-   "endMs": 70
+   "from": "wit",
+   "startMs": 35,
+   "endMs": 275
   },
   "snd-y": {
    "from": "yes",
-   "startMs": 35,
-   "endMs": 105
+   "startMs": 30,
+   "endMs": 270
   },
   "snd-ks": {
    "from": "box",

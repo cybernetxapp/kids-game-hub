@@ -71,7 +71,7 @@ export const PHONEMES: PhonemeDef[] = [
 
   // ---- Brief sounds -------------------------------------------------------------------------
   P({ id: 'j', ipa: '/dʒ/', label: 'j', kind: 'brief', keyword: 'jam', source: { word: 'jam', take: [0], sapi: ['jh'] }, matches: ['jh'] }),
-  P({ id: 'w', ipa: '/w/', label: 'w', kind: 'brief', keyword: 'web', source: { word: 'wet', take: [0], sapi: ['w'] }, matches: ['w'] }),
+  P({ id: 'w', ipa: '/w/', label: 'w', kind: 'brief', keyword: 'web', source: { word: 'wit', take: [0], sapi: ['w'] }, matches: ['w'] }),
   P({ id: 'y', ipa: '/j/', label: 'y', kind: 'brief', keyword: 'yak', source: { word: 'yes', take: [0], sapi: ['y'] }, matches: ['y'] }),
   P({ id: 'ks', ipa: '/ks/', label: 'x', kind: 'continuous', keyword: 'box', source: { word: 'box', take: [2, 3], sapi: ['k', 's'] }, matches: ['k'] }),
   P({ id: 'kw', ipa: '/kw/', label: 'qu', kind: 'brief', keyword: 'queen', source: { word: 'quick', take: [0, 1], sapi: ['k', 'w'] }, matches: ['k'] }),
