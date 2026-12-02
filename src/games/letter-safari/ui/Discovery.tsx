@@ -29,7 +29,7 @@ export function Discovery({ animalId, audio, onDone }: { animalId: string; audio
   useEffect(() => {
     if (phase !== 'reveal') return;
     audio.sfx('fanfare');
-    const t = window.setTimeout(() => void audio.say([`found-${a.id}`, { pause: 500 }, `name-${l.id}`, { pause: 300 }, `snd-${l.sounds[0]}`, `word-${a.id}`, { pause: 600 }, `fact-${a.id}-0`]), 700);
+    const t = window.setTimeout(() => void audio.say([`found-${a.id}`, { pause: 500 }, `name-${l.id}`, { pause: 300 }, `snd-${l.sounds[0]}`, { pause: 300 }, `word-${a.id}`, { pause: 600 }, `fact-${a.id}-0`]), 700);
     return () => window.clearTimeout(t);
   }, [phase, audio, a.id, l]);
 

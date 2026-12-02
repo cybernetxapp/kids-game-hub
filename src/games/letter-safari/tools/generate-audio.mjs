@@ -365,6 +365,67 @@ function findCut(p, phones, all, data, rate) {
   return [onset, Math.max(onset + 60, Math.min(end, onset + 220))];
 }
 
+/**
+ * An /h/ made from a recording of a word that starts with it. /h/ is breath shaped by the mouth
+ * already set for the next vowel, so: measure the shape of the loud vowel (linear prediction),
+ * then pass soft noise through that shape. The result is a natural "hh", as long as
+ * wanted, with none of the vowel's voicing. The noise is seeded, so reruns sound the same.
+ */
+function breathFrom(data, rate, lengthMs) {
+  const fr = frames(data, rate);
+  const peak = Math.max(...fr.map((f) => f.rms));
+  const at = ms(rate, fr.find((f) => f.rms > 0.5 * peak).t);
+  const n = ms(rate, 40);
+  const win = Float64Array.from({ length: n }, (_, i) => (data[at + i] ?? 0) * (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (n - 1))));
+  const order = Math.floor(rate / 1000) + 4;
+  const ac = Array.from({ length: order + 1 }, (_, lag) => {
+    let s = 0;
+    for (let i = 0; i + lag < n; i++) s += win[i] * win[i + lag];
+    return s;
+  });
+  ac[0] *= 1.0001;
+  // Levinson-Durbin: the filter coefficients from the autocorrelation.
+  let lpc = new Float64Array(order + 1);
+  lpc[0] = 1;
+  let err = ac[0];
+  for (let i = 1; i <= order; i++) {
+    let acc = ac[i];
+    for (let j = 1; j < i; j++) acc += lpc[j] * ac[i - j];
+    const k = -acc / err;
+    const next = Float64Array.from(lpc);
+    for (let j = 1; j <= i; j++) next[j] = lpc[j] + k * lpc[i - j];
+    lpc = next;
+    err *= 1 - k * k;
+  }
+  // Seeded noise (mulberry32 + Box-Muller), a little brighter than flat, as breath is.
+  let seed = 7;
+  const rand = () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const len = ms(rate, lengthMs);
+  const out = new Float32Array(len);
+  const hist = new Float64Array(order + 1);
+  let prev = 0;
+  for (let i = 0; i < len; i++) {
+    const g = Math.sqrt(-2 * Math.log(rand() || 1e-12)) * Math.cos(2 * Math.PI * rand());
+    let y = g + 0.6 * (g - prev);
+    prev = g;
+    for (let j = 1; j <= order; j++) y -= lpc[j] * hist[j];
+    for (let j = order; j > 1; j--) hist[j] = hist[j - 1];
+    hist[1] = y;
+    out[i] = y;
+  }
+  // Breathe in softly over 30 ms, fade out over 80 ms.
+  const rise = ms(rate, 30);
+  const fall = ms(rate, 80);
+  for (let i = 0; i < rise; i++) out[i] *= (i / rise) ** 1.5;
+  for (let i = 0; i < fall; i++) out[len - 1 - i] *= (i / fall) ** 2;
+  return normalise(out, 0.55);
+}
+
 function fade(data, rate, inMs, outMs) {
   const fi = Math.min(ms(rate, inMs), data.length);
   const fo = Math.min(ms(rate, outMs), data.length);
@@ -448,6 +509,20 @@ for (const c of clips) {
       continue;
     }
     const { rate, data } = readWav(file);
+    if (p.id === 'h') {
+      // The voice breathes the /h/ of "hat" too briefly and quietly to cut out cleanly: every cut
+      // was either a blip or caught the start of the "a". Instead the breath is made from the
+      // shape of an "a" (see breathFrom), which is what an /h/ is. The shape comes from the
+      // Windows voice's slow "hat" (always recorded, for the phonemes): that version was chosen
+      // by ear, and breath carries almost nothing of who is speaking.
+      const sapi = readWav(join(work, `src-${p.id}.wav`));
+      const out = breathFrom(sapi.data, sapi.rate, 200);
+      report.cuts ??= {};
+      report.cuts[c.id] = { from: p.source.word, breathMs: 200 };
+      encode(c.id, rate, out);
+      report.clips[c.id] = { phones: got.join(' '), from: p.source.word, ms: Math.round((out.length / rate) * 1000), voice: voiceTag };
+      continue;
+    }
     const [startMs, endMs] = findCut(p, phones, all, data, rate);
     let seg = data.slice(ms(rate, startMs), ms(rate, endMs));
     seg = trimSilence(seg, rate, 5, 0.004);

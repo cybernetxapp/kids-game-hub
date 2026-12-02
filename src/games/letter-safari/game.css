@@ -678,9 +678,13 @@
 .letter-safari .ls-popcard {
   position: absolute;
   z-index: 10;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
+  /* Centred with inset + auto margins, not translate(): the pop-in animation sets transform
+     and would otherwise wipe the centring, leaving the card hanging off the right edge. */
+  inset: 0;
+  margin: auto;
+  height: fit-content;
+  max-height: calc(100% - 24px);
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -705,8 +709,9 @@
   box-shadow: 0 3px 0 rgba(0, 0, 0, 0.12);
 }
 .letter-safari .ls-popcard__art {
-  width: 180px;
-  height: 180px;
+  flex: none;
+  width: clamp(110px, 32vmin, 180px);
+  height: clamp(110px, 32vmin, 180px);
 }
 .letter-safari .ls-popcard__art svg {
   width: 100%;

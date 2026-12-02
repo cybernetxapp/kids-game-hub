@@ -1047,7 +1047,7 @@
   "snd-h": {
    "phones": "h",
    "from": "hat",
-   "ms": 307,
+   "ms": 184,
    "voice": "qwen:ryan"
   },
   "snd-i": {
@@ -1781,8 +1781,7 @@
   },
   "snd-h": {
    "from": "hat",
-   "startMs": 30,
-   "endMs": 150
+   "breathMs": 200
   },
   "snd-p": {
    "from": "pot",
