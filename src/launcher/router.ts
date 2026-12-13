@@ -3,16 +3,22 @@ import { useSyncExternalStore } from 'react';
 
 /**
  * Hash-based routing: works offline, from any folder, and with the phone's back button.
- *   #/              → "What shall we do?" — pick Fun & Games or Learning
+ *   #/              → "What shall we do?" — pick Fun & Games, Learning or Videos
  *   #/fun           → Fun & Games library tab
  *   #/learning      → Learning library tab
+ *   #/videos        → Videos tab
+ *   #/watch/<id>    → one video playing
  *   #/play/<gameId> → a running game
  *   #/grown-ups     → parent area (behind the parental gate)
  */
 
+/** The library tabs: the two kinds of game, plus the YouTube channel. */
+export type LibraryTab = GameSection | 'videos';
+
 export type Route =
   | { name: 'home' }
-  | { name: 'library'; section: GameSection }
+  | { name: 'library'; section: LibraryTab }
+  | { name: 'watch'; videoId: string }
   | { name: 'play'; gameId: string }
   | { name: 'parent' };
 
@@ -20,8 +26,9 @@ export function parseRoute(hash: string): Route {
   const path = hash.replace(/^#/, '').replace(/^\/+|\/+$/g, '');
   const [first, second] = path.split('/');
   if (first === 'play' && second) return { name: 'play', gameId: decodeURIComponent(second) };
+  if (first === 'watch' && second) return { name: 'watch', videoId: decodeURIComponent(second) };
   if (first === 'grown-ups') return { name: 'parent' };
-  if (first === 'fun' || first === 'learning') return { name: 'library', section: first };
+  if (first === 'fun' || first === 'learning' || first === 'videos') return { name: 'library', section: first };
   return { name: 'home' };
 }
 
@@ -29,6 +36,8 @@ export function routeToHash(route: Route): string {
   switch (route.name) {
     case 'play':
       return `#/play/${encodeURIComponent(route.gameId)}`;
+    case 'watch':
+      return `#/watch/${encodeURIComponent(route.videoId)}`;
     case 'parent':
       return '#/grown-ups';
     case 'library':

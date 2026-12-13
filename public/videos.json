@@ -1,0 +1,29 @@
+{
+  "channel": "Byte's BIG Adventures",
+  "videos": [
+    {
+      "id": "kUHBNFlq_Ow",
+      "title": "Byte's Big Adventure | Episode 04: The Tiny Garden Giants",
+      "published": "2026-12-10T11:00:09+00:00",
+      "thumbnail": "https://i.ytimg.com/vi/kUHBNFlq_Ow/hq720.jpg"
+    },
+    {
+      "id": "Fsku0tPBzEo",
+      "title": "Byte's Big Adventure | Episode 03: Lost in the File Forest",
+      "published": "2026-12-09T08:40:54+00:00",
+      "thumbnail": "https://i.ytimg.com/vi/Fsku0tPBzEo/hq720.jpg"
+    },
+    {
+      "id": "XdqRrH6PKXM",
+      "title": "Byte's Big Adventure | Episode 02: Zip's Big Delivery",
+      "published": "2026-12-09T07:35:28+00:00",
+      "thumbnail": "https://i.ytimg.com/vi/XdqRrH6PKXM/hq720.jpg"
+    },
+    {
+      "id": "_j0Bb_cs7Ck",
+      "title": "Byte's Big Adventure | Episode 1: The Little Spark",
+      "published": "2026-12-09T00:41:41+00:00",
+      "thumbnail": "https://i.ytimg.com/vi/_j0Bb_cs7Ck/hq720.jpg"
+    }
+  ]
+}

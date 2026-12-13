@@ -110,6 +110,7 @@ export const STORAGE_PREFIX = 'kgh.';
 export const StorageKeys = {
   profiles: 'kgh.profiles.v1',
   settings: 'kgh.settings.v1',
+  videos: 'kgh.videos.v1',
   progressPrefix: 'kgh.progress.',
   progress: (profileId: string, gameId: string) => `kgh.progress.${profileId}.${gameId}`,
 } as const;

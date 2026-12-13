@@ -3,9 +3,10 @@
 A safe, offline game launcher for young children. It's an installable Progressive Web App (PWA)
 for Android and iPhone, with player profiles, a parent area and a plug-in system for adding games.
 
-- No accounts, servers, ads, purchases, tracking or external links.
+- No accounts, servers, ads, purchases, tracking or external links in the hub or its games.
+  The one exception is the **Videos** tab, which plays our own YouTube channel through YouTube's player.
 - Everything (players, settings, progress) is stored only on the phone.
-- Works fully offline once installed, including every game.
+- Works offline once installed, including every game. Only videos need the internet.
 
 > **Games:** [Hop Dash](src/games/hop-dash/README.md) (rhythm platformer),
 > [My Happy Street](src/games/my-happy-street/README.md) (character creator, dress-up, dollhouse and
@@ -67,8 +68,10 @@ phone on the same Wi-Fi. That's fine for a look, but plain `http://` can't insta
 ## Using the app
 
 - **First launch:** a grown-up adds the first player (nickname + avatar).
-- **Home:** a "What shall we do?" choice between **Fun & Games** and **Learning**, then the game library
+- **Home:** a "What shall we do?" choice between **Fun & Games**, **Learning** and **Videos**, then the library
   with a tab for each (games pick their tab with `section` in `game.config.ts`). Tap a card to play. The player chip (top right) switches players.
+- **Videos:** the full episodes from [Byte's BIG Adventures](https://www.youtube.com/@BytesBIGAdventures)
+  (not Shorts), newest first, played inside the app. See [Videos](#videos).
 - **In a game:** the round **pause** button (top left) opens **Keep playing / Back to games**.
   The phone's back gesture also returns to the library.
 - **Grown-ups** (lock button): protected by a spelled-out multiplication question
@@ -83,13 +86,14 @@ phone on the same Wi-Fi. That's fine for a look, but plain `http://` can't insta
 ## How it's built
 
 React 19 + TypeScript + Vite, with `vite-plugin-pwa` (Workbox) for the service worker. There is no
-router or state library: hash-based routing (`#/`, `#/fun`, `#/learning`, `#/play/<id>`, `#/grown-ups`) works offline and
+router or state library: hash-based routing (`#/`, `#/fun`, `#/learning`, `#/videos`, `#/watch/<id>`, `#/play/<id>`, `#/grown-ups`) works offline and
 with the back button, and small observable stores sit on `localStorage`.
 
 ```
 src/
   main.tsx                 app start: service worker, gesture blocking, render
   launcher/                children's UI: home, library, cards, empty state, welcome, router, UI sounds
+  videos/                  Videos tab: list, cards, player
   profiles/                player profiles: avatars, store, form, switcher
   settings/                grown-ups area, parental gate, settings store, PWA status
   game-system/             the platform games plug into
@@ -116,15 +120,25 @@ Key decisions:
   worker, so installed games keep working with no connection.
 - **Child-safe defaults:** no pinch/double-tap zoom, pull-to-refresh, text selection or long-press
   menus. Touch targets are 48–64 px, and reduced motion is honoured (phone setting or Grown-ups toggle).
-- **Storage keys** are prefixed `kgh.`: `kgh.profiles.v1`, `kgh.settings.v1`,
+- **Storage keys** are prefixed `kgh.`: `kgh.profiles.v1`, `kgh.settings.v1`, `kgh.videos.v1`,
   `kgh.progress.<playerId>.<gameId>`.
+
+## Videos
+
+`public/videos.json` is the list behind the Videos tab. Thumbnails and the player come from YouTube, and
+nothing is requested from YouTube until the tab is opened.
+
+- **Player:** YouTube's privacy-enhanced embed (`youtube-nocookie.com`), sandboxed so nothing in it can
+  open another page. Only videos in the list can play, and when one ends the hub shows its own
+  **Watch again / More videos** screen. YouTube's own terms and any ads still apply.
+- **Offline:** the tab explains that videos need the internet.
 
 ## Tests
 
 `npm test` covers the game registry and validation, the game session SDK, the game host (lazy
 loading a registered test module, saving, exit, load failures, crashes, pause, orientation),
 profiles (create/edit/switch/delete with progress, persistence, corrupt data), the parental gate,
-routing, app navigation flows, and the starter template.
+routing, app navigation flows, the Videos tab, and the starter template.
 
 ## Notes
 

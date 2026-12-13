@@ -10,6 +10,7 @@ import { Button } from '../components/Button';
 import { goHome, navigate, openFromHome, useRoute } from './router';
 import { HomeScreen } from './HomeScreen';
 import { PlayScreen } from './PlayScreen';
+import { WatchScreen } from '../videos/WatchScreen';
 import { Welcome } from './Welcome';
 import { uiSounds } from './uiSounds';
 
@@ -44,6 +45,12 @@ export function App({ registry }: { registry: GameRegistry }) {
     openFromHome({ name: 'play', gameId: game.id });
   };
 
+  const watch = (videoId: string) => {
+    uiSounds.open();
+    requestGameFullscreen();
+    openFromHome({ name: 'watch', videoId });
+  };
+
   let screen;
   if (route.name === 'parent') {
     screen = parentUnlocked ? (
@@ -56,6 +63,8 @@ export function App({ registry }: { registry: GameRegistry }) {
     screen = <Welcome />;
   } else if (route.name === 'play') {
     screen = <PlayScreen registry={registry} gameId={route.gameId} player={active} onExit={goHome} />;
+  } else if (route.name === 'watch') {
+    screen = <WatchScreen key={route.videoId} videoId={route.videoId} onExit={goHome} />;
   } else {
     screen = (
       <HomeScreen
@@ -63,6 +72,7 @@ export function App({ registry }: { registry: GameRegistry }) {
         player={active}
         playerCount={profiles.length}
         onPlay={launch}
+        onWatch={(video) => watch(video.id)}
         onOpenParent={() => openFromHome({ name: 'parent' })}
         section={route.name === 'library' ? route.section : undefined}
         onSection={(section, fromChoice) =>
@@ -95,7 +105,7 @@ export function App({ registry }: { registry: GameRegistry }) {
         </div>
       )}
     >
-      <div className="screen" key={route.name === 'library' ? 'library' : route.name}>
+      <div className="screen" key={route.name}>
         {screen}
       </div>
     </ErrorBoundary>

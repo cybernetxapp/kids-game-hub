@@ -11,8 +11,8 @@ export function Welcome() {
         <Logo size={84} />
         <h1 className="welcome__title">Welcome to Kids Game Hub!</h1>
         <p className="welcome__text">
-          Grown-ups: add the first player to get started. Everything stays on this phone — no accounts, no internet
-          needed.
+          Grown-ups: add the first player to get started. Names and progress stay on this phone, with no accounts. Only
+          videos need the internet.
         </p>
         <ProfileForm
           submitLabel="Let's play!"
