@@ -1,0 +1,27 @@
+# Looks for new videos on the YouTube channel and redeploys only when the list has changed.
+# Separate from deploy.yml so a routine check can never cancel a deploy that is in progress.
+name: Check for new videos
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - id: videos
+        run: echo "result=$(node scripts/update-videos.mjs --check)" >> "$GITHUB_OUTPUT"
+      - if: steps.videos.outputs.result == 'changed'
+        run: gh workflow run deploy.yml --ref main --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}

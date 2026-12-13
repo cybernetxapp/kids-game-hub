@@ -128,6 +128,12 @@ Key decisions:
 `public/videos.json` is the list behind the Videos tab. Thumbnails and the player come from YouTube, and
 nothing is requested from YouTube until the tab is opened.
 
+- **Keeping the list current:** `npm run videos` rebuilds it from the channel's public feed (no API key).
+  Every deploy runs it, and `.github/workflows/check-videos.yml` checks hourly and redeploys when the
+  list has changed. Phones pick up the new list without an app update. If YouTube's feed is down, the
+  last list is kept. GitHub pauses scheduled checks after 60 days with no commits; re-enable it under
+  **Actions → Check for new videos**.
+- **Another channel:** change `CHANNEL_ID` in `scripts/update-videos.mjs`.
 - **Player:** YouTube's privacy-enhanced embed (`youtube-nocookie.com`), sandboxed so nothing in it can
   open another page. Only videos in the list can play, and when one ends the hub shows its own
   **Watch again / More videos** screen. YouTube's own terms and any ads still apply.

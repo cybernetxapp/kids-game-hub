@@ -53,6 +53,8 @@ export default defineConfig(({ command, mode }) => ({
         // Precache everything the build produces, including every game's lazy chunk and artwork,
         // so all installed games keep working with no connection.
         globPatterns: ['**/*.{js,css,html,svg,png,jpg,jpeg,webp,gif,woff2,mp3,ogg,wav,m4a,json}'],
+        // The video list changes between releases; the app fetches it fresh (and keeps its own copy).
+        globIgnores: ['videos.json'],
         maximumFileSizeToCacheInBytes: 15 * 1024 * 1024,
         navigateFallback: 'index.html',
         cleanupOutdatedCaches: true,
