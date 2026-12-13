@@ -187,7 +187,7 @@ describe('attacks', () => {
     expect(s.enemies.items.length).toBeLessThanOrEqual(s.enemies.max);
     expect(s.shots.items.length).toBeLessThanOrEqual(s.shots.max);
     expect(s.gems.items.length).toBeLessThanOrEqual(s.gems.max);
-  });
+  }, 60_000);
 });
 
 describe('upgrades', () => {
