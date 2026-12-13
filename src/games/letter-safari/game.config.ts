@@ -1,5 +1,5 @@
 import { defineGame } from '@game-sdk';
-import thumbnail from './thumbnail.svg';
+import thumbnail from './thumbnail.webp';
 
 export default defineGame({
   id: 'letter-safari',
@@ -12,7 +12,7 @@ export default defineGame({
   version: '1.0.0',
   status: 'available',
   orientation: 'any',
-  theme: { background: '#FFD889', accent: '#F07B2B' },
+  theme: { background: '#FFD889', accent: '#35D0A5' },
   order: 1,
   load: () => import('./index'),
 });

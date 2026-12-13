@@ -136,20 +136,19 @@ describe('App navigation', () => {
   });
 
   it('protects the grown-ups area with the parental gate', () => {
-    vi.spyOn(Math, 'random').mockReturnValue(0); // "six times six"
+    vi.spyOn(Math, 'random').mockReturnValue(0); // "one - two - three - four"
     addPlayer();
     render(<App registry={registry} />);
 
     fireEvent.click(screen.getByRole('button', { name: /grown-ups area/i }));
-    expect(screen.getByText('What is six times six?')).toBeInTheDocument();
+    expect(screen.getByText('one - two - three - four')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '9' }));
     fireEvent.click(screen.getByRole('button', { name: /enter/i }));
     expect(screen.getByText(/not quite/i)).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Grown-ups' })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: '3' }));
-    fireEvent.click(screen.getByRole('button', { name: '6' }));
+    for (const d of '1234') fireEvent.click(screen.getByRole('button', { name: d }));
     fireEvent.click(screen.getByRole('button', { name: /enter/i }));
     expect(screen.getByRole('heading', { name: 'Grown-ups' })).toBeInTheDocument();
     expect(screen.getByText('Installed games (2)')).toBeInTheDocument();
@@ -162,8 +161,7 @@ describe('App navigation', () => {
     addPlayer('Mia');
     render(<App registry={registry} />);
     fireEvent.click(screen.getByRole('button', { name: /grown-ups area/i }));
-    fireEvent.click(screen.getByRole('button', { name: '3' }));
-    fireEvent.click(screen.getByRole('button', { name: '6' }));
+    for (const d of '1234') fireEvent.click(screen.getByRole('button', { name: d }));
     fireEvent.click(screen.getByRole('button', { name: /enter/i }));
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete Mia' }));

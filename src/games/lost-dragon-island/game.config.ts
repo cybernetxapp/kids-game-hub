@@ -1,5 +1,5 @@
 import { defineGame } from '@game-sdk';
-import thumbnail from './thumbnail.svg';
+import thumbnail from './thumbnail.webp';
 
 export default defineGame({
   id: 'lost-dragon-island',
@@ -11,7 +11,7 @@ export default defineGame({
   version: '1.0.0',
   status: 'available',
   orientation: 'landscape',
-  theme: { background: '#3FA9D9', accent: '#FFB13D' },
+  theme: { background: '#3FA9D9', accent: '#FF6658' },
   order: 4,
   load: () => import('./index'),
 });

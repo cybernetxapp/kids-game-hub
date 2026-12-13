@@ -1,5 +1,5 @@
 import { defineGame } from '@game-sdk';
-import thumbnail from './thumbnail.svg';
+import thumbnail from './thumbnail.webp';
 
 export default defineGame({
   id: 'bug-brawl',

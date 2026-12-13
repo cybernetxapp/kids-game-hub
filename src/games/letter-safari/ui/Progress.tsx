@@ -1,3 +1,4 @@
+import { checkGateAnswer, createGateQuestion, GATE_LENGTH } from '@game-sdk';
 import { useEffect, useMemo, useState } from 'react';
 import { line, type SafariAudio } from '../audio/voice';
 import { ANIMALS } from '../data/animals';
@@ -69,22 +70,19 @@ export function Progress({ save, audio, nickname, onHome, onSettings, onReset }:
 // ---- Grown-ups gate -----------------------------------------------------------------------------
 
 function GrownUpGate({ onPass, onCancel }: { onPass: () => void; onCancel: () => void }) {
-  const [q] = useState(() => {
-    const a = 12 + Math.floor(Math.random() * 8);
-    const b = 13 + Math.floor(Math.random() * 7);
-    return { a, b, answer: a + b };
-  });
+  const [q, setQ] = useState(() => createGateQuestion());
   const [typed, setTyped] = useState('');
   const [wrong, setWrong] = useState(false);
   function press(d: string) {
-    const next = (typed + d).slice(0, 2);
+    const next = typed + d;
     setTyped(next);
     setWrong(false);
-    if (next.length === 2) {
-      if (Number(next) === q.answer) onPass();
+    if (next.length === GATE_LENGTH) {
+      if (checkGateAnswer(q, next)) onPass();
       else {
         setWrong(true);
-        window.setTimeout(() => setTyped(''), 600);
+        setTyped('');
+        setQ(createGateQuestion());
       }
     }
   }
@@ -92,8 +90,10 @@ function GrownUpGate({ onPass, onCancel }: { onPass: () => void; onCancel: () =>
     <div className="ls-gate" role="dialog" aria-modal="true" aria-label="Grown-ups only">
       <div className="ls-gate__card">
         <h2>Grown-ups only</h2>
-        <p>What is {q.a} + {q.b}?</p>
+        <p>Type these numbers:</p>
+        <p className="ls-gate__q" aria-live="polite">{q.text}</p>
         <output className={`ls-gate__out${wrong ? ' is-wrong' : ''}`} aria-label="Your answer">{typed || ' '}</output>
+        {wrong && <p role="alert">Not quite. Here's a new one.</p>}
         <div className="ls-gate__keys">
           {['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'].map((d) => (
             <button key={d} type="button" onClick={() => press(d)}>{d}</button>

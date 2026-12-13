@@ -41,11 +41,9 @@ function petSave(species = 'pip', extra: Partial<TinySave> = {}) {
 
 /** Answer the grown-up gate by reading its spelled-out question. */
 function passGate() {
-  const words = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+  const words = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
   const dialog = screen.getByRole('dialog', { name: 'Grown-ups only' });
-  const q = within(dialog).getByText(/What is/).textContent!;
-  const [, a, b] = q.match(/What is (\w+) times (\w+)\?/)!;
-  const answer = String(words.indexOf(a) * words.indexOf(b));
+  const answer = within(dialog).getByText(/^\w+( - \w+){3}$/).textContent!.split(' - ').map((w) => String(words.indexOf(w)));
   for (const d of answer) fireEvent.click(within(dialog).getByRole('button', { name: d }));
   fireEvent.click(within(dialog).getByRole('button', { name: /Enter/ }));
 }

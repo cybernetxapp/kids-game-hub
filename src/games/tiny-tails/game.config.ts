@@ -1,5 +1,5 @@
 import { defineGame } from '@game-sdk';
-import thumbnail from './thumbnail.svg';
+import thumbnail from './thumbnail.webp';
 
 export default defineGame({
   id: 'tiny-tails',
@@ -11,7 +11,7 @@ export default defineGame({
   version: '1.0.0',
   status: 'available',
   orientation: 'any',
-  theme: { background: '#FFB8D2', accent: '#7C5CFF' },
+  theme: { background: '#FFB8D2', accent: '#BFA0FF' },
   order: 6,
   load: () => import('./index'),
 });

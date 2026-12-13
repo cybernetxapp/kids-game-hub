@@ -27,7 +27,7 @@ my-happy-street/
   MyHappyStreet.tsx       root: World state, saving, pause, audio, screen routing
   game.css                character animation (joint rotations) and pause/calm rules
   ui.css                  all screen styles, portrait + small-screen layouts
-  thumbnail.svg           library card (rendered from the game's own art)
+  thumbnail.webp          library card (rendered from the game's own art)
   character/              THE MODULAR CHARACTER SYSTEM
     types.ts              Appearance, Outfit, Garment, Paint …
     anatomy.tsx           body anchors + shared shapes (shirt/skirt outlines, patterns)

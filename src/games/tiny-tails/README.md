@@ -95,7 +95,7 @@ settled) and then only age advances. Broken timestamps (`NaN`) are repaired.
 
 Mode and life pace are stored per child and can only be changed through the **Grown-ups** button
 (Settings, or the first-launch explanation). It opens the same kind of check the hub uses (a
-spelled-out multiplication question), then asks for confirmation. The mode is always shown in
+few spelled-out numbers to type), then asks for confirmation. The mode is always shown in
 Settings and in the pet's status; it never changes silently.
 
 * **Classic (default):** a pet whose health reaches zero passes away. The child sees a calm,
@@ -103,8 +103,8 @@ Settings and in the pet's status; it never changes silently.
 * **Gentle:** health never drops below 10. The pet becomes "very tired, resting" and recovers as it
   is fed, cleaned and given medicine.
 
-The hub's own parental gate isn't part of the SDK, so the game includes an equivalent gate
-(`GrownUpGate` in `ui/Screens.tsx`) instead of changing the launcher.
+The game's grown-ups lock (`GrownUpGate` in `ui/Screens.tsx`) asks the same kind of question as the
+hub's, using `createGateQuestion` from the SDK.
 
 ## Growing up and evolution
 

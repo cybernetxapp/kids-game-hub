@@ -11,7 +11,7 @@ export default defineGame({
   version: '1.0.0',
   status: 'available',
   orientation: 'landscape',
-  theme: { background: '#7CC25A', accent: '#FF7A3C' },
+  theme: { background: '#7CC25A', accent: '#FF7A4A' },
   order: 7,
   load: () => import('./index'),
 });

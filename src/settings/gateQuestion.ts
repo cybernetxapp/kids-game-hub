@@ -1,19 +1,22 @@
-const WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+const WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+
+/** How many numbers to type. */
+export const GATE_LENGTH = 4;
 
 export interface GateQuestion {
-  /** e.g. "What is seven times eight?" — written in words so pre-readers can't guess it. */
+  /** e.g. "five - four - seven - six": written in words, so children who can't read yet can't copy it. */
   text: string;
-  answer: number;
+  /** The same numbers as digits, e.g. "5476". */
+  answer: string;
 }
 
-/** A multiplication question with factors 6–12, spelled out in words. */
+/** Four different numbers from 1 to 9, spelled out in words, to be typed as digits. */
 export function createGateQuestion(random: () => number = Math.random): GateQuestion {
-  const pick = () => 6 + Math.floor(random() * 7);
-  const a = pick();
-  const b = pick();
-  return { text: `What is ${WORDS[a]} times ${WORDS[b]}?`, answer: a * b };
+  const left = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+  const digits = Array.from({ length: GATE_LENGTH }, () => left.splice(Math.floor(random() * left.length), 1)[0]);
+  return { text: digits.map((d) => WORDS[d]).join(' - '), answer: digits.join('') };
 }
 
 export function checkGateAnswer(question: GateQuestion, input: string): boolean {
-  return input.trim() !== '' && Number(input) === question.answer;
+  return input.trim() === question.answer;
 }

@@ -15,7 +15,7 @@ hop-dash/
   index.ts              entry point (defineReactGame)
   HopDash.tsx           React root: screens, saving, hub pause → engine
   game.css              all styles, scoped under .hop-dash
-  thumbnail.svg         library card artwork
+  thumbnail.webp        library card artwork
   engine/
     types.ts            level data types (the "level format")
     constants.ts        physics tuning + Normal / Easy / Strict rules

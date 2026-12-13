@@ -2068,6 +2068,9 @@
 .letter-safari .ls-gate__card p {
   font-size: 20px;
 }
+.letter-safari .ls-gate__card .ls-gate__q {
+  font-weight: 700;
+}
 .letter-safari .ls-gate__out {
   display: block;
   min-width: 100px;

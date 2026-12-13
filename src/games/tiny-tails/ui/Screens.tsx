@@ -1,3 +1,4 @@
+import { checkGateAnswer, createGateQuestion, GATE_LENGTH } from '@game-sdk';
 import { useState } from 'react';
 import { ACHIEVEMENTS } from '../data/achievements';
 import { foodById } from '../data/foods';
@@ -319,15 +320,9 @@ export function RetireCard({ pet, calm, onYes, onNo }: { pet: PetState; calm: bo
 
 // ---- Settings and the Grown-ups gate ---------------------------------------------------------
 
-const WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
-
-/** The same grown-up check the hub uses: a spelled-out multiplication question on a keypad. */
+/** The same grown-up check the hub uses: type the spelled-out numbers on a keypad. */
 export function GrownUpGate({ onPass, onCancel, random = Math.random }: { onPass: () => void; onCancel: () => void; random?: () => number }) {
-  const make = () => {
-    const a = 6 + Math.floor(random() * 7);
-    const b = 6 + Math.floor(random() * 7);
-    return { text: `What is ${WORDS[a]} times ${WORDS[b]}?`, answer: a * b };
-  };
+  const make = () => createGateQuestion(random);
   const [q, setQ] = useState(make);
   const [input, setInput] = useState('');
   const [wrong, setWrong] = useState(false);
@@ -335,10 +330,10 @@ export function GrownUpGate({ onPass, onCancel, random = Math.random }: { onPass
     setWrong(false);
     if (k === 'C') setInput('');
     else if (k === '<') setInput((v) => v.slice(0, -1));
-    else setInput((v) => (v.length >= 3 ? v : v + k));
+    else setInput((v) => (v.length >= GATE_LENGTH ? v : v + k));
   };
   const submit = () => {
-    if (input !== '' && Number(input) === q.answer) onPass();
+    if (checkGateAnswer(q, input)) onPass();
     else {
       setWrong(true);
       setInput('');
@@ -352,6 +347,7 @@ export function GrownUpGate({ onPass, onCancel, random = Math.random }: { onPass
           <Icon name="lock" size={30} />
         </span>
         <h2>Grown-ups only</h2>
+        <p>Type these numbers:</p>
         <p className="tt-gate__q" aria-live="polite">
           {q.text}
         </p>

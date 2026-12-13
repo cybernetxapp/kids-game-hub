@@ -197,9 +197,13 @@
 .gate__title {
   font-size: 1.5rem;
 }
-.gate__question {
-  font-size: 1.15rem;
+.gate__hint {
   color: var(--ink-soft);
+}
+.gate__question {
+  font-size: 1.3rem;
+  font-weight: 700;
+  text-align: center;
 }
 .gate__display {
   display: grid;

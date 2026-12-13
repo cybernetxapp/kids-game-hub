@@ -580,8 +580,12 @@ describe('Letter Safari: the game', () => {
     fireEvent.click(screen.getByRole('button', { name: /Progress/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Grown-ups' }));
     const gate = screen.getByRole('dialog', { name: 'Grown-ups only' });
-    const [a, b] = within(gate).getByText(/What is/).textContent!.match(/\d+/g)!.map(Number);
-    for (const d of String(a + b)) fireEvent.click(within(gate).getByRole('button', { name: d }));
+    const words = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+    const digits = () => within(gate).getByText(/^\w+( - \w+){3}$/).textContent!.split(' - ').map((w) => String(words.indexOf(w)));
+    const type = (ds: string[]) => ds.forEach((d) => fireEvent.click(within(gate).getByRole('button', { name: d })));
+    type(digits().reverse());
+    expect(within(gate).getByRole('alert')).toBeInTheDocument();
+    type(digits());
     expect(screen.getByText(/Robin's progress/)).toBeInTheDocument();
     expect(screen.getByText(/There are no timers and no lives/)).toBeInTheDocument();
     expect(view.container.textContent).not.toMatch(/buy|purchase|\$\d/i);

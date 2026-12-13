@@ -1,5 +1,5 @@
 import { defineGame } from '@game-sdk';
-import thumbnail from './thumbnail.svg';
+import thumbnail from './thumbnail.webp';
 
 export default defineGame({
   id: 'deep-sea-catch',
@@ -11,7 +11,7 @@ export default defineGame({
   version: '1.0.0',
   status: 'available',
   orientation: 'landscape',
-  theme: { background: '#1477BF', accent: '#FFC83A' },
+  theme: { background: '#1477BF', accent: '#4FE0F0' },
   order: 3,
   load: () => import('./index'),
 });

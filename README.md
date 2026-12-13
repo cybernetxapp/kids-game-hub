@@ -74,8 +74,8 @@ phone on the same Wi-Fi. That's fine for a look, but plain `http://` can't insta
   (not Shorts), newest first, played inside the app. See [Videos](#videos).
 - **In a game:** the round **pause** button (top left) opens **Keep playing / Back to games**.
   The phone's back gesture also returns to the library.
-- **Grown-ups** (lock button): protected by a spelled-out multiplication question
-  (e.g. "What is seven times eight?"), answered on a keypad. Inside:
+- **Grown-ups** (lock button): protected by four numbers spelled out in words
+  (e.g. "five - four - seven - six"), typed on a keypad as 5476. Inside:
   - add, edit and delete players (deleting removes their progress)
   - view and reset each player's progress per game
   - sound effects, music, calm animations, full-screen games

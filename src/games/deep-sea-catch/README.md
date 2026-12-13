@@ -31,7 +31,7 @@ deep-sea-catch/
   index.ts              entry point (defineReactGame)
   DeepSeaCatch.tsx      React root: screens, saving, hub pause and settings → engine
   game.css              all styles, scoped under .deep-sea-catch
-  thumbnail.svg         library card artwork
+  thumbnail.webp        library card artwork
   data/
     zones.ts            the 7 depth zones: depths, colours, light, darkness, obstacles, decor, music
     fish.ts             all 53 species: rarity, depth range, value, size, behaviour, artwork recipe

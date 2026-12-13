@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { checkGateAnswer, createGateQuestion } from './gateQuestion';
+import { checkGateAnswer, createGateQuestion, GATE_LENGTH } from './gateQuestion';
 import { Button } from '../components/Button';
 import { Icon } from '../components/Icon';
 import { uiSounds } from '../launcher/uiSounds';
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'clear', '0', 'back'] as const;
 
-/** A simple grown-up check: answer a spelled-out multiplication question on a keypad. */
+/** A simple grown-up check: type the spelled-out numbers on a keypad. */
 export function ParentGate({ onPass, onCancel }: { onPass: () => void; onCancel: () => void }) {
   const [question, setQuestion] = useState(() => createGateQuestion());
   const [input, setInput] = useState('');
@@ -17,7 +17,7 @@ export function ParentGate({ onPass, onCancel }: { onPass: () => void; onCancel:
     setWrong(false);
     if (key === 'clear') setInput('');
     else if (key === 'back') setInput((v) => v.slice(0, -1));
-    else setInput((v) => (v.length >= 3 ? v : v + key));
+    else setInput((v) => (v.length >= GATE_LENGTH ? v : v + key));
   };
 
   const submit = () => {
@@ -39,6 +39,7 @@ export function ParentGate({ onPass, onCancel }: { onPass: () => void; onCancel:
           <Icon name="lock" size={34} />
         </div>
         <h1 className="gate__title">Grown-ups only</h1>
+        <p className="gate__hint">Type these numbers:</p>
         <p className="gate__question" aria-live="polite">
           {question.text}
         </p>

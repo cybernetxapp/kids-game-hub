@@ -70,6 +70,11 @@ and in the browser console.
 Replace `thumbnail.svg` with your own artwork (SVG, PNG or WebP). Use a **4:3** image, around
 800×600 px, under ~200 KB. If you change the file name or type, update the `import` in `game.config.ts`.
 
+The cards share one look: the game's name in big two-line lettering, one large character, smaller friends
+around it and sun rays behind. The second line of the name uses the game's `theme.accent`, which is also the
+play button's colour. To make a card in this style, add a cover to `tools/cover-art/covers.tsx`, run
+`npm run dev`, open `/tools/cover-art/index.html` and click the picture to download it as a WebP.
+
 Always `import` images, sounds and other files from the game folder rather than linking to them by
 path or URL. Imported files are fingerprinted and added to the offline cache automatically.
 

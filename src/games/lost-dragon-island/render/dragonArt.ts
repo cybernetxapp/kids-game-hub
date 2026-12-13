@@ -794,8 +794,16 @@ function drawNeck(ctx: Ctx, p: Pal, g: Geom, bx: number, by: number, hx: number,
   const ang = Math.atan2(hy - y0, hx - x0);
   const nx = -Math.sin(ang);
   const ny = Math.cos(ang);
+  // Keep the front corner of the neck inside the chest, so short-necked babies have no square flap.
+  let cx = x0 + nx * wBase - bx;
+  let cy = y0 + ny * wBase - by;
+  const out = Math.hypot(cx / (g.bodyW * 0.5), cy / (g.bodyH * 0.5));
+  if (out > 0.82) {
+    cx *= 0.82 / out;
+    cy *= 0.82 / out;
+  }
   ctx.beginPath();
-  ctx.moveTo(x0 + nx * wBase, y0 + ny * wBase);
+  ctx.moveTo(bx + cx, by + cy);
   ctx.quadraticCurveTo((x0 + hx) / 2 + nx * wTop * 0.6 + 4, (y0 + hy) / 2 + ny * wTop * 0.6, hx + nx * wTop * 0.5, hy + ny * wTop * 0.5);
   ctx.lineTo(hx - nx * wTop * 0.5, hy - ny * wTop * 0.5);
   ctx.quadraticCurveTo((x0 + hx) / 2 - nx * wTop * 0.7 - 3, (y0 + hy) / 2 - ny * wTop * 0.7, x0 - nx * wBase, y0 - ny * wBase);
@@ -808,7 +816,7 @@ function drawNeck(ctx: Ctx, p: Pal, g: Geom, bx: number, by: number, hx: number,
   ctx.strokeStyle = p.belly;
   ctx.lineWidth = wTop * 0.55;
   ctx.beginPath();
-  ctx.moveTo(x0 + nx * wBase * 0.95, y0 + ny * wBase * 0.95);
+  ctx.moveTo(bx + cx * 0.97, by + cy * 0.97);
   ctx.quadraticCurveTo((x0 + hx) / 2 + nx * wTop * 0.55 + 3, (y0 + hy) / 2 + ny * wTop * 0.55, hx + nx * wTop * 0.55, hy + ny * wTop * 0.55);
   ctx.stroke();
   ctx.restore();
