@@ -109,6 +109,7 @@ describe('game data', () => {
     const used = new Set(WORLDS.flatMap((w) => w.waves.flatMap((v) => v.mix.map(([id]) => id))));
     for (const id of used) expect(enemyById(id)).toBeDefined();
     const born = new Set(ENEMIES.map((e) => e.split?.into).filter(Boolean));
+    for (const e of ENEMIES) if (e.hatch) born.add(e.hatch.into);
     for (const b of BOSSES) born.add(b.minion);
     for (const e of ENEMIES) expect(used.has(e.id) || born.has(e.id), e.id).toBe(true);
   });

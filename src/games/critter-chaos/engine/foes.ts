@@ -1,6 +1,7 @@
 import { PERK_VALUES } from '../data/perks';
 import { inRiver } from '../data/worlds';
 import { PLAYER_R, type Sim } from './sim';
+import { calmDown, harmless, trick } from './tricks';
 import type { Enemy } from './types';
 
 /** How the mischievous creatures and the bosses behave. */
@@ -42,7 +43,8 @@ export function updateEnemies(sim: Sim, dt: number): void {
       e.vx = e.vy = 0;
     } else if (!frozen) {
       e.t += dt;
-      think(sim, e, dx / d, dy / d, d, dt);
+      if (!trick(sim, e, dx / d, dy / d, d, dt)) think(sim, e, dx / d, dy / d, d, dt);
+      if (!e.alive) continue;
     } else e.vx = e.vy = 0;
 
     let slow = breeze * (e.slowT > 0 ? e.slowK : 1);
@@ -75,7 +77,7 @@ export function updateEnemies(sim: Sim, dt: number): void {
       }
     }
 
-    if (d < e.r * 0.8 + PLAYER_R && !frozen && e.stun <= 0 && e.z < 22) sim.hurt(e.dmg, e.x, e.y);
+    if (d < e.r * 0.8 + PLAYER_R && !frozen && e.stun <= 0 && e.z < 22 && !harmless(e)) sim.hurt(e.dmg, e.x, e.y);
 
     // Left far behind? Pop up again on the other side, so running away never empties the world.
     if (Math.abs(dx) > farX || Math.abs(dy) > farY) {
@@ -83,6 +85,7 @@ export function updateEnemies(sim: Sim, dt: number): void {
       e.x = s.x;
       e.y = s.y;
       e.kx = e.ky = 0;
+      if (e.def.trick) calmDown(sim, e);
     }
   }
 }
@@ -255,7 +258,8 @@ export function updateZones(sim: Sim, dt: number): void {
   for (let i = sim.zones.count - 1; i >= 0; i--) {
     const z = sim.zones.items[i];
     z.age += dt;
-    if (z.kind === 'goo') {
+    if (z.kind === 'goo' || z.kind === 'ink') {
+      if (z.age < 0) continue;
       if (dist(z.x, z.y, p.x, p.y) < z.r + 8) p.slow = 0.15;
       if (z.age > z.life) sim.zones.kill(i);
       continue;

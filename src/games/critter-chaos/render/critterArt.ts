@@ -1,6 +1,18 @@
 import type { CritterId } from '../data/critters';
 import type { HatId, OutfitId } from '../data/outfits';
-import { alpha, ball, cheeks, crown, face, flat, line, puffyStar, shade, shape, shine, TAU, type Ctx, type Mood } from './kit';
+import { alpha, cheeks, crown, flat, line, puffyStar, shade, shine, TAU, type Ctx } from './kit';
+import { E, eyes, fill, form, mouth, P, stroke, type Look } from './ink';
+
+// the same two helpers the game uses, with the crisper shading
+function ball(c: Ctx, x: number, y: number, rx: number, ry: number, col: string, line = 1.6, rot = 0): void {
+  form(c, E(x, y, rx, ry, rot), col, { y0: y - ry, y1: y + ry, s: Math.min(3.4, Math.max(0.8, Math.min(rx, ry) * 0.22)), line });
+}
+function shape(c: Ctx, x: number, y: number, r: number, col: string, path: (p: Path2D) => void, line = 1.6): void {
+  const p = new Path2D();
+  path(p);
+  void x;
+  form(c, p, col, { y0: y - r * 0.8, y1: y + r * 0.8, s: Math.min(3, Math.max(0.9, r * 0.13)), line });
+}
 
 /**
  * The four heroes. They share one small "rig" (feet at y = 0, about 62 units tall, facing right)
@@ -72,7 +84,7 @@ export function drawCritter(c: Ctx, id: CritterId, p: Pose): void {
   // ---- body
   if (id === 'pip') spines(c, p);
   ball(c, 0, -14, 11.5, 12 + breathe * 0.4, k.fur, 1.6);
-  flat(c, k.belly, () => c.ellipse(3, -12, 7, 8.6, 0, 0, TAU));
+  fill(c, P('M-4 -17L-2 -20L0.4 -18.4L3 -21L5 -18.4L8 -20L9.4 -16C11 -8 8 -3 3 -3C-3 -3 -6 -9 -4 -17Z'), k.belly);
   ball(c, 6 + f1, -2.5 - l1 + bounce, id === 'bubbles' ? 7.5 : 6, 3.6, foot, 1.4);
   const neckwear = p.outfit && p.outfit !== 'ring' && p.outfit !== 'backpack' && p.outfit !== 'wings';
   if (p.outfit && !neckwear) outfitFront(c, p.outfit, p);
@@ -86,11 +98,25 @@ export function drawCritter(c: Ctx, id: CritterId, p: Pose): void {
   ball(c, 0, 0, 18, 16.5, k.fur, 1.7);
   markings(c, id, k);
   cheeks(c, 4, 6, 11, 3.6, id === 'bubbles' ? '#ff6a9c' : '#ff6a6a', 0.5);
-  const mood: Mood = p.hurt > 0.1 ? 'ooh' : p.win ? 'happy' : p.cast > 0 ? (id === 'pip' ? 'happy' : 'mischief') : id === 'pip' ? 'shy' : id === 'flick' ? 'mischief' : 'happy';
-  face(c, 4, -1, { gap: 10.5, r: 5.4, mood, blink, lx: 0.35, iris: id === 'bubbles' ? '#5a3a8a' : id === 'flick' ? '#2f6a4a' : '#3a2030', skin: k.fur, mouthY: 4.6, mouthW: 4 });
-  flat(c, id === 'bubbles' ? '#ff6a9c' : '#4a2434', () => c.ellipse(6.5, 4.6, 2.6, 1.9, 0, 0, TAU));
+  const look: Look = blink ? 'joy' : p.win ? 'joy' : p.hurt > 0.1 ? 'wide' : p.cast > 0 ? 'cheeky' : id === 'pip' ? 'worried' : id === 'flick' ? 'cheeky' : 'wide';
+  fluff(c, id, k);
+  eyes(c, 4, -1, {
+    gap: 11,
+    r: 5.9,
+    look,
+    lx: 0.35,
+    iris: id === 'bubbles' ? '#9a4ae0' : id === 'flick' ? '#3fa06a' : id === 'pip' ? '#8a5a2c' : '#a8602a',
+    ink: id === 'bubbles' ? '#5c2c58' : '#43202c',
+    skin: k.fur,
+  });
+  mouth(c, 6.4, 8, id === 'pip' && !p.win ? 2.6 : 3.8, p.hurt > 0.1 ? 'oh' : id === 'pip' && !p.win ? 'smile' : id === 'flick' ? 'fang' : 'grin', '#43202c');
+  flat(c, id === 'bubbles' ? '#ff6a9c' : '#4a2434', () => c.ellipse(6.5, 5, 2.6, 1.9, 0, 0, TAU));
   shine(c, 5.8, 4, 0.8, 0.5, 0.8);
-  if (id === 'nutty' && mood === 'happy') flat(c, '#ffffff', () => c.roundRect(4.4, 9.4, 4.2, 3.2, 0.8));
+  if (id === 'nutty' && !p.hurt) {
+    const q = P('M4.6 8.2h4v3q-2 1 -4 0Z');
+    fill(c, q, '#ffffff');
+    stroke(c, q, '#43202c', 0.6);
+  }
   if (p.hat) hat(c, p.hat, p);
   c.restore();
 
@@ -123,21 +149,22 @@ function drawTail(c: Ctx, id: CritterId, k: Coat, p: Pose) {
   c.translate(-8, -9);
   c.rotate(sway);
   if (id === 'nutty') {
-    shape(c, -13, -20, 26, k.fur, () => {
+    shape(c, -13, -20, 26, k.fur, (c) => {
       c.moveTo(2, 4);
       c.bezierCurveTo(-20, 10, -36, -8, -30, -28);
       c.bezierCurveTo(-26, -46, -4, -46, -4, -32);
       c.bezierCurveTo(-4, -24, -14, -25, -13, -31);
       c.bezierCurveTo(-22, -20, -12, -8, 4, -8);
     });
-    line(c, shade(k.belly, -0.06), 3.4, () => {
+    stroke(c, P('M-29 -22L-23 -21M-29 -13L-22.6 -14.4M-25 -5L-20 -9M-28 -32L-22.6 -29M-21 -39L-18.4 -34.6'), k.dark, 2.4);
+    line(c, shade(k.belly, -0.02), 3, () => {
       c.moveTo(-7, 0);
       c.bezierCurveTo(-22, -2, -28, -16, -24, -28);
       c.bezierCurveTo(-22, -36, -14, -38, -11, -35);
     });
   } else if (id === 'bubbles') ball(c, -4, 0, 7, 7, '#ffffff', 1.4);
   else if (id === 'flick') {
-    shape(c, -18, -8, 22, k.fur, () => {
+    shape(c, -18, -8, 22, k.fur, (c) => {
       c.moveTo(3, 4);
       c.bezierCurveTo(-12, 12, -34, 4, -36, -16);
       c.bezierCurveTo(-28, -10, -24, -16, -20, -18);
@@ -155,16 +182,15 @@ function drawTail(c: Ctx, id: CritterId, k: Coat, p: Pose) {
 }
 
 function spikes(c: Ctx, cx: number, cy: number, r0: number, r1: number, from: number, to: number, n: number, col: string) {
-  shape(c, cx, cy, r1, col, () => {
-    for (let i = 0; i <= n; i++) {
-      const a = from + ((to - from) * i) / n;
-      const b = from + ((to - from) * (i + 0.5)) / n;
-      if (i) c.lineTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
-      else c.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
-      if (i < n) c.lineTo(cx + Math.cos(b) * r1, cy + Math.sin(b) * r1);
-    }
-    c.closePath();
-  });
+  for (let i = 0; i < n; i++) {
+    const a = from + ((to - from) * (i + 0.5)) / n;
+    c.save();
+    c.translate(cx + Math.cos(a) * (r0 - 3), cy + Math.sin(a) * (r0 - 3));
+    c.rotate(a + Math.PI / 2 + 0.18);
+    const l = r1 - r0 + 4;
+    form(c, P(`M-5 2Q-4.6 ${-l * 0.6} 0.6 ${-l}Q4.6 ${-l * 0.6} 5 2Z`), col, { y0: -l, y1: 2, s: 1.3, line: 1.3 });
+    c.restore();
+  }
 }
 function spines(c: Ctx, p: Pose) {
   const puff = p.hurt > 0 || p.cast > 0 ? 3 : 0;
@@ -198,23 +224,25 @@ function ears(c: Ctx, id: CritterId, k: Coat, p: Pose) {
       flat(c, '#e8a48a', () => c.ellipse(0, 0, 2.8, 3, 0, 0, TAU));
     } else {
       const big = id === 'flick';
-      shape(c, 0, -6, big ? 13 : 9, k.fur, () => {
+      shape(c, 0, -6, big ? 13 : 9, k.fur, (c) => {
         c.moveTo(big ? -8 : -6, 4);
         c.quadraticCurveTo(big ? -6 : -6, big ? -14 : -10, 0, big ? -20 : -13);
         c.quadraticCurveTo(big ? 7 : 6, big ? -12 : -9, big ? 8 : 6, 4);
       });
-      if (big) flat(c, k.dark, () => {
-        c.moveTo(-5, -10);
-        c.quadraticCurveTo(-4, -16, 0, -20);
-        c.quadraticCurveTo(4, -15, 5.5, -10);
-        c.quadraticCurveTo(0, -7, -5, -10);
-      });
-      else line(c, k.dark, 2.4, () => {
-        c.moveTo(-1, -12);
-        c.lineTo(-2, -17);
-        c.moveTo(1, -12);
-        c.lineTo(3, -16);
-      });
+      if (big)
+        flat(c, k.dark, () => {
+          c.moveTo(-5, -10);
+          c.quadraticCurveTo(-4, -16, 0, -20);
+          c.quadraticCurveTo(4, -15, 5.5, -10);
+          c.quadraticCurveTo(0, -7, -5, -10);
+        });
+      else
+        line(c, k.dark, 2.4, () => {
+          c.moveTo(-1, -12);
+          c.lineTo(-2, -17);
+          c.moveTo(1, -12);
+          c.lineTo(3, -16);
+        });
       flat(c, '#ffc2b0', () => c.ellipse(0, -1.5, 2.8, 4, 0, 0, TAU));
     }
     c.restore();
@@ -239,12 +267,13 @@ function markings(c: Ctx, id: CritterId, k: Coat) {
     flat(c, k.belly, () => {
       c.ellipse(7, 8, 11.5, 9, 0, 0, TAU);
     });
-    if (id === 'nutty') line(c, k.dark, 2.2, () => {
-      for (const x of [-3, 1, 5]) {
-        c.moveTo(x, -16);
-        c.lineTo(x * 0.9, -11);
-      }
-    });
+    if (id === 'nutty')
+      line(c, k.dark, 2.2, () => {
+        for (const x of [-3, 1, 5]) {
+          c.moveTo(x, -16);
+          c.lineTo(x * 0.9, -11);
+        }
+      });
   }
   c.restore();
 }
@@ -254,7 +283,7 @@ function markings(c: Ctx, id: CritterId, k: Coat) {
 function cape(c: Ctx, p: Pose, col: string, lining: string, stars: boolean) {
   const fl = Math.sin(p.t * (p.run > 0 ? 13 : 3)) * (p.run > 0 ? 4 : 1.5);
   const back = p.run * 13;
-  shape(c, -10, -12, 20, col, () => {
+  shape(c, -10, -12, 20, col, (c) => {
     c.moveTo(6, -24);
     c.quadraticCurveTo(-20 - back, -22, -29 - back, -1 + fl - p.run * 5);
     c.quadraticCurveTo(-18 - back * 0.5, 3 - fl, -8, 1);
@@ -266,7 +295,13 @@ function cape(c: Ctx, p: Pose, col: string, lining: string, stars: boolean) {
     c.quadraticCurveTo(-13 - back, -14, -20 - back, -1 + fl);
     c.lineTo(-7, 0);
   });
-  if (stars) for (const [x, y, s] of [[-11, -13, 2.4], [-15, -5, 1.8], [-5, -6, 2]]) puffyStar(c, x - back * 0.7, y, s, '#fff0a0');
+  if (stars)
+    for (const [x, y, s] of [
+      [-11, -13, 2.4],
+      [-15, -5, 1.8],
+      [-5, -6, 2],
+    ])
+      puffyStar(c, x - back * 0.7, y, s, '#fff0a0');
 }
 
 function outfitBack(c: Ctx, o: OutfitId, p: Pose) {
@@ -298,12 +333,20 @@ function outfitBack(c: Ctx, o: OutfitId, p: Pose) {
 function outfitFront(c: Ctx, o: OutfitId, p: Pose) {
   if (o === 'scarf') {
     const fl = Math.sin(p.t * 9) * 3 * p.run;
-    shape(c, -11, -14, 9, '#4ab4ff', () => {
-      c.moveTo(-5, -23);
-      c.quadraticCurveTo(-14 - p.run * 8, -18 + fl, -15 - p.run * 9, -9 + fl);
-      c.lineTo(-9 - p.run * 8, -8 + fl);
-      c.quadraticCurveTo(-7, -16, -1, -20);
-    }, 1.4);
+    shape(
+      c,
+      -11,
+      -14,
+      9,
+      '#4ab4ff',
+      (c) => {
+        c.moveTo(-5, -23);
+        c.quadraticCurveTo(-14 - p.run * 8, -18 + fl, -15 - p.run * 9, -9 + fl);
+        c.lineTo(-9 - p.run * 8, -8 + fl);
+        c.quadraticCurveTo(-7, -16, -1, -20);
+      },
+      1.4,
+    );
     ball(c, 1, -22, 11, 4, '#4ab4ff', 1.5);
     line(c, '#ffffff', 1.8, () => {
       for (const x of [-5, 0, 5]) {
@@ -312,26 +355,40 @@ function outfitFront(c: Ctx, o: OutfitId, p: Pose) {
       }
     });
   } else if (o === 'bowtie') {
-    for (const s of [-1, 1]) shape(c, 4 + s * 4, -20, 5, '#f0485e', () => {
-      c.moveTo(4, -20);
-      c.lineTo(4 + s * 8, -24.5);
-      c.lineTo(4 + s * 8, -15.5);
-      c.closePath();
-    }, 1.3);
+    for (const s of [-1, 1])
+      shape(
+        c,
+        4 + s * 4,
+        -20,
+        5,
+        '#f0485e',
+        (c) => {
+          c.moveTo(4, -20);
+          c.lineTo(4 + s * 8, -24.5);
+          c.lineTo(4 + s * 8, -15.5);
+          c.closePath();
+        },
+        1.3,
+      );
     ball(c, 4, -20, 2.4, 2.6, '#ffd23f', 1.2);
   } else if (o === 'ring') {
     c.save();
-    for (const [w, col] of [[8.4, '#8a3a1c'], [6.4, '#ff9a3c']] as const) line(c, col, w, () => c.ellipse(0, -11, 14, 5, 0, 0, TAU));
+    for (const [w, col] of [
+      [8.4, '#8a3a1c'],
+      [6.4, '#ff9a3c'],
+    ] as const)
+      line(c, col, w, () => c.ellipse(0, -11, 14, 5, 0, 0, TAU));
     c.setLineDash([7, 8]);
     line(c, '#ffffff', 6, () => c.ellipse(0, -11, 14, 5, 0, 0, TAU));
     c.restore();
   } else if (o === 'cape' || o === 'starcape') {
     ball(c, 1, -22.5, 10, 3, o === 'cape' ? '#f0485e' : '#5a48c8', 1.3);
     puffyStar(c, 5, -21.5, 3.4, '#ffd23f');
-  } else if (o === 'backpack') line(c, '#2f6ab0', 3, () => {
-    c.moveTo(-5, -24);
-    c.quadraticCurveTo(-2, -16, -7, -8);
-  });
+  } else if (o === 'backpack')
+    line(c, '#2f6ab0', 3, () => {
+      c.moveTo(-5, -24);
+      c.quadraticCurveTo(-2, -16, -7, -8);
+    });
 }
 
 function hat(c: Ctx, h: HatId, p: Pose) {
@@ -339,7 +396,7 @@ function hat(c: Ctx, h: HatId, p: Pose) {
   c.translate(0, -13);
   switch (h) {
     case 'leafcap':
-      shape(c, 2, -5, 15, '#63cf5c', () => {
+      shape(c, 2, -5, 15, '#63cf5c', (c) => {
         c.moveTo(-17, 3);
         c.bezierCurveTo(-12, -16, 12, -18, 25, 1);
         c.quadraticCurveTo(6, -4, -17, 3);
@@ -354,7 +411,12 @@ function hat(c: Ctx, h: HatId, p: Pose) {
       });
       break;
     case 'flower':
-      [[-13, 0, '#ff8ac0'], [-5, -5, '#ffd23f'], [4, -6, '#a98cff'], [12, -2, '#ff8a5a']].forEach(([x, y, col]) => {
+      [
+        [-13, 0, '#ff8ac0'],
+        [-5, -5, '#ffd23f'],
+        [4, -6, '#a98cff'],
+        [12, -2, '#ff8a5a'],
+      ].forEach(([x, y, col]) => {
         for (let i = 0; i < 5; i++) {
           const a = (i / 5) * TAU;
           flat(c, col as string, () => c.arc((x as number) + Math.cos(a) * 3.4, (y as number) + Math.sin(a) * 3.4, 2.9, 0, TAU));
@@ -365,25 +427,31 @@ function hat(c: Ctx, h: HatId, p: Pose) {
     case 'bow':
       c.translate(-6, -3);
       c.rotate(-0.25);
-      for (const s of [-1, 1]) shape(c, s * 8, 0, 10, '#ff5a9a', () => {
-        c.moveTo(0, 0);
-        c.bezierCurveTo(s * 4, -12, s * 17, -13, s * 16, 0);
-        c.bezierCurveTo(s * 17, 10, s * 5, 9, 0, 0);
-      });
+      for (const s of [-1, 1])
+        shape(c, s * 8, 0, 10, '#ff5a9a', (c) => {
+          c.moveTo(0, 0);
+          c.bezierCurveTo(s * 4, -12, s * 17, -13, s * 16, 0);
+          c.bezierCurveTo(s * 17, 10, s * 5, 9, 0, 0);
+        });
       ball(c, 0, -0.5, 3.8, 4.2, '#ff8ab8', 1.4);
       break;
     case 'party':
-      shape(c, 0, -10, 14, '#4ab4ff', () => {
+      shape(c, 0, -10, 14, '#4ab4ff', (c) => {
         c.moveTo(-11, 2);
         c.lineTo(1, -25);
         c.lineTo(13, 1);
         c.quadraticCurveTo(1, 6, -11, 2);
       });
-      [[-3, -4, '#ffd23f'], [4, -8, '#ff6a8a'], [0, -14, '#ffffff'], [7, -1, '#7cf06a']].forEach(([x, y, col]) => flat(c, col as string, () => c.arc(x as number, y as number, 2, 0, TAU)));
+      [
+        [-3, -4, '#ffd23f'],
+        [4, -8, '#ff6a8a'],
+        [0, -14, '#ffffff'],
+        [7, -1, '#7cf06a'],
+      ].forEach(([x, y, col]) => flat(c, col as string, () => c.arc(x as number, y as number, 2, 0, TAU)));
       ball(c, 1, -26, 4.4, 4.4, '#ff6a8a', 1.2);
       break;
     case 'propeller':
-      shape(c, 0, -4, 14, '#f0485e', () => {
+      shape(c, 0, -4, 14, '#f0485e', (c) => {
         c.moveTo(-15, 3);
         c.bezierCurveTo(-15, -15, 15, -15, 15, 3);
         c.quadraticCurveTo(0, -2, -15, 3);
@@ -393,18 +461,18 @@ function hat(c: Ctx, h: HatId, p: Pose) {
         c.quadraticCurveTo(-5, -11, 0, -11);
         c.quadraticCurveTo(5, -11, 5, 0);
       });
-      shape(c, 15, 2, 8, '#4ab4ff', () => c.ellipse(15, 2, 9, 3, 0.1, 0, TAU), 1.3);
+      shape(c, 15, 2, 8, '#4ab4ff', (c) => c.ellipse(15, 2, 9, 3, 0.1, 0, TAU), 1.3);
       line(c, '#6a6a8a', 2, () => {
         c.moveTo(0, -11);
         c.lineTo(0, -16);
       });
       {
         const w = Math.cos(p.t * (8 + p.run * 18)) * 13;
-        shape(c, 0, -17, 10, '#ffd23f', () => c.ellipse(0, -17, Math.max(2, Math.abs(w)), 2.6, 0, 0, TAU), 1.2);
+        shape(c, 0, -17, 10, '#ffd23f', (c) => c.ellipse(0, -17, Math.max(2, Math.abs(w)), 2.6, 0, 0, TAU), 1.2);
       }
       break;
     case 'pirate':
-      shape(c, 0, -6, 20, '#3a3452', () => {
+      shape(c, 0, -6, 20, '#3a3452', (c) => {
         c.moveTo(-24, 2);
         c.quadraticCurveTo(-14, -20, 0, -17);
         c.quadraticCurveTo(14, -20, 24, 2);
@@ -424,14 +492,19 @@ function hat(c: Ctx, h: HatId, p: Pose) {
       });
       break;
     case 'wizard':
-      shape(c, 0, -14, 18, '#7a5af0', () => {
+      shape(c, 0, -14, 18, '#7a5af0', (c) => {
         c.moveTo(-13, 0);
         c.quadraticCurveTo(-6, -22, -9, -32);
         c.quadraticCurveTo(6, -26, 13, 0);
         c.quadraticCurveTo(0, 5, -13, 0);
       });
       ball(c, 0, 1, 20, 4.4, '#7a5af0', 1.6);
-      for (const [x, y, s] of [[-2, -8, 3.6], [4, -15, 2.4], [-5, -20, 2.2]]) puffyStar(c, x, y, s, '#ffe04a');
+      for (const [x, y, s] of [
+        [-2, -8, 3.6],
+        [4, -15, 2.4],
+        [-5, -20, 2.2],
+      ])
+        puffyStar(c, x, y, s, '#ffe04a');
       break;
     case 'space': {
       c.translate(0, 13);
@@ -469,11 +542,25 @@ export function wearableIcon(c: Ctx, id: HatId | OutfitId, slot: 'hat' | 'outfit
     hat(c, id as HatId, p);
   } else {
     // scale and centre for each piece, so they all fill the picture
-    const [k, x, y] = ({ scarf: [1.5, 3, 17], bowtie: [2.3, -4, 20], ring: [1.5, 0, 11], backpack: [1.45, 12, 20], cape: [1.35, 10, 11], starcape: [1.35, 10, 11], wings: [0.62, 10, 20] } as const)[id as OutfitId];
+    const [k, x, y] = ({ scarf: [1.5, 3, 17], bowtie: [2.3, -4, 20], ring: [1.5, 0, 11], backpack: [1.45, 12, 20], cape: [1.35, 10, 11], starcape: [1.35, 10, 11], wings: [0.62, 10, 20] } as const)[
+      id as OutfitId
+    ];
     c.scale(k, k);
     c.translate(x, y);
     if (id === 'bowtie' || id === 'ring' || id === 'scarf') outfitFront(c, id, p);
     else outfitBack(c, id as OutfitId, p);
   }
   c.restore();
+}
+
+/** Cheek tufts and a little quiff, so heads are not perfect circles. */
+function fluff(c: Ctx, id: CritterId, k: Coat) {
+  if (id === 'pip') return;
+  const dark = shade(k.fur, -0.64);
+  const tuft = P(id === 'bubbles' ? 'M-4 -15C-6 -20 -1 -21 0 -18C1 -22 6 -21 5 -17C8 -19 9 -16 7 -14.6Z' : 'M-6 -15Q-7 -20 -3 -21Q-3 -18.6 -0.6 -18Q0 -22.6 5 -22Q3.6 -19 6 -15Z');
+  form(c, tuft, k.fur, { y0: -22, y1: -13, s: 1, line: 1.3 });
+  fill(c, E(0.6, -13.6, 7, 2.4), shade(k.fur, 0.16));
+  const l = P('M-16 3L-21.6 4.6L-17 7L-20 11L-14 10.4');
+  fill(c, l, k.belly);
+  stroke(c, l, dark, 1.4);
 }

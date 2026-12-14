@@ -40,10 +40,11 @@ export type Sfx =
   | 'snowball' | 'banana' | 'puddle' | 'tide' | 'thunder' | 'drum' | 'beatBig' | 'sunflower' | 'seed'
   | 'hit' | 'crit' | 'pop' | 'elitePop' | 'bossPop' | 'boom' | 'bounce' | 'gem' | 'coin' | 'heart' | 'magnet' | 'snow' | 'bomb' | 'chest'
   | 'hurt' | 'block' | 'shieldUp' | 'levelup' | 'upgrade' | 'evoReady' | 'evoCharge' | 'evolve' | 'chestShake' | 'chestOpen'
-  | 'bossWarn' | 'bossIn' | 'bossMove' | 'thud' | 'stampede' | 'eliteIn' | 'land' | 'foeShot' | 'feature' | 'revive' | 'victory' | 'defeat' | 'chirp';
+  | 'bossWarn' | 'bossIn' | 'bossMove' | 'thud' | 'stampede' | 'eliteIn' | 'land' | 'foeShot' | 'feature' | 'revive' | 'victory' | 'defeat' | 'chirp'
+  | 'tonk' | 'fluff' | 'hatch' | 'beep' | 'whizz' | 'squirt';
 
 /** Smallest gap between two of the same sound, in seconds. */
-const GAP: Partial<Record<Sfx, number>> = { hit: 0.06, pop: 0.045, gem: 0.04, leaf: 0.5, boom: 0.09, bounce: 0.12, acorn: 0.1, fairy: 0.1, berry: 0.1, bubble: 0.14, firefly: 0.15, mine: 0.18, foeShot: 0.12, crit: 0.09, land: 0.1, coin: 0.05, star: 0.14, thunder: 0.12, seed: 0.12, banana: 0.12, puddle: 0.2 };
+const GAP: Partial<Record<Sfx, number>> = { hit: 0.06, pop: 0.045, gem: 0.04, leaf: 0.5, boom: 0.09, bounce: 0.12, acorn: 0.1, fairy: 0.1, berry: 0.1, bubble: 0.14, firefly: 0.15, mine: 0.18, foeShot: 0.12, crit: 0.09, land: 0.1, coin: 0.05, star: 0.14, thunder: 0.12, seed: 0.12, banana: 0.12, puddle: 0.2, tonk: 0.12, fluff: 0.12, beep: 0.35, whizz: 0.3, squirt: 0.25 };
 
 const MUSIC = 0.4;
 
@@ -404,6 +405,30 @@ export class Sound {
         this.sweep(120, 34, t, 0.7, 'sine', 0.5, bus);
         this.hiss(t, 0.6, 0.22, 'lowpass', 3000, 200, bus);
         this.arp([60, 64, 67, 72, 76, 79, 84, 88, 91], t + 0.12, 0.06, 'triangle', 0.1, 0.5);
+        break;
+      case 'tonk':
+        this.sweep(520 * p, 380 * p, t, 0.07, 'triangle', 0.11, bus);
+        this.tone(1180 * p, t, 0.05, 'sine', 0.04, bus, 0.002);
+        break;
+      case 'fluff':
+        this.hiss(t, 0.16, 0.06, 'bandpass', 1500, 700, bus, 0.8);
+        this.sweep(540, 760, t, 0.1, 'sine', 0.05, bus);
+        break;
+      case 'hatch':
+        for (let i = 0; i < 3; i++) this.hiss(t + i * 0.05, 0.04, 0.1, 'bandpass', 2600, 1200, bus, 2);
+        for (let i = 0; i < 3; i++) this.sweep(1500 + i * 160, 2300 + i * 160, t + 0.16 + i * 0.09, 0.07, 'sine', 0.06, bus);
+        break;
+      case 'beep':
+        this.tone(midiHz(84), t, 0.07, 'square', 0.02, bus);
+        this.tone(midiHz(91), t + 0.1, 0.08, 'square', 0.02, bus);
+        break;
+      case 'whizz':
+        this.sweep(380, 1500, t, 0.5, 'triangle', 0.06, bus);
+        this.hiss(t, 0.7, 0.06, 'highpass', 3000, 6500, bus);
+        break;
+      case 'squirt':
+        this.sweep(300, 720, t, 0.11, 'sine', 0.08, bus);
+        this.hiss(t + 0.02, 0.1, 0.04, 'bandpass', 1400, 800, bus, 1.5);
         break;
       case 'boom':
         this.sweep(190 * p, 55, t, 0.2, 'sine', 0.2, bus);

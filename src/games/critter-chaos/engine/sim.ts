@@ -11,6 +11,7 @@ import { updateEnemies, updateFoeShots, updateZones } from './foes';
 import { Grid, type Hits } from './grid';
 import { Pool } from './pool';
 import { cellHash, Rng } from './rng';
+import { tucked, vanished } from './tricks';
 import type { Enemy, EventKind, FoeShot, Gem, Pickup, PickupKind, Player, Shot, ShotKind, SimEvent, Weapon, Zone } from './types';
 import { echo, updateShots, updateWeapons } from './weapons';
 
@@ -60,6 +61,7 @@ export interface RunSummary {
 const newEnemy = (): Enemy => ({
   uid: 0, alive: false, def: enemyById('slime'), boss: null, elite: false, x: 0, y: 0, vx: 0, vy: 0, kx: 0, ky: 0, z: 0, r: 1, hp: 1, maxHp: 1, dmg: 0, speed: 0, xp: 0,
   t: 0, phase: 0, flash: 0, stun: 0, bubbled: 0, flyCd: 0, rollCd: 0, slowT: 0, slowK: 1, dance: 0, state: 0, st: 0, ang: 0, move: null, moveI: 0, reps: 0, tx: 0, ty: 0, sx: 0, sy: 0, fire: 0,
+  cx: 0, cy: 0, look: 0, lead: null, leadUid: 0,
 });
 const newShot = (): Shot => ({ kind: 'acorn', src: 'acorn', evo: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, r: 0, area: 0, dmg: 0, age: 0, life: 0, pierce: 0, bounce: 0, rot: 0, spin: 0, tick: 0, rate: 0, tint: 0, hits: new Int32Array(8), hitI: 0 });
 
@@ -267,6 +269,7 @@ export class Sim {
     ds.length = 0;
     for (let i = 0; i < h.n; i++) {
       const e = h.items[i];
+      if (tucked(e)) continue;
       const d = (e.x - x) ** 2 + (e.y - y) ** 2 - (e.boss ? e.r * e.r : 0);
       if (out.length === n && d >= ds[n - 1]) continue;
       let j = out.length < n ? out.length : n - 1;
@@ -293,7 +296,17 @@ export class Sim {
 
   /** Hit one creature. (px, py) is the push. */
   hit(e: Enemy, dmg: number, px: number, py: number, src: AbilityId): void {
-    if (!e.alive) return;
+    if (!e.alive || vanished(e)) return;
+    if (tucked(e) && dmg < e.maxHp) {
+      // tonk! The shell slides away, unharmed
+      e.kx += px * e.def.push * 0.6;
+      e.ky += py * e.def.push * 0.6;
+      if (e.flash <= 0) {
+        e.flash = 0.04;
+        this.emit('tonk', e.x, e.y - e.r * 0.6);
+      }
+      return;
+    }
     const crit = this.rng.chance(this.stats.crit);
     const d = (crit ? dmg * 2 : dmg) * echo(this, src);
     e.hp -= d;
@@ -315,6 +328,10 @@ export class Sim {
       j.src = src;
     }
     if (e.hp <= 0) this.pop(e);
+    else if (e.def.ai === 'hide' && e.state === 0 && !e.boss) {
+      e.state = 1;
+      e.st = e.elite ? 1 : 1.3;
+    }
   }
 
   /** Makes a creature slower for a while. Bosses don't notice, golden ones only half. */
@@ -501,6 +518,8 @@ export class Sim {
     e.moveI = 0;
     e.reps = 0;
     e.fire = 0;
+    e.look = 0;
+    e.lead = null;
   }
 
   boss(): Enemy | null {

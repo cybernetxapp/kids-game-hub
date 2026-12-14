@@ -531,6 +531,34 @@ export class Runner {
         if (e.s === 'big') fx.quake(0.5);
         this.sfx('unlock');
         break;
+      case 'tonk':
+        if (this.sparks++ < fx.allow(6)) fx.burst('star', x, y, 2, 120, 6, 0.28, ['#ffffff', '#d8ccff']);
+        this.sfx('tonk', rnd);
+        break;
+      case 'fluff':
+        fx.burst('puff', x, y, 9, 150, 14, 0.8, ['#ffb3dc', '#ffffff', '#ffd6ee']);
+        this.sfx('fluff');
+        break;
+      case 'hatch':
+        fx.burst('dot', x, y, 10, 210, 10, 0.6, [e.s, '#ffffff', '#7ce8d8'], 300);
+        fx.ring(x, y, 60, e.s, false, 0.3);
+        this.sfx('hatch');
+        break;
+      case 'peek':
+        fx.say('Boo!', x, y - 26, '#c8f09a', 0.8);
+        fx.burst('puff', x, y + 20, 5, 110, 9, 0.4, ['#ffffff']);
+        this.sfx('bounce');
+        break;
+      case 'beep':
+        this.sfx('beep');
+        break;
+      case 'whizz':
+        fx.burst('puff', x, y, 7, 170, 11, 0.5, ['#ffffff', '#ffe0b0']);
+        this.sfx('whizz');
+        break;
+      case 'squirt':
+        this.sfx('squirt');
+        break;
       case 'defeat':
         fx.burst('star', x, y - 20, 14, 200, 11, 1, ['#ffe04a', '#ffffff']);
         this.sfx('defeat');

@@ -12,13 +12,16 @@ export type Ai =
   /** Runs rings around you, then darts in. */
   | 'circle'
   /** Winds up, then rolls in a straight line. */
-  | 'charge';
+  | 'charge'
+  /** One special trick each: see engine/tricks.ts. */
+  | Trick;
+export type Trick = 'leap' | 'peek' | 'swoop' | 'march' | 'fluffy' | 'fizz' | 'hide' | 'ink' | 'square' | 'blink' | 'egg';
 
 export type EnemyId =
-  | 'slime' | 'mushling' | 'acornling' | 'beetle' | 'snail' | 'bee' | 'goblin' | 'shadow'
-  | 'gummy' | 'jellybean' | 'cupcake' | 'lolly' | 'choco' | 'peppermint'
-  | 'fish' | 'jelly' | 'crab' | 'puffer' | 'seahorse' | 'shrimp'
-  | 'spaceblob' | 'sprout' | 'ufo' | 'comet' | 'moonmouse' | 'rocky';
+  | 'slime' | 'mushling' | 'acornling' | 'beetle' | 'snail' | 'bee' | 'goblin' | 'shadow' | 'frog' | 'stump' | 'owl'
+  | 'gummy' | 'jellybean' | 'cupcake' | 'lolly' | 'choco' | 'peppermint' | 'ginger' | 'sheep' | 'fizz'
+  | 'fish' | 'jelly' | 'crab' | 'puffer' | 'seahorse' | 'shrimp' | 'hermit' | 'octo' | 'turtle'
+  | 'spaceblob' | 'sprout' | 'ufo' | 'comet' | 'moonmouse' | 'rocky' | 'bot' | 'star' | 'egg' | 'chick';
 
 export type BossId = 'giantslime' | 'mushking' | 'greatacorn' | 'queenbee' | 'gummygoliath' | 'captainpinch' | 'grandpuffer' | 'cosmicjelly' | 'grumpymoon';
 export type CreatureId = EnemyId | BossId;
@@ -38,8 +41,12 @@ export interface EnemyDef {
   pack?: number;
   /** Leaves a slippery trail. */
   trail?: boolean;
+  /** Has a trick of its own. */
+  trick?: boolean;
   /** Splits into these when popped. */
   split?: { into: EnemyId; n: number };
+  /** Hatches into these when left alone. */
+  hatch?: { into: EnemyId; n: number };
   color: string;
   about: string;
 }
@@ -54,6 +61,9 @@ export const ENEMIES: readonly EnemyDef[] = [
   { id: 'bee', name: 'Buzzing Bee', ai: 'chase', hp: 14, speed: 112, dmg: 7, r: 14, xp: 2, push: 1.4, color: '#FFCF3A', about: 'Zoom! Buzzes fast because it is late for honey time.' },
   { id: 'goblin', name: 'Leaf Goblin', ai: 'shoot', hp: 32, speed: 58, dmg: 8, r: 18, xp: 3, push: 1, color: '#7CBF4A', about: 'Throws sparkly leaf magic, then giggles.' },
   { id: 'shadow', name: 'Shadow Squirrel', ai: 'circle', hp: 30, speed: 128, dmg: 9, r: 17, xp: 3, push: 1, color: '#6E5FA8', about: 'Runs in circles around you. Is it playing tag?' },
+  { id: 'frog', name: 'Leap Frog', ai: 'leap', trick: true, hp: 26, speed: 50, dmg: 10, r: 18, xp: 2, push: 0.9, color: '#6CC644', about: 'One huge leap, and it always shows you where. Ribbit!' },
+  { id: 'stump', name: 'Peekaboo Stump', ai: 'peek', trick: true, hp: 44, speed: 60, dmg: 10, r: 19, xp: 3, push: 0.5, color: '#B57A48', about: 'Pretends to be a tree stump. The mushroom on top gives it away.' },
+  { id: 'owl', name: 'Snoozy Owl', ai: 'swoop', trick: true, hp: 28, speed: 72, dmg: 9, r: 18, xp: 3, push: 1, color: '#A9764E', about: 'One big swoop, then straight back to bed.' },
   // Sugarland
   { id: 'gummy', name: 'Gummy Grump', ai: 'hop', hp: 13, speed: 50, dmg: 9, r: 18, xp: 1, push: 1, color: '#FF5E7E', about: 'A wobbly gummy bear who missed nap time.' },
   { id: 'jellybean', name: 'Jelly Bean Bunch', ai: 'chase', hp: 11, speed: 94, dmg: 6, r: 12, xp: 1, push: 1.4, pack: 7, color: '#59C7F0', about: 'They roll everywhere. Please do not eat them.' },
@@ -61,6 +71,9 @@ export const ENEMIES: readonly EnemyDef[] = [
   { id: 'lolly', name: 'Lolly Twirler', ai: 'circle', hp: 34, speed: 130, dmg: 9, r: 17, xp: 3, push: 1, color: '#FF8A3D', about: 'Twirls round and round until everyone is dizzy.' },
   { id: 'choco', name: 'Choco Blob', ai: 'wander', hp: 42, speed: 52, dmg: 10, r: 22, xp: 2, push: 0.7, split: { into: 'jellybean', n: 3 }, color: '#8A5232', about: 'Pop it and jelly beans jump out. Surprise!' },
   { id: 'peppermint', name: 'Peppermint Roller', ai: 'charge', hp: 40, speed: 60, dmg: 12, r: 19, xp: 3, push: 0.6, color: '#F04A5A', about: 'Wiggles, then rolls. Step sideways!' },
+  { id: 'ginger', name: 'Gingerbread Gang', ai: 'march', trick: true, hp: 17, speed: 80, dmg: 7, r: 14, xp: 1, push: 1.1, pack: 5, color: '#C9803F', about: 'They follow the leader. Pop the leader and nobody knows where to go!' },
+  { id: 'sheep', name: 'Candyfloss Sheep', ai: 'fluffy', trick: true, hp: 78, speed: 38, dmg: 10, r: 22, xp: 4, push: 0.7, color: '#FFB3DC', about: 'The less fluff it has, the faster it goes. Baa!' },
+  { id: 'fizz', name: 'Fizzy Pop', ai: 'fizz', trick: true, hp: 38, speed: 58, dmg: 11, r: 17, xp: 3, push: 0.8, color: '#FF8A2C', about: 'Somebody shook it. Stay in the middle until the fizz runs out.' },
   // Bubble Bay
   { id: 'fish', name: 'Grumpy Guppy', ai: 'chase', hp: 14, speed: 74, dmg: 9, r: 16, xp: 1, push: 1.2, color: '#FF8E4A', about: 'Swims with its eyebrows down. It is not really cross.' },
   { id: 'jelly', name: 'Wibble Jelly', ai: 'wander', hp: 30, speed: 54, dmg: 9, r: 18, xp: 2, push: 1, color: '#C28BFF', about: 'Wibbles left. Wobbles right. Forgets where it is going.' },
@@ -68,6 +81,9 @@ export const ENEMIES: readonly EnemyDef[] = [
   { id: 'puffer', name: 'Puffed-up Puffer', ai: 'hop', hp: 98, speed: 40, dmg: 14, r: 24, xp: 4, push: 0.3, color: '#FFD15C', about: 'Takes a big breath and forgets to let it out.' },
   { id: 'seahorse', name: 'Squirty Seahorse', ai: 'shoot', hp: 40, speed: 60, dmg: 9, r: 17, xp: 3, push: 1, color: '#4FD0B8', about: 'Squirts magic bubbles and neighs underwater.' },
   { id: 'shrimp', name: 'Zippy Shrimp', ai: 'chase', hp: 13, speed: 100, dmg: 7, r: 12, xp: 1, push: 1.4, pack: 7, color: '#FF9DA8', about: 'A whole school of them, and nobody did the homework.' },
+  { id: 'hermit', name: 'Hidey Hermit', ai: 'hide', trick: true, hp: 36, speed: 54, dmg: 9, r: 18, xp: 3, push: 0.8, color: '#8F74E8', about: 'Tonk! Nobody is home. Wait until it peeps out.' },
+  { id: 'octo', name: 'Inky Octopus', ai: 'ink', trick: true, hp: 42, speed: 54, dmg: 9, r: 19, xp: 3, push: 1, color: '#FF6FA8', about: 'Paints with ink. Mostly on the floor, and mostly under your feet.' },
+  { id: 'turtle', name: 'Turtle Taxi', ai: 'chase', hp: 90, speed: 31, dmg: 12, r: 25, xp: 4, push: 0.25, split: { into: 'shrimp', n: 2 }, color: '#3F9A86', about: 'Next stop: you! Two passengers hop off at the end.' },
   // Starfall Valley
   { id: 'spaceblob', name: 'Space Blob', ai: 'hop', hp: 15, speed: 54, dmg: 10, r: 18, xp: 1, push: 1, color: '#7CF0C0', about: 'Has three eyes and loses every staring contest.' },
   { id: 'sprout', name: 'Alien Sprout', ai: 'shoot', hp: 48, speed: 56, dmg: 10, r: 18, xp: 3, push: 1, color: '#8BE04E', about: 'A plant from far away that spits glitter seeds.' },
@@ -75,6 +91,10 @@ export const ENEMIES: readonly EnemyDef[] = [
   { id: 'comet', name: 'Comet Kid', ai: 'charge', hp: 52, speed: 66, dmg: 13, r: 18, xp: 3, push: 0.6, color: '#FF9A3D', about: 'Warms up, then whooshes past. Wheee!' },
   { id: 'moonmouse', name: 'Moon Mouse', ai: 'chase', hp: 16, speed: 102, dmg: 7, r: 13, xp: 1, push: 1.4, pack: 8, color: '#C9C4E8', about: 'Came for the moon cheese. Stayed for the chasing.' },
   { id: 'rocky', name: 'Rocky Rumbler', ai: 'chase', hp: 140, speed: 33, dmg: 16, r: 26, xp: 5, push: 0.2, color: '#8E7CC0', about: 'A walking space rock with a crystal hairdo.' },
+  { id: 'bot', name: 'Bleep Bot', ai: 'square', trick: true, hp: 58, speed: 78, dmg: 12, r: 19, xp: 3, push: 0.4, color: '#8FB4E8', about: 'Only walks in straight lines. Beeps before every corner.' },
+  { id: 'star', name: 'Blinky Star', ai: 'blink', trick: true, hp: 36, speed: 52, dmg: 10, r: 18, xp: 3, push: 1, color: '#FFD447', about: 'Now you see it, now you do not. Look for the sparkles!' },
+  { id: 'egg', name: 'Surprise Egg', ai: 'egg', trick: true, hp: 60, speed: 46, dmg: 8, r: 19, xp: 4, push: 0.6, hatch: { into: 'chick', n: 3 }, color: '#C8A4FF', about: 'What is inside? Pop it quickly if you would rather not know.' },
+  { id: 'chick', name: 'Space Chick', ai: 'chase', hp: 14, speed: 106, dmg: 7, r: 12, xp: 1, push: 1.4, color: '#7CE8D8', about: 'Just hatched, and already in a hurry. Cheep!' },
 ];
 
 export type BossMove =

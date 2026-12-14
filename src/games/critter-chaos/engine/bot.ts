@@ -87,6 +87,8 @@ export class Bot {
           const ey = e.y + e.vy * t;
           const d = Math.hypot(ex - x, ey - y) - e.r - 14;
           if (d < 32) s -= d < 4 ? 5 : ((32 - d) / 32) * 1.6;
+          // marked landing spots of leaping frogs
+          if (e.def.ai === 'leap' && e.state > 0 && Math.hypot(e.tx - x, e.ty - y) < 56) s -= 3;
         }
         for (let j = 0; j < sim.foeShots.count; j++) {
           const f = sim.foeShots.items[j];

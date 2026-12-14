@@ -2,6 +2,7 @@ import { BOSSES, enemyById, type BossId, type EnemyId } from '../data/creatures'
 import { PACE } from '../data/pace';
 import type { Wave } from '../data/worlds';
 import type { Sim } from './sim';
+import type { Enemy } from './types';
 
 /**
  * The spawn director decides who turns up, when and how many. It aims for a crowd size that grows
@@ -153,7 +154,15 @@ export class Director {
       const def = enemyById(id);
       const pos = this.edge(POS);
       const n = def.pack ?? 1;
-      for (let i = 0; i < n; i++) sim.spawnEnemy(id, pos.x + sim.rng.range(-34, 34) * (n > 1 ? 1 : 0), pos.y + sim.rng.range(-34, 34) * (n > 1 ? 1 : 0), false);
+      let front: Enemy | null = null;
+      for (let i = 0; i < n; i++) {
+        const e = sim.spawnEnemy(id, pos.x + sim.rng.range(-34, 34) * (n > 1 ? 1 : 0), pos.y + sim.rng.range(-34, 34) * (n > 1 ? 1 : 0), false);
+        if (e && front && def.ai === 'march') {
+          e.lead = front;
+          e.leadUid = front.uid;
+        }
+        front = e;
+      }
       if (n > 1) this.acc -= (n - 1) * 0.6;
     }
   }
@@ -178,7 +187,7 @@ export class Director {
   /** A big, golden version of somebody in the current wave. It carries a treasure chest. */
   elite(): void {
     const sim = this.sim;
-    const mix = this.wave().mix.filter(([id]) => !enemyById(id).pack);
+    const mix = this.wave().mix.filter(([id]) => !enemyById(id).pack && enemyById(id).ai !== 'egg');
     const [id] = sim.rng.weighted(mix.length ? mix : this.wave().mix, (x) => x[1]);
     const pos = this.edge(POS);
     if (sim.spawnEnemy(id, pos.x, pos.y, true)) sim.emit('eliteIn', pos.x, pos.y);

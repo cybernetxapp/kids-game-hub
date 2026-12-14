@@ -11,8 +11,11 @@ import type { Runner } from './render/Runner';
 
 const folderName = import.meta.url.split('?')[0].split('/').slice(-2, -1)[0];
 
-/** jsdom has no canvas: give the renderer a do-nothing 2D context. */
+/** jsdom has no canvas: give the renderer a do-nothing 2D context and path. */
+class StubPath {}
+for (const k of ['addPath', 'moveTo', 'lineTo', 'arc', 'ellipse', 'rect', 'roundRect', 'closePath', 'quadraticCurveTo', 'bezierCurveTo']) (StubPath.prototype as Record<string, unknown>)[k] = () => {};
 function stubCanvas() {
+  vi.stubGlobal('Path2D', StubPath);
   const gradient = { addColorStop() {} };
   const ctx = new Proxy({} as Record<string | symbol, unknown>, {
     get(target, prop) {

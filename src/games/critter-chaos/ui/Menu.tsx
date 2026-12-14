@@ -45,7 +45,7 @@ export function MainMenu({ save, nickname, calm, onGo }: { save: CritterSave; ni
   );
 }
 
-const PARADE: readonly EnemyId[] = ['slime', 'mushling', 'acornling', 'bee', 'gummy', 'crab', 'spaceblob', 'snail'];
+const PARADE: readonly EnemyId[] = ['slime', 'frog', 'mushling', 'sheep', 'bee', 'octo', 'gummy', 'bot', 'crab', 'ginger', 'spaceblob', 'turtle'];
 
 function MenuScene({ save, calm }: { save: CritterSave; calm: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);

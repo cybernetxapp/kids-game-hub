@@ -54,6 +54,12 @@ export interface Enemy {
   sx: number;
   sy: number;
   fire: number;
+  /** Tricks (see tricks.ts): the bend of a curve, which way to look (0 = wherever it is going), who to follow. */
+  cx: number;
+  cy: number;
+  look: number;
+  lead: Enemy | null;
+  leadUid: number;
 }
 
 export type ShotKind = 'acorn' | 'berry' | 'bolt' | 'zap' | 'bubble' | 'mushroom' | 'mini' | 'mine' | 'bomblet' | 'star' | 'wave'
@@ -125,8 +131,8 @@ export interface Pickup {
 }
 
 export interface Zone {
-  /** slam: marked circle that lands. lane: marked line (warning only). goo: slippery trail. */
-  kind: 'slam' | 'lane' | 'goo';
+  /** slam: marked circle that lands. lane: marked line (warning only). goo: slippery trail. ink: a puddle that flies in first. */
+  kind: 'slam' | 'lane' | 'goo' | 'ink';
   x: number;
   y: number;
   r: number;
@@ -196,7 +202,9 @@ export type EventKind =
   | 'feature' | 'evoReady' | 'bounce' | 'victory' | 'defeat' | 'bossMove' | 'trapped' | 'finalPop'
   /** Lightning from (x, y) to (a, b). */
   | 'arc'
-  | 'beat' | 'splash' | 'burst' | 'perk';
+  | 'beat' | 'splash' | 'burst' | 'perk'
+  /** Creature tricks: a hit bounced off a shell, fluff came off, an egg hatched... */
+  | 'tonk' | 'fluff' | 'hatch' | 'peek' | 'beep' | 'whizz' | 'squirt';
 
 export interface SimEvent {
   k: EventKind;

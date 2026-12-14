@@ -8,7 +8,11 @@ import { AbilityIcon, CreatureArt, Recipe } from './art';
 import { Icon, Screen, Sheet } from './kit';
 
 const nameOf = (id: CreatureId) => (isBossId(id) ? bossById(id).name : enemyById(id).name);
-const homesOf = (id: CreatureId) => WORLDS.filter((w) => w.bosses.some((b) => b.id === id) || w.waves.some((v) => v.mix.some(([m]) => m === id))).map((w) => w.name);
+/** Where it lives. Somebody who only hatches lives wherever the egg does. */
+const homesOf = (id: CreatureId) => {
+  const who = ENEMIES.find((e) => e.hatch?.into === id)?.id ?? id;
+  return WORLDS.filter((w) => w.bosses.some((b) => b.id === who) || w.waves.some((v) => v.mix.some(([m]) => m === who))).map((w) => w.name);
+};
 
 /** The Critter Book: everyone you've met, and the evolution recipes. */
 export function Book({ save, onBack, onTap }: { save: CritterSave; onBack: () => void; onTap: () => void }) {

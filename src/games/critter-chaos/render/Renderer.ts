@@ -1,17 +1,20 @@
 import { abilityById } from '../data/abilities';
-import type { EnemyId } from '../data/creatures';
+import { enemyById, type EnemyId } from '../data/creatures';
 import type { HatId, OutfitId } from '../data/outfits';
 import { PERK_VALUES } from '../data/perks';
 import { riverCentre, RIVER_GAP } from '../data/worlds';
 import { FEATURE_CELL, featureAt, type Sim } from '../engine/sim';
+import { EGG_TIME, FIZZ_TIME, fizzAt, INK_AIR, LEAP_R, LEAP_TIME, tucked, vanished } from '../engine/tricks';
 import type { Enemy, Pickup, Shot, Weapon } from '../engine/types';
 import { cyclone, fireflyAt } from '../engine/weapons';
 import { drawBoss, drawEnemy } from './creatureArt';
 import { drawCritter, type Pose } from './critterArt';
 import type { Fx } from './fx';
-import { alpha, ball, crown, flat, line, puffyStar, shade, shape, starPath, TAU, type Ctx } from './kit';
+import { crown2, E as oval, fill, P as path, shine as gleam, sparkle, stroke } from './ink';
+import { alpha, ball, flat, line, puffyStar, shade, shape, starPath, TAU, type Ctx } from './kit';
 import * as P from './propArt';
 import { box, Sprites, type Sprite } from './sprites';
+import { POSES, type Trickster } from './trickArt';
 import { decorAt, DECOR_CELL, drawDecor, drawFeature, drawGround, RIVER, TILE, type Decor } from './worldArt';
 
 /**
@@ -28,6 +31,17 @@ const FRAME_IDS = Array.from({ length: FRAMES }, (_, i) => i);
 const VIEW_AREA = 1000 * 480;
 
 const GEM_COLORS = ['#5ac8ff', '#6be06a', '#ff7ac8', '#ffc93c'];
+
+/** The hero and the bosses are too lively to cache as a few frames, so each has one picture that is painted afresh this often. */
+const LIVE_FPS = [15, 24, 30];
+const HERO_BOX = { l: 64, r: 54, t: 120, b: 16 };
+const BOSS_BOX = { l: 48, r: 48, t: 78, b: 30 };
+
+interface Live {
+  sprite: Sprite;
+  c: Ctx | null;
+  frame: number;
+}
 
 interface Item {
   y: number;
@@ -58,6 +72,7 @@ export class Renderer {
   private ty = 0;
   private enemyFrames = new Map<string, Sprite[]>();
   private whiteFrames = new Map<string, Sprite[]>();
+  private lives = new Map<string, Live>();
   private list: Item[] = [];
   private spare: Item[] = [];
   private time = 0;
@@ -103,6 +118,8 @@ export class Renderer {
     this.sprites.clear();
     this.enemyFrames.clear();
     this.whiteFrames.clear();
+    for (const l of this.lives.values()) l.sprite.img.width = l.sprite.img.height = 0;
+    this.lives.clear();
     this.canvas.width = this.canvas.height = 1;
   }
 
@@ -124,8 +141,8 @@ export class Renderer {
     c.drawImage(s.img, -s.ox, -s.oy, s.w, s.h);
   }
 
-  private enemySprite(id: EnemyId, frame: number, elite: boolean, white: boolean): Sprite {
-    const key = elite ? `${id}!` : id;
+  private enemySprite(id: EnemyId, frame: number, elite: boolean, white: boolean, pose = 0): Sprite {
+    const key = pose ? `${id}${elite ? '!' : ''}${pose}` : elite ? `${id}!` : id;
     const maps = white ? this.whiteFrames : this.enemyFrames;
     let arr = maps.get(key);
     if (!arr) {
@@ -134,23 +151,59 @@ export class Renderer {
     }
     let s = arr[frame];
     if (s) return s;
-    if (white) s = this.sprites.white(`e:${key}:${frame}`, this.enemySprite(id, frame, elite, false));
+    if (white) s = this.sprites.white(`e:${key}:${frame}`, this.enemySprite(id, frame, elite, false, pose));
     else {
       const k = elite ? 1.7 : 1;
-      s = this.sprites.get(`e:${key}:${frame}`, { l: 36 * k, r: 36 * k, t: 56 * k, b: 12 * k }, (c) => {
+      s = this.sprites.get(`e:${key}:${frame}`, { l: 39 * k, r: 39 * k, t: 62 * k, b: 14 * k }, (c) => {
         c.scale(k, k);
-        drawEnemy(c, id, frame / FRAMES);
+        drawEnemy(c, id, frame / FRAMES, pose);
       });
     }
     arr[frame] = s;
     return s;
   }
 
+  /** One picture that is repainted a few times a second, in its own coordinates. `size` is how big it is drawn. */
+  private live(key: string, b: typeof HERO_BOX, size: number, late: number, draw: (c: Ctx) => void): Sprite {
+    const K = Math.min(6, this.K * size);
+    const w = Math.ceil((b.l + b.r) * K);
+    const h = Math.ceil((b.t + b.b) * K);
+    let l = this.lives.get(key);
+    if (!l) {
+      const img = document.createElement('canvas');
+      l = { sprite: { img, w: b.l + b.r, h: b.t + b.b, ox: b.l, oy: b.t }, c: img.getContext('2d'), frame: -1 };
+      this.lives.set(key, l);
+    }
+    const { img } = l.sprite;
+    const frame = Math.floor(this.time * LIVE_FPS[this.quality] + late);
+    const resized = Math.abs(img.width - w) > 2 || Math.abs(img.height - h) > 2;
+    if (resized) {
+      img.width = w;
+      img.height = h;
+    } else if (frame === l.frame) return l.sprite;
+    l.frame = frame;
+    const c = l.c;
+    if (!c) return l.sprite;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, img.width, img.height);
+    c.setTransform(img.width / l.sprite.w, 0, 0, img.height / l.sprite.h, (b.l * img.width) / l.sprite.w, (b.t * img.height) / l.sprite.h);
+    draw(c);
+    return l.sprite;
+  }
+
   /** Build the pictures a world needs before the run starts, so nothing hitches later. */
   warm(sim: Sim): void {
     const ids = new Set<EnemyId>();
     for (const w of sim.world.waves) for (const [id] of w.mix) ids.add(id);
-    for (const id of ids) for (const f of FRAME_IDS) this.enemySprite(id, f, false, false);
+    for (const id of [...ids]) {
+      const { split, hatch } = enemyById(id);
+      const born = split?.into ?? hatch?.into;
+      if (born) ids.add(born);
+    }
+    for (const id of ids) {
+      const poses = enemyById(id).trick ? POSES[id as Trickster].length : 1;
+      for (let q = 0; q < poses; q++) for (const f of FRAME_IDS) this.enemySprite(id, f, false, false, q);
+    }
     this.ground(sim);
   }
 
@@ -207,6 +260,7 @@ export class Renderer {
     this.drawFloor(sim, L, R, T, B);
     this.drawScenery(sim, L, R, T, B);
     this.drawZones(sim);
+    this.drawMarks(sim, L, R, T, B);
     this.drawShadows(sim, L, R, T, B);
     this.drawUnderMagic(sim);
     this.drawLoot(sim, L, R, T, B);
@@ -217,6 +271,7 @@ export class Renderer {
       c.globalAlpha = 1;
     }
     this.drawStanding(sim, look, L, R, T, B);
+    if (this.lives.size > 3) this.forgetBosses(sim);
     this.shotAlpha = 1 - fx.busy * 0.35;
     c.globalAlpha = this.shotAlpha;
     this.drawShots(sim, L, R, T, B);
@@ -329,6 +384,21 @@ export class Renderer {
         flat(c, alpha(z.color, 0.4 * (1 - k)), () => c.ellipse(z.x, z.y, z.r, z.r * 0.5, 0, 0, TAU));
         continue;
       }
+      if (z.kind === 'ink') {
+        if (z.age < 0) continue;
+        const s = this.sprites.get('ink', { l: 48, r: 48, t: 28, b: 28 }, (q) => {
+          fill(q, path('M-42 2C-44 -12 -26 -20 -8 -18C2 -27 20 -22 26 -15C42 -16 47 -2 38 5C40 16 22 20 10 16C-2 25 -20 22 -24 14C-34 15 -41 10 -42 2Z'), '#4a3290');
+          fill(q, path('M-36 1C-36 -9 -22 -15 -7 -13C4 -20 18 -17 23 -11C36 -11 39 -2 32 3C32 11 19 14 9 11C-1 18 -16 16 -20 10C-29 10 -35 7 -36 1Z'), '#6a4cc0');
+          gleam(q, -14, -8, 9, 2.6, 0.5, -0.15);
+          gleam(q, 20, -7, 5, 1.8, 0.4, 0.1);
+        });
+        const grow = Math.min(1, 0.4 + z.age * 5) * (z.r / 42);
+        c.globalAlpha = 0.82 * Math.min(1, (z.life - z.age) * 1.6);
+        this.stamp(s, z.x, z.y + 6, grow * (z.ang > 3 ? -1 : 1), grow);
+        c.globalAlpha = 1;
+        this.world();
+        continue;
+      }
       const pulse = 0.5 + Math.sin(this.time * 14) * 0.5;
       if (z.kind === 'slam') {
         flat(c, `rgba(255,70,90,${0.16 + pulse * 0.08})`, () => c.ellipse(z.x, z.y, z.r, z.r * 0.82, 0, 0, TAU));
@@ -354,12 +424,89 @@ export class Renderer {
     }
   }
 
+  /** Where a trick is going to happen: always shown before it does. */
+  private drawMarks(sim: Sim, L: number, R: number, T: number, B: number) {
+    const c = this.c;
+    this.world();
+    const { enemies } = sim;
+    for (let i = 0; i < enemies.count; i++) {
+      const e = enemies.items[i];
+      if (!e.def.trick || e.state === 0 || e.boss) continue;
+      if (e.x < L - 280 || e.x > R + 280 || e.y < T - 280 || e.y > B + 280) continue;
+      const foot = e.r * 0.62;
+      switch (e.def.ai) {
+        case 'leap': {
+          const k = e.state === 1 ? (1 - e.st / e.fire) * 0.5 : 0.5 + (1 - e.st / LEAP_TIME) * 0.5;
+          const y = e.ty + foot;
+          flat(c, 'rgba(255,120,60,.22)', () => c.ellipse(e.tx, y, LEAP_R, LEAP_R * 0.5, 0, 0, TAU));
+          flat(c, 'rgba(255,120,60,.3)', () => c.ellipse(e.tx, y, LEAP_R * k, LEAP_R * 0.5 * k, 0, 0, TAU));
+          line(c, '#fff4d0', 4, () => c.ellipse(e.tx, y, LEAP_R, LEAP_R * 0.5, 0, 0, TAU));
+          line(c, '#ff8a3c', 2, () => c.ellipse(e.tx, y, LEAP_R, LEAP_R * 0.5, 0, 0, TAU));
+          break;
+        }
+        case 'swoop':
+          if (e.state === 3) break;
+          c.setLineDash([7, 10]);
+          line(c, 'rgba(255,255,255,.75)', 3.4, () => {
+            c.moveTo(e.sx, e.sy + foot);
+            c.quadraticCurveTo(e.cx, e.cy + foot, e.tx, e.ty + foot);
+          });
+          c.setLineDash([]);
+          break;
+        case 'square': {
+          const y = e.sy + foot;
+          c.save();
+          c.translate(e.sx, y);
+          c.rotate(e.ang);
+          const w = e.ang === 0 || e.ang === Math.PI ? 11 : 18;
+          flat(c, `rgba(255,226,90,${e.state === 1 ? 0.3 + Math.sin(this.time * 16) * 0.1 : 0.22})`, () => c.roundRect(0, -w, e.fire + 12, w * 2, 10));
+          c.setLineDash([9, 9]);
+          line(c, 'rgba(255,248,190,.95)', 3, () => {
+            c.moveTo(8, 0);
+            c.lineTo(e.fire, 0);
+          });
+          c.setLineDash([]);
+          c.restore();
+          break;
+        }
+        case 'blink': {
+          if (e.state === 3) break;
+          for (let q = 0; q < 6; q++) {
+            const a = q * 1.05 + this.time * 3;
+            const r = 22 + Math.sin(this.time * 5 + q) * 4;
+            sparkle(c, e.tx + Math.cos(a) * r, e.ty - 8 + Math.sin(a) * r * 0.8, 5.4 + Math.sin(this.time * 12 + q * 2) * 2, q % 2 ? '#ffe04a' : '#ffffff');
+          }
+          break;
+        }
+        case 'egg': {
+          const k = 1 - e.st / (e.fire || EGG_TIME);
+          const y = e.y + foot;
+          line(c, 'rgba(40,20,70,.4)', 6, () => c.ellipse(e.x, y, e.r * 1.45, e.r * 0.56, 0, 0, TAU));
+          line(c, k > 0.75 ? '#ff7a5a' : '#ffe04a', 3.6, () => c.ellipse(e.x, y, e.r * 1.45, e.r * 0.56, 0, -Math.PI / 2, -Math.PI / 2 + k * TAU));
+          break;
+        }
+        case 'fizz': {
+          if (e.state !== 2) break;
+          const k = 1 - e.st / FIZZ_TIME;
+          for (let q = 1; q < 15; q++) {
+            const v = k - q * 0.02;
+            if (v < 0) break;
+            const s = fizzAt(e, v, PT);
+            flat(c, `rgba(255,255,255,${0.8 - q * 0.05})`, () => c.arc(s.x, s.y, 8 - q * 0.45, 0, TAU));
+          }
+          break;
+        }
+        default:
+      }
+    }
+  }
+
   private drawShadows(sim: Sim, L: number, R: number, T: number, B: number) {
     const s = this.shadow();
     const { enemies, player: p } = sim;
     for (let i = 0; i < enemies.count; i++) {
       const e = enemies.items[i];
-      if (e.x < L - 60 || e.x > R + 60 || e.y < T - 60 || e.y > B + 70) continue;
+      if (e.x < L - 60 || e.x > R + 60 || e.y < T - 60 || e.y > B + 70 || vanished(e)) continue;
       const k = (e.r / 20) * (1 - Math.min(0.5, e.z / 260));
       this.stamp(s, e.x, e.y + e.r * 0.62, k, k);
       if (e.boss) this.push(e.y + e.r * 0.62, 2, e, null, 0);
@@ -582,7 +729,7 @@ export class Renderer {
 
   private drawEnemy(sim: Sim, e: Enemy, _L: number, _R: number, _T: number, _B: number) {
     const ai = e.def.ai;
-    const rate = ai === 'chase' ? 1.1 + e.speed / 90 : ai === 'charge' && e.state === 2 ? 2.4 : ai === 'circle' ? 1.7 : 1.2;
+    const rate = ai === 'chase' || ai === 'march' || ai === 'fluffy' || ai === 'peek' || ai === 'hide' ? 1.1 + e.speed / 90 : ai === 'charge' && e.state === 2 ? 2.4 : ai === 'circle' ? 1.7 : 1.2;
     const still = sim.freeze > 0 || e.stun > 0;
     const f = Math.floor((((e.t * rate + e.phase) % 1) + 1) % 1 * FRAMES) % FRAMES;
     const k = e.def.r / 20;
@@ -596,21 +743,46 @@ export class Renderer {
     }
     if (ai === 'charge' && e.state === 1) sx *= 1 + Math.sin(this.time * 40) * 0.08;
     if (ai === 'shoot' && e.state === 1) sy *= 1 - 0.14 * Math.sin((0.55 - e.st) * 5.5);
+    if (ai === 'leap' && e.state === 1) sy *= 0.84;
+    if (ai === 'ink' && e.state === 1) sy *= 1 + 0.1 * Math.sin((0.6 - e.st) * 5.2);
     if (e.flash > 0) {
       const q = e.flash / 0.11;
       sx *= 1 + q * 0.16;
       sy *= 1 - q * 0.14;
     }
-    const face = e.def.ai === 'charge' && e.state === 2 ? Math.sign(Math.cos(e.ang)) || 1 : Math.abs(e.vx) > 4 ? Math.sign(e.vx) : sim.player.x >= e.x ? 1 : -1;
+    const face = e.look && ai !== 'fizz' ? e.look : e.def.ai === 'charge' && e.state === 2 ? Math.sign(Math.cos(e.ang)) || 1 : Math.abs(e.vx) > 4 ? Math.sign(e.vx) : sim.player.x >= e.x ? 1 : -1;
     const dancing = e.dance > 0;
-    const rot = dancing ? Math.sin(this.time * 13 + e.phase * 6) * 0.3 : Math.max(-0.14, Math.min(0.14, e.kx * 0.0006));
+    let rot = dancing ? Math.sin(this.time * 13 + e.phase * 6) * 0.3 : Math.max(-0.14, Math.min(0.14, e.kx * 0.0006));
     const hop = dancing ? Math.abs(Math.sin(this.time * 13 + e.phase * 6)) * 9 : 0;
     if (e.slowT > 0) this.stamp(this.glow('#8fdcff'), e.x, gy - 2, e.r / 17, e.r / 30);
     if (e.elite) this.stamp(this.glow('#ffd23f'), e.x, e.y - e.r * 0.4, (e.r / 16) * (1 + Math.sin(this.time * 5) * 0.08));
-    this.stamp(this.enemySprite(e.def.id, f, e.elite, e.flash > 0.04), e.x, gy - e.z - hop, sx * face, sy, rot);
+    const sprite = this.enemySprite(e.def.id, f, e.elite, e.flash > 0.04, e.def.trick ? poseOf(e) : 0);
+    if (ai === 'fizz' && e.state === 2) {
+      // whizzing: the bottle points where it is going, spun round its middle
+      const a = e.ang + (1 - e.st / FIZZ_TIME) * TAU * e.look + (e.look * Math.PI) / 2;
+      this.stamp(sprite, e.x - Math.sin(a) * 19 * -k, e.y + Math.cos(a) * 19 * k, k, k, a);
+    } else if (ai === 'blink' && e.state !== 0) {
+      const here = e.state === 1 ? Math.max(0, e.st / 0.35) : 1 - Math.max(0, e.st / 0.35);
+      this.c.globalAlpha = here;
+      this.stamp(sprite, e.x, gy - (1 - here) * 12, sx * face * (0.4 + here * 0.6), sy * (0.4 + here * 0.6), (1 - here) * 2.2);
+      this.c.globalAlpha = 1;
+    } else {
+      if (tucked(e)) rot += Math.sin(this.time * 22 + e.phase * 6) * 0.05;
+      this.stamp(sprite, e.x, gy - e.z - hop, sx * face, sy, rot);
+      if (ai === 'swoop' && e.state === 3) {
+        const z = this.sprites.get('zed', box(9), (c) => {
+          stroke(c, 'M-4 -4H4L-4 4H4', '#3a3a78', 5);
+          stroke(c, 'M-4 -4H4L-4 4H4', '#ffffff', 2.4);
+        });
+        const q = (this.time * 0.6 + e.phase) % 1;
+        this.c.globalAlpha = Math.sin(q * Math.PI);
+        this.stamp(z, e.x + face * (14 + q * 8), gy - e.r * 2.3 - q * 16, 0.7 + q * 0.5);
+        this.c.globalAlpha = 1;
+      }
+    }
     if (dancing) this.stamp(this.bitSprite('note', P.RAINBOW[(e.phase * 6) | 0]), e.x + 12, gy - e.r * 2.3 - hop, 0.7, 0.7, Math.sin(this.time * 6) * 0.3);
     if (e.elite) {
-      const cr = this.sprites.get('crown', { l: 18, r: 18, t: 26, b: 6 }, (c) => crown(c, 0, 0, 30));
+      const cr = this.sprites.get('crown', { l: 18, r: 18, t: 26, b: 6 }, (c) => crown2(c, 0, 0, 27));
       this.stamp(cr, e.x, gy - e.z - e.r * 2.15, 0.9, 0.9, Math.sin(this.time * 4) * 0.08);
       this.world();
       const w = e.r * 1.7;
@@ -631,6 +803,17 @@ export class Renderer {
     }
   }
 
+  /** Bosses that have gone don't need their picture any more. */
+  private forgetBosses(sim: Sim) {
+    const here = new Set(['hero']);
+    for (let i = 0; i < sim.enemies.count; i++) if (sim.enemies.items[i].boss) here.add(`boss:${sim.enemies.items[i].uid}`);
+    for (const [key, l] of this.lives) {
+      if (here.has(key)) continue;
+      l.sprite.img.width = l.sprite.img.height = 0;
+      this.lives.delete(key);
+    }
+  }
+
   private drawBossBody(sim: Sim, e: Enemy) {
     const c = this.c;
     const b = e.boss!;
@@ -640,12 +823,10 @@ export class Renderer {
     const air = e.z / 170;
     const sq = e.state === 1 ? 1 - wind * 0.14 + Math.sin(this.time * 34) * 0.02 * wind : 1 + Math.sin(this.time * 4) * 0.025 + air * 0.14;
     this.stamp(this.glow(b.color), e.x, e.y - e.r * 0.2, e.r / 13);
-    this.world();
-    c.translate(e.x, e.y + e.r * 0.62 - e.z);
-    c.scale(k * face * (2 - sq), k * sq);
     const rolling = e.move === 'roll' && e.state === 2;
     if (e.flash > 0.05 && Math.sin(this.time * 70) > 0) c.globalAlpha = 0.75;
-    drawBoss(c, b.id, { t: this.time, wind, busy: e.state === 2, roll: rolling ? this.time * 9 : 0, angry: e.hp < e.maxHp * 0.4 });
+    const s = this.live(`boss:${e.uid}`, BOSS_BOX, k, 0.5, (q) => drawBoss(q, b.id, { t: this.time, wind, busy: e.state === 2, roll: rolling ? this.time * 9 : 0, angry: e.hp < e.maxHp * 0.4 }));
+    this.stamp(s, e.x, e.y + e.r * 0.62 - e.z, k * face * (2 - sq), k * sq);
     c.globalAlpha = 1;
   }
 
@@ -663,8 +844,6 @@ export class Renderer {
       }
     });
     if (p.invuln > 0 && p.hurtT <= 0 && Math.sin(this.time * 26) > 0.45) c.globalAlpha = 0.55;
-    c.translate(p.x, p.y + 13);
-    c.scale(p.face * 1.02 * this.heroSize, 1.02 * this.heroSize);
     const pose: Pose = {
       t: this.time,
       run: sim.state === 'play' ? Math.min(1, Math.hypot(p.vx, p.vy) / 110) : 0,
@@ -675,7 +854,8 @@ export class Renderer {
       hat: look.hat,
       outfit: look.outfit,
     };
-    drawCritter(c, sim.cfg.critter, pose);
+    const s = this.live('hero', HERO_BOX, 1.02 * this.heroSize, 0, (q) => drawCritter(q, sim.cfg.critter, pose));
+    this.stamp(s, p.x, p.y + 13, p.face * 1.02 * this.heroSize, 1.02 * this.heroSize);
     c.globalAlpha = 1;
   }
 
@@ -876,6 +1056,17 @@ export class Renderer {
     // lobbed things in the air
     for (let i = 0; i < sim.zones.count; i++) {
       const z = sim.zones.items[i];
+      if (z.kind === 'ink' && z.age < 0) {
+        const k = 1 + z.age / INK_AIR;
+        const s = this.sprites.get('inkDrop', box(13), (q) => {
+          fill(q, oval(0, 0, 10, 9), '#4a3290');
+          fill(q, oval(-0.6, -0.8, 8, 7), '#6a4cc0');
+          gleam(q, -3, -3, 2.6, 1.6, 0.8);
+          stroke(q, oval(0, 0, 10, 9), '#2c1a60', 1.4);
+        });
+        this.stamp(s, z.fromX + (z.x - z.fromX) * k, z.fromY + (z.y - z.fromY) * k - Math.sin(k * Math.PI) * 46, 1, 1, this.time * 6);
+        continue;
+      }
       if (z.kind !== 'slam' || !z.lob) continue;
       const k = z.age / z.life;
       const x = z.fromX + (z.x - z.fromX) * k;
@@ -1116,7 +1307,7 @@ export class Renderer {
           this.stamp(s, this.camX + dx * Math.min(1, k), this.camY + dy * Math.min(1, k) + 12, 0.48);
         }
       } else if (e.elite) {
-        point(e.x, e.y, '#ffc93c', this.sprites.get('crown', { l: 18, r: 18, t: 26, b: 6 }, (c) => crown(c, 0, 0, 30)), 0.7);
+        point(e.x, e.y, '#ffc93c', this.sprites.get('crown', { l: 18, r: 18, t: 26, b: 6 }, (c) => crown2(c, 0, 0, 30)), 0.7);
       }
     }
   }
@@ -1158,3 +1349,30 @@ export const boomColor = (src: string, evo: boolean): string => {
   const a = abilityById(src as Parameters<typeof abilityById>[0]);
   return a ? (evo ? a.evo.color : a.color) : '#ffffff';
 };
+
+/** Which drawing a creature with a trick needs right now (an index into POSES). */
+function poseOf(e: Enemy): number {
+  switch (e.def.ai) {
+    case 'leap':
+      return e.state === 2 ? 1 : 0;
+    case 'swoop':
+      return e.state === 3 ? 1 : 0;
+    case 'fluffy':
+      return e.reps;
+    case 'fizz':
+      return e.state === 1 ? 1 : e.state === 2 ? 2 : 0;
+    case 'egg': {
+      if (e.state === 0) return 0;
+      const k = 1 - e.st / (e.fire || EGG_TIME);
+      return k < 0.45 ? 0 : k < 0.78 ? 1 : 2;
+    }
+    case 'peek':
+    case 'march':
+    case 'hide':
+    case 'ink':
+    case 'square':
+      return e.state === 1 ? 1 : 0;
+    default:
+      return 0;
+  }
+}

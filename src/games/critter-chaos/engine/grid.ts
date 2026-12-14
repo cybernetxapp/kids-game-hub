@@ -1,3 +1,4 @@
+import { vanished } from './tricks';
 import type { Enemy } from './types';
 
 /** A reusable query result: read `items[0 .. n-1]`. */
@@ -38,7 +39,7 @@ export class Grid {
     this.oy = cy - (ROWS * CELL) / 2;
     for (let i = 0; i < count; i++) {
       const e = list[i];
-      if (!e.alive) continue;
+      if (!e.alive || vanished(e)) continue;
       if (e.boss) {
         this.big.push(e);
         continue;
