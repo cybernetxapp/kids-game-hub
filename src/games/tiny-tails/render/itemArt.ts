@@ -1,5 +1,6 @@
 import { foodById } from '../data/foods';
 import { itemById } from '../data/items';
+import { INK, rr, shape, vgrad } from './scenery';
 import { darken, ellipsePath, heartPath, lighten, starPath } from './kit';
 
 /**
@@ -23,11 +24,24 @@ function blob(c: CanvasRenderingContext2D, path: (c: CanvasRenderingContext2D) =
   }
 }
 
-export function drawFood(c: CanvasRenderingContext2D, id: string, x: number, y: number, s: number, eaten = 0) {
+/** Two wisps of steam above hot food. */
+function steamOver(c: CanvasRenderingContext2D, t: number) {
+  return (dx: number, dy: number) => {
+    c.strokeStyle = 'rgba(160,130,170,0.55)';
+    c.lineWidth = 2;
+    c.lineCap = 'round';
+    c.beginPath();
+    for (let i = 0; i <= 8; i++) c.lineTo(dx + Math.sin(t * 2.4 + i * 0.8) * 1.8, dy - i * 1.6);
+    c.stroke();
+  };
+}
+
+export function drawFood(c: CanvasRenderingContext2D, id: string, x: number, y: number, s: number, eaten = 0, t = 0) {
   const f = foodById(id);
   if (!f) return;
   const [a, b, d] = f.colors;
   const k = s / 40;
+  const steam = steamOver(c, t);
   c.save();
   c.translate(x, y);
   c.scale(k, k);
@@ -172,6 +186,69 @@ export function drawFood(c: CanvasRenderingContext2D, id: string, x: number, y: 
         p.closePath();
       }, a);
       blob(c, (p) => p.arc(0, -16, 3.5, 0, TAU), d);
+      break;
+    case 'melon':
+      shape(c, '#5FB565', () => { c.arc(0, -6, 18, 0.1, Math.PI - 0.1); c.closePath(); }, '#2F6B45', 1.8);
+      shape(c, '#E6F7C8', () => { c.arc(0, -6, 15.4, 0.08, Math.PI - 0.08); c.closePath(); }, null);
+      shape(c, vgrad(c, -6, 10, '#FF8A94', '#F9566C'), () => { c.arc(0, -6, 13.4, 0.04, Math.PI - 0.04); c.closePath(); }, null);
+      for (const [px, py] of [[-7, -1], [0, 2], [7, -1], [-3.5, -2.5], [4, -2.5]]) shape(c, '#4A2A30', () => c.ellipse(px, py, 1.1, 1.9, px * 0.05, 0, TAU), null);
+      break;
+    case 'pizza':
+      shape(c, '#FFD166', () => { c.moveTo(-16, -9); c.quadraticCurveTo(0, -15, 16, -9); c.lineTo(1, 17); c.quadraticCurveTo(0, 19, -1, 17); c.closePath(); }, '#A5622B', 1.8);
+      shape(c, '#E39A50', () => { c.moveTo(-18, -8); c.quadraticCurveTo(0, -21, 18, -8); c.quadraticCurveTo(17, -5, 14, -6); c.quadraticCurveTo(0, -13, -14, -6); c.quadraticCurveTo(-17, -5, -18, -8); }, '#A5622B', 1.8);
+      for (const [px, py, r] of [[-6, -3, 3.6], [6, -2, 3.4], [0, 7, 3.2]]) shape(c, '#F2654F', () => c.arc(px, py, r, 0, TAU), '#B33D33', 1.2);
+      for (const [px, py] of [[0, -6], [-2, 2], [5, 4]]) shape(c, '#6DB85C', () => c.ellipse(px, py, 2.6, 1.3, px, 0, TAU), null);
+      break;
+    case 'dumplings':
+      steam(-7, -12); steam(7, -12);
+      for (const [px, py] of [[-8, -2], [8, -2], [0, 1]]) {
+        shape(c, vgrad(c, -10, 8, '#FFFDF5', '#F3DDBE'), () => { c.moveTo(px - 9, py + 5); c.bezierCurveTo(px - 11, py - 5, px - 3, py - 6, px, py - 10); c.bezierCurveTo(px + 3, py - 6, px + 11, py - 5, px + 9, py + 5); c.closePath(); }, '#A98562', 1.6);
+        c.strokeStyle = '#CBA982'; c.lineWidth = 1.2;
+        for (const d of [-4, 0, 4]) { c.beginPath(); c.moveTo(px, py - 8); c.quadraticCurveTo(px + d, py - 5, px + d * 1.2, py - 1); c.stroke(); }
+      }
+      shape(c, '#D79B5E', () => rr(c, -19, 5, 38, 11, 4), '#8C5A30', 1.8);
+      c.strokeStyle = '#B97A42'; c.beginPath(); c.moveTo(-18, 10); c.lineTo(18, 10); c.stroke();
+      break;
+    case 'corn':
+      c.rotate(0.5);
+      const cob = () => c.ellipse(0, -3, 8.5, 17, 0, 0, TAU);
+      shape(c, '#FFD34D', cob, '#B07A1E', 1.8);
+      c.save(); c.beginPath(); cob(); c.clip();
+      for (let r = 0; r < 9; r++) for (let q = -2; q <= 2; q++) shape(c, (r + q) % 3 ? '#FFE272' : '#FFC53A', () => rr(c, q * 4 - 1.8 + (r % 2), -20 + r * 4, 3.6, 3.6, 1.5), null);
+      c.restore();
+      for (const d of [-1, 1]) shape(c, '#83C969', () => { c.moveTo(0, 17); c.quadraticCurveTo(d * 15, 10, d * 11, -8); c.quadraticCurveTo(d * 4, 4, 0, 17); }, '#3F7A3A', 1.6);
+      break;
+    case 'strawberry':
+      shape(c, vgrad(c, -12, 18, '#FF7A80', '#E93B58'), () => { c.moveTo(0, 18); c.bezierCurveTo(-10, 12, -19, 0, -14, -8); c.bezierCurveTo(-9, -14, 9, -14, 14, -8); c.bezierCurveTo(19, 0, 10, 12, 0, 18); }, '#9C2440', 1.8);
+      for (const [px, py] of [[-8, -3], [0, -4], [8, -3], [-5, 4], [5, 4], [0, 10]]) shape(c, '#FFE7A0', () => c.ellipse(px, py, 1.1, 1.8, 0, 0, TAU), null);
+      for (let i = 0; i < 5; i++) shape(c, '#6DB85C', () => c.ellipse(Math.cos(i * 0.785 + Math.PI) * -7, -12 - Math.sin(i * 0.785) * 2.5, 7, 3, (i - 2) * -0.5 + (i === 2 ? 1.57 : 0), 0, TAU), '#3F7A3A', 1.2);
+      break;
+    case 'cocoa':
+      steam(-5, -15); steam(4, -15);
+      c.strokeStyle = INK; c.lineWidth = 7; c.beginPath(); c.arc(13, 2, 7, -1.4, 1.4); c.stroke();
+      c.strokeStyle = '#FF9DB8'; c.lineWidth = 3.6; c.stroke();
+      shape(c, '#FF9DB8', () => rr(c, -14, -10, 27, 26, 7), INK, 1.8);
+      shape(c, '#8A5238', () => c.ellipse(-0.5, -9, 13, 4.6, 0, 0, TAU), INK, 1.8);
+      for (const [px, py] of [[-6, -10], [1, -12], [6, -9]]) shape(c, '#FFFFFF', () => rr(c, px - 3, py - 2.6, 6, 5.2, 2), '#C9B7CF', 1);
+      c.fillStyle = '#FFFFFF'; heartPath(c, -0.5, 4, 4.6, true);
+      break;
+    case 'big-carrot':
+      c.rotate(0.45);
+      for (const r of [-0.55, 0, 0.55]) shape(c, '#69B558', () => c.ellipse(Math.sin(r) * 9, -15, 3.4, 8, r, 0, TAU), '#3F7A3A', 1.4);
+      shape(c, vgrad(c, -10, 18, '#FFA95C', '#F5823A'), () => {
+        c.moveTo(0, 20);
+        c.bezierCurveTo(-6, 12, -12, 0, -9, -8);
+        c.bezierCurveTo(-5, -13, 5, -13, 9, -8);
+        c.bezierCurveTo(12, 0, 6, 12, 0, 20);
+      }, '#B85E24', 1.8);
+      c.strokeStyle = '#D96F2C';
+      c.lineWidth = 1.6;
+      for (const [a, b, y] of [[-8, -2, -3], [2, 7, 2], [-5, 0, 8]]) {
+        c.beginPath();
+        c.moveTo(a, y);
+        c.lineTo(b, y + 1);
+        c.stroke();
+      }
       break;
   }
   c.restore();

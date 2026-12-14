@@ -4,6 +4,8 @@ import { PetScene, newSceneMemory, type SceneInput, type SceneMemory } from './S
 /** The room scene is rebuilt whenever the child comes back from another screen. */
 
 const W = 400;
+/** Where the bed stands, as a fraction of the room. */
+const BED = 0.77;
 
 function stubContext() {
   const gradient = { addColorStop() {} };
@@ -58,9 +60,9 @@ describe('room scene', () => {
     const memory = newSceneMemory();
     for (let visit = 0; visit < 3; visit++) {
       const { scene } = open(memory, input({ asleep: true }));
-      expect(inside(scene).x).toBeCloseTo(W * 0.82);
+      expect(inside(scene).x).toBeCloseTo(W * BED);
       run(scene, 1);
-      expect(inside(scene).x).toBeCloseTo(W * 0.82);
+      expect(inside(scene).x).toBeCloseTo(W * BED);
       scene.dispose();
     }
   });
@@ -71,9 +73,9 @@ describe('room scene', () => {
     scene.setInput(input({ asleep: true }));
     run(scene, 0.2);
     expect(inside(scene).x).toBeGreaterThan(start);
-    expect(inside(scene).x).toBeLessThan(W * 0.82 - 4);
+    expect(inside(scene).x).toBeLessThan(W * BED - 4);
     run(scene, 8);
-    expect(Math.abs(inside(scene).x - W * 0.82)).toBeLessThanOrEqual(4);
+    expect(Math.abs(inside(scene).x - W * BED)).toBeLessThanOrEqual(4);
   });
 
   it('an awake pet is where we left it after visiting another screen', () => {
@@ -104,7 +106,7 @@ describe('room scene', () => {
     const { scene, size } = open(newSceneMemory(), input({ asleep: true }));
     size.width = 800;
     scene.resize();
-    expect(inside(scene).x).toBeCloseTo(800 * 0.82);
+    expect(inside(scene).x).toBeCloseTo(800 * BED);
   });
 
   it('chasing the ball does not flip back and forth every frame', () => {

@@ -62,10 +62,10 @@ describe('Tiny Tails', () => {
     expect(config.orientation).toBe('any');
   });
 
-  it('offers 12 distinct creatures, each with its own personality, voice and four forms', () => {
-    expect(SPECIES).toHaveLength(12);
+  it('offers 15 distinct creatures, each with its own personality, voice and four forms', () => {
+    expect(SPECIES).toHaveLength(15);
     expect(new Set(SPECIES.map((s) => s.personality)).size).toBe(8);
-    expect(new Set(SPECIES.map((s) => `${s.voice.base}-${s.voice.style}`)).size).toBeGreaterThanOrEqual(11);
+    expect(new Set(SPECIES.map((s) => `${s.voice.base}-${s.voice.style}`)).size).toBeGreaterThanOrEqual(14);
     for (const s of SPECIES) expect(Object.keys(s.forms)).toHaveLength(4);
   });
 
@@ -209,11 +209,43 @@ describe('Tiny Tails', () => {
     expect(saved().played).toContain('stars');
   });
 
+  it('visits the garden: plant, wait, pick, and eat it', () => {
+    const clock = createFakeClock(T0);
+    const { saved, view, mock } = setup(petSave(), clock);
+    fireEvent.click(screen.getByRole('button', { name: /Go to the garden/ }));
+    expect(screen.getByRole('heading', { name: 'Garden' })).toBeInTheDocument();
+    expect(screen.getByText(/keeping warm indoors/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Plot 1: empty/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Strawberries/ }));
+    expect(saved().garden.plots[0]).toMatchObject({ crop: 'strawberry', at: T0 });
+    expect(screen.getByRole('button', { name: /Plot 1: Strawberries, 0% grown/ })).toBeDisabled();
+    view.unmount();
+    clock.advance(6 * HOUR);
+    render(<TinyTails sdk={mock.sdk} clock={clock} />);
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'While you were away' })).getByRole('button', { name: /Hello, Bean/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Hooray/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Go to the garden/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Plot 1: .*Pick/ }));
+    expect(saved().garden.basket.strawberry).toBe(2);
+    expect(screen.getByLabelText(/Basket: 2 Giant Strawberry/)).toBeInTheDocument();
+    expect(mock.errors).toEqual([]);
+  });
+
+  it('buys a whole room set from the shop', () => {
+    const { saved } = setup(petSave('pip', { coins: 500 }));
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    fireEvent.click(screen.getByRole('button', { name: /Shop/ }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Room' }));
+    fireEvent.click(screen.getByRole('button', { name: /Buy the Space Station set/ }));
+    expect(saved().room).toMatchObject({ wall: 'wall-space', bed: 'bed-rocket', window: 'win-space' });
+    expect(screen.getByRole('button', { name: /Space Station is in your room/ })).toBeDisabled();
+  });
+
   it('every screen in the menu opens without errors', () => {
     const { mock } = setup(petSave());
-    for (const name of ['Shop', 'Dress up', 'Decorate', 'Pet Book', 'Memories', 'Awards']) {
+    for (const name of ['Garden', 'Shop', 'Dress up', 'Decorate', 'Pet Book', 'Memories', 'Awards']) {
       fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
-      fireEvent.click(screen.getByRole('button', { name: new RegExp(name) }));
+      fireEvent.click(within(screen.getByRole('dialog', { name: 'Menu' })).getByRole('button', { name }));
       expect(screen.getByRole('button', { name: 'Back' })).toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     }

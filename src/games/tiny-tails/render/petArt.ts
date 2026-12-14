@@ -4,7 +4,7 @@ import type { FormId, Look, Stage, Wear } from '../engine/types';
 import { type Anchors, type Kit, type Pose, body, darken, ellipsePath, face, feet, fluffPath, formPalette, heartPath, lighten, makeKit, mix, part, stageProps, starPath } from './kit';
 
 /**
- * The twelve creatures, drawn with canvas paths (no image files). Each species has its own body
+ * The fifteen creatures, drawn with canvas paths (no image files). Each species has its own body
  * shape, ears/tails/horns/fins, face placement and grown-up form features. Stage changes the
  * proportions: babies are mostly head and eyes; adults gain their full features.
  */
@@ -72,19 +72,18 @@ const pip: SpeciesDraw = (k) => {
   feet(k, [-R * 0.45, R * 0.45], -3, 8, 5);
   body(k, fluffPath(0, cy, R, R * 0.96, 16, f === 'scamp' ? 4 : 2.2, k.t * 0.05), cy - R, 0);
   part(k, ellipsePath(0, cy + R * 0.38, R * 0.55, R * 0.42), k.pal.belly, null);
-  // head tuft
-  const tuft = f === 'star' ? '#FFD34D' : darken(k.pal.body, 0.08);
-  k.ctx.strokeStyle = tuft;
-  k.ctx.lineWidth = 3.5;
-  k.ctx.lineCap = 'round';
-  const tufts = f === 'scamp' ? 5 : lvl === 0 ? 1 : 3;
-  for (let i = 0; i < tufts; i++) {
-    const x = (i - (tufts - 1) / 2) * 5;
-    k.ctx.beginPath();
-    k.ctx.moveTo(x, cy - R + 2);
-    k.ctx.quadraticCurveTo(x + 6, cy - R - 10 - (f === 'sporty' ? 4 : 0), x + (f === 'sporty' ? 8 : 2), cy - R - 6);
-    k.ctx.stroke();
+  // head curl: one soft swoosh that grows out of the fur
+  const curl = f === 'star' ? '#FFD34D' : lighten(k.pal.body, 0.12);
+  const ch = (lvl === 0 ? 9 : 15) + (f === 'sporty' ? 5 : 0);
+  for (const [dx, h, lean] of (f === 'scamp' ? [[-9, 0.8, -8], [7, 0.85, 10], [0, 1, 4]] : [[-5, 0.62, -5], [0, 1, 7]]) as [number, number, number][]) {
+    part(k, (c) => {
+      c.moveTo(dx - 7, cy - R + 5);
+      c.quadraticCurveTo(dx - 7, cy - R - ch * h, dx + lean, cy - R - ch * h);
+      c.quadraticCurveTo(dx + 2, cy - R - ch * h * 0.45, dx + 7, cy - R + 5);
+      c.quadraticCurveTo(dx, cy - R + 9, dx - 7, cy - R + 5);
+    }, curl);
   }
+  part(k, ellipsePath(0, cy - R + 8, 11, 5), lighten(k.pal.body, 0.27), null);
   face(k, { cx: 0, eyeY: cy - 2, gap: R * 0.42, r: 6.5, mouthY: cy + 10, defaultMouth: 'w' });
   return { cx: 0, top: cy - R, headR: R * 0.75, eyeY: cy - 2, eyeGap: R * 0.42, eyeR: 6.5 * k.sp.eye, neckY: cy + R * 0.45, neckW: R * 0.8, w: R * 2.4, h: R * 2 + 20 };
 };
@@ -159,51 +158,71 @@ const bubbles: SpeciesDraw = (k) => {
 const mochi: SpeciesDraw = (k) => {
   const { lvl } = k.sp;
   const f = lvl >= 3 ? k.form : null;
-  const squish = 1 + wob(k, 1.6, 0.035) + k.pose.special * 0.1;
-  const W = (34 + lvl * 3) * squish * (f === 'scamp' ? 1.05 : 1);
-  const H = (f === 'sporty' ? 50 : 38 + lvl * 2) / squish;
+  const squish = 1 + wob(k, 1.6, 0.04) + k.pose.special * 0.12;
+  const W = (30 + lvl * 3) * squish;
+  const H = (f === 'sporty' ? 58 : 45 + lvl * 3) / squish;
   const top = -H;
-  // nub ears
+  const lean = f === 'scamp' ? 5 : 0;
   for (const side of [-1, 1]) {
-    const lop = f === 'scamp' && side === 1 ? 6 : 0;
-    part(k, ellipsePath(side * W * 0.5, top + 6 + lop, 7, 6 + lvl, side * 0.4), k.pal.body);
-    part(k, ellipsePath(side * W * 0.5, top + 7 + lop, 3.5, 3, side * 0.4), k.pal.accent, null);
+    const lop = f === 'scamp' && side === 1 ? 5 : 0;
+    part(k, ellipsePath(side * W * 0.52 + lean, top + 7 + lop, 8, 9, side * 0.5), k.pal.body);
+    part(k, ellipsePath(side * W * 0.52 + lean, top + 8 + lop, 4, 5, side * 0.5), lighten(k.pal.accent, 0.25), null);
   }
-  feet(k, [-W * 0.5, W * 0.5], -2, 7, 4);
-  const lean = f === 'scamp' ? 6 : 0;
+  feet(k, [-W * 0.42, W * 0.42], -2, 8, 4.5);
+  // a plump dumpling: widest low down, sagging softly over its feet
   body(k, (c) => {
-    c.moveTo(-W, -4);
-    c.bezierCurveTo(-W - 2, top + H * 0.15, -W * 0.55 + lean, top - 2, lean, top);
-    c.bezierCurveTo(W * 0.55 + lean, top - 2, W + 2, top + H * 0.15, W, -4);
-    c.quadraticCurveTo(W, 0, W - 6, 0);
-    c.lineTo(-W + 6, 0);
-    c.quadraticCurveTo(-W, 0, -W, -4);
+    c.moveTo(lean, top);
+    c.bezierCurveTo(W * 0.62 + lean, top, W * 0.86, top + H * 0.3, W * 1.04, -H * 0.36);
+    c.bezierCurveTo(W * 1.2, -H * 0.04, W * 0.9, -1, W * 0.5, -1);
+    c.quadraticCurveTo(0, 1.5, -W * 0.5, -1);
+    c.bezierCurveTo(-W * 0.9, -1, -W * 1.2, -H * 0.04, -W * 1.04, -H * 0.36);
+    c.bezierCurveTo(-W * 0.86, top + H * 0.3, -W * 0.62 + lean, top, lean, top);
     c.closePath();
   }, top, 0);
-  if (f === 'star') {
-    // blossom on top
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * TAU + k.t * 0.2;
-      part(k, ellipsePath(Math.cos(a) * 5, top - 4 + Math.sin(a) * 5, 4.5, 4.5), '#FFC1D6', '#D9708F', 1.4);
+  // a dusting of rice flour
+  k.ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  for (const [x, y, r] of [[-0.3, 0.1, 1.5], [0.16, 0.08, 1.2], [0.34, 0.17, 1.6], [-0.18, 0.2, 1.1]]) {
+    k.ctx.beginPath();
+    k.ctx.arc(x * W + lean, top + H * y, r, 0, TAU);
+    k.ctx.fill();
+  }
+  // a sakura petal on the forehead (a whole flower in its Star form)
+  const petals = f === 'star' ? 5 : 1;
+  for (let i = 0; i < petals; i++) {
+    const a = (i / petals) * TAU - Math.PI / 2;
+    const d = petals > 1 ? 5 : 0;
+    part(k, ellipsePath(lean + Math.cos(a) * d, top + (petals > 1 ? -3 : 8) + Math.sin(a) * d, 4.4, 3.4, a), lighten(k.pal.accent, 0.35), petals > 1 ? k.pal.accent : null, 1.3);
+  }
+  if (petals > 1) part(k, ellipsePath(lean, top - 3, 2.6, 2.6), '#FFE27A', null);
+  const ey = top + H * 0.5;
+  face(k, { cx: lean * 0.5, eyeY: ey, gap: W * 0.38, r: 5.8, mouthY: ey + 9, defaultMouth: 'smile' });
+  // sleepy by nature, but contented: soft lids that droop at the outer corners
+  if (k.pose.expr === 'normal' && !k.pose.asleep && k.pose.blink < 0.3 && f !== 'sporty') {
+    const r = 5.8 * k.sp.eye;
+    for (const side of [-1, 1]) {
+      const ex = lean * 0.5 + side * W * 0.38;
+      k.ctx.save();
+      k.ctx.beginPath();
+      k.ctx.moveTo(ex + side * r * 1.5, ey + r * 0.1);
+      k.ctx.quadraticCurveTo(ex, ey - r * 0.75, ex - side * r * 1.5, ey - r * 0.85);
+      k.ctx.lineTo(ex - side * r * 1.5, ey - r * 2);
+      k.ctx.lineTo(ex + side * r * 1.5, ey - r * 2);
+      k.ctx.clip();
+      k.ctx.fillStyle = lighten(k.pal.body, 0.1);
+      k.ctx.beginPath();
+      k.ctx.ellipse(ex, ey, r * 1.02, r * 1.12, 0, 0, TAU);
+      k.ctx.fill();
+      k.ctx.restore();
+      k.ctx.strokeStyle = darken(k.pal.line, 0.4);
+      k.ctx.lineWidth = 2;
+      k.ctx.lineCap = 'round';
+      k.ctx.beginPath();
+      k.ctx.moveTo(ex + side * r * 1.15, ey - r * 0.02);
+      k.ctx.quadraticCurveTo(ex + side * r * 0.1, ey - r * 0.75, ex - side * r * 0.85, ey - r * 0.6);
+      k.ctx.stroke();
     }
-    part(k, ellipsePath(0, top - 4, 3, 3), '#FFE27A', null);
   }
-  if (f === 'dreamy') {
-    k.ctx.fillStyle = '#FFE27A';
-    k.ctx.beginPath();
-    k.ctx.arc(-W * 0.45, top + H * 0.3, 5, 0, TAU);
-    k.ctx.fill();
-    k.ctx.fillStyle = k.pal.body;
-    k.ctx.beginPath();
-    k.ctx.arc(-W * 0.45 + 2.5, top + H * 0.3 - 1.5, 4.2, 0, TAU);
-    k.ctx.fill();
-  }
-  if (f === 'sporty') {
-    part(k, (c) => c.rect(-W * 0.85, top + 9, W * 1.7, 5), '#FF6F6F', null);
-  }
-  const ey = top + H * 0.48;
-  face(k, { cx: lean * 0.5, eyeY: ey, gap: W * 0.36, r: 5.5, mouthY: ey + 9, droopy: f !== 'sporty' });
-  return { cx: lean * 0.5, top, headR: W * 0.55, eyeY: ey, eyeGap: W * 0.36, eyeR: 5.5 * k.sp.eye, neckY: ey + 14, neckW: W * 0.85, w: W * 2, h: H };
+  return { cx: lean * 0.5, top, headR: W * 0.55, eyeY: ey, eyeGap: W * 0.38, eyeR: 5.8 * k.sp.eye, neckY: ey + 15, neckW: W * 0.9, w: W * 2.2, h: H };
 };
 
 // ---- 4. Sprout: forest bulb with leaves --------------------------------------------------------
@@ -345,84 +364,84 @@ const fizz: SpeciesDraw = (k) => {
 const pebble: SpeciesDraw = (k) => {
   const { lvl } = k.sp;
   const f = lvl >= 3 ? k.form : null;
-  const W = 32 + lvl * 3;
-  const H = 30 + lvl * 3;
-  const base = -8;
+  const W = 31 + lvl * 3;
+  const H = 42 + lvl * 4;
+  const base = -7;
+  const top = base - H;
   const shy = k.pose.shy;
-  // legs
-  feet(k, [-W * 0.6, -W * 0.22, W * 0.22, W * 0.6], -4, 6.5 * (1 - shy * 0.6), 5 * (1 - shy * 0.5), lighten(k.pal.body, 0.25));
-  const headR = 15 + lvl;
-  const hy = base - 8 + shy * 14;
-  const drawHead = () => {
-    part(k, ellipsePath(0, hy, headR, headR * 0.9 * (1 - shy * 0.4)), lighten(k.pal.belly, 0.05));
-    if (shy < 0.6) face(k, { cx: 0, eyeY: hy - 2, gap: headR * 0.45, r: 4.8, mouthY: hy + 6 });
-  };
-  if (shy > 0.5) drawHead();
-  const shellTop = base - H;
-  body(k, (c) => {
-    c.moveTo(-W, base);
-    c.bezierCurveTo(-W, shellTop + H * 0.2, -W * 0.6, shellTop, 0, shellTop);
-    c.bezierCurveTo(W * 0.6, shellTop, W, shellTop + H * 0.2, W, base);
-    c.quadraticCurveTo(0, base + 6, -W, base);
+  const headR = 18 + lvl * 1.4;
+  const hy = base - 12 + shy * 12;
+  feet(k, [-W * 0.62, W * 0.62], -4, 8 * (1 - shy * 0.5), 5.5 * (1 - shy * 0.4), lighten(k.pal.belly, 0.1));
+  part(k, ellipsePath(W * 0.98, base - 4, 7 * (1 - shy), 3.6, 0.35), lighten(k.pal.belly, 0.05));
+  const shell = (c: CanvasRenderingContext2D) => {
+    c.moveTo(-W, base - 4);
+    c.bezierCurveTo(-W * 1.08, top + H * 0.28, -W * 0.62, top, 0, top);
+    c.bezierCurveTo(W * 0.62, top, W * 1.08, top + H * 0.28, W, base - 4);
+    c.quadraticCurveTo(W * 0.9, base + 2, W * 0.7, base + 2);
+    c.lineTo(-W * 0.7, base + 2);
+    c.quadraticCurveTo(-W * 0.9, base + 2, -W, base - 4);
     c.closePath();
-  }, shellTop, base);
-  // shell bands
-  k.ctx.strokeStyle = darken(k.pal.body, 0.25);
-  k.ctx.lineWidth = 2;
-  for (let i = 1; i <= 2 + Math.min(lvl, 2); i++) {
-    const y = shellTop + (H * i) / (3 + Math.min(lvl, 2));
-    const w = W * Math.sqrt(1 - Math.pow((y - base) / H, 2)) * 0.98;
-    k.ctx.beginPath();
-    k.ctx.moveTo(-w, y + 3);
-    k.ctx.quadraticCurveTo(0, y - 3, w, y + 3);
-    k.ctx.stroke();
+  };
+  body(k, shell, top, base);
+  // rounded stone plates, like a cobbled path
+  k.ctx.save();
+  k.ctx.beginPath();
+  shell(k.ctx);
+  k.ctx.clip();
+  const plate = (x: number, y: number, rx: number, ry: number, r: number, tone: number) => part(k, ellipsePath(x * W, top + y * H, rx * W, ry * H, r), tone > 0 ? lighten(k.pal.body, tone) : darken(k.pal.body, -tone), mix(k.pal.line, k.pal.body, 0.35), 1.5);
+  plate(0, 0.17, 0.3, 0.14, 0, 0.3);
+  plate(-0.56, 0.28, 0.23, 0.17, -0.7, 0.12);
+  plate(0.56, 0.28, 0.23, 0.17, 0.7, 0.04);
+  plate(-0.84, 0.64, 0.17, 0.22, -0.15, 0.2);
+  plate(0.84, 0.64, 0.17, 0.22, 0.15, -0.05);
+  if (f === 'dreamy') part(k, fluffPath(-W * 0.25, top + 5, W * 0.6, 7, 11, 2), '#8ACB74', '#4F8A42', 1.4);
+  k.ctx.restore();
+  if (f === 'dreamy' || (lvl > 0 && !f)) {
+    // a tiny flower growing in a crack
+    const fx = W * 0.3;
+    const fy = top + 1;
+    for (let i = 0; i < 5; i++) part(k, ellipsePath(fx + Math.cos((i / 5) * TAU) * 3.4, fy + Math.sin((i / 5) * TAU) * 3.4, 2.7, 2.7), '#FFFFFF', '#C9B6D9', 0.9);
+    part(k, ellipsePath(fx, fy, 2, 2), '#FFD34D', null);
   }
-  if (f === 'sporty') {
-    for (let i = -2; i <= 2; i++) {
-      part(k, (c) => {
-        const x = i * 10;
-        const y = shellTop + Math.abs(i) * 3 + 2;
-        c.moveTo(x - 5, y + 2);
-        c.lineTo(x, y - 9);
-        c.lineTo(x + 5, y + 2);
-        c.closePath();
-      }, darken(k.pal.body, 0.15));
-    }
-  }
-  if (f === 'star') {
-    part(k, (c) => {
-      c.moveTo(0, shellTop - 12);
-      c.lineTo(7, shellTop - 4);
-      c.lineTo(0, shellTop + 4);
-      c.lineTo(-7, shellTop - 4);
-      c.closePath();
-    }, '#8EF0FF', '#2E8CA8', 1.6);
-  }
-  if (f === 'dreamy') {
-    part(k, fluffPath(-6, shellTop + 4, 16, 6, 9, 2), '#7CC46A', '#3E7E2A', 1.4);
-    part(k, ellipsePath(6, shellTop - 4, 3, 3), '#FFFFFF', null);
-    part(k, ellipsePath(6, shellTop - 4, 1.5, 1.5), '#FFD34D', null);
-  }
-  if (f === 'scamp') {
-    k.ctx.fillStyle = '#FFF6E9';
-    k.ctx.beginPath();
-    k.ctx.moveTo(W * 0.5, shellTop + 6);
-    k.ctx.lineTo(W * 0.62, shellTop + 14);
-    k.ctx.lineTo(W * 0.42, shellTop + 13);
-    k.ctx.closePath();
-    k.ctx.fill();
-  }
-  if (shy <= 0.5) drawHead();
-  else {
-    // peeking eyes from the shell
-    k.ctx.fillStyle = darken(k.pal.line, 0.5);
+  if (f === 'sporty') for (let i = -2; i <= 2; i++) part(k, (c) => {
+    const x = i * 12, y = top + Math.abs(i) * 4 + 2;
+    c.moveTo(x - 6, y + 3);
+    c.quadraticCurveTo(x - 1, y - 2, x, y - 10);
+    c.quadraticCurveTo(x + 1, y - 2, x + 6, y + 3);
+    c.closePath();
+  }, k.pal.accent);
+  if (f === 'star') part(k, (c) => {
+    c.moveTo(0, top - 13);
+    c.lineTo(8, top - 4);
+    c.lineTo(0, top + 6);
+    c.lineTo(-8, top - 4);
+    c.closePath();
+  }, '#8EF0FF', '#2E8CA8', 1.6);
+  if (f === 'scamp') part(k, (c) => {
+    c.moveTo(W * 0.42, top + 4);
+    c.lineTo(W * 0.66, top + 15);
+    c.lineTo(W * 0.46, top + 14);
+    c.closePath();
+  }, '#FFF6E9', null);
+  if (shy <= 0.5) {
+    part(k, ellipsePath(0, hy, headR * 1.08, headR * (1 - shy * 0.4)), k.pal.belly);
+    for (const side of [-1, 1]) part(k, ellipsePath(side * 9, base + 3, 6, 4), k.pal.belly);
+    face(k, { cx: 0, eyeY: hy - 2, gap: headR * 0.5, r: 6, mouthY: hy + 7 });
+  } else {
+    part(k, ellipsePath(0, base - 6, headR * 0.95, headR * 0.5), darken(k.pal.body, 0.45), null);
+    k.ctx.fillStyle = '#FFFFFF';
     for (const side of [-1, 1]) {
       k.ctx.beginPath();
-      k.ctx.ellipse(side * 6, base - 3, 2.2, 2.2 * (1 - k.pose.blink), 0, 0, TAU);
+      k.ctx.ellipse(side * 7, base - 6, 5, 5.4 * (1 - k.pose.blink), 0, 0, TAU);
       k.ctx.fill();
+      k.ctx.fillStyle = darken(k.pal.line, 0.5);
+      k.ctx.beginPath();
+      k.ctx.ellipse(side * 7, base - 5.4, 3.2, 3.8 * (1 - k.pose.blink), 0, 0, TAU);
+      k.ctx.fill();
+      k.ctx.fillStyle = '#FFFFFF';
     }
   }
-  return { cx: 0, top: shellTop, headR: W * 0.55, eyeY: hy - 2, eyeGap: headR * 0.45, eyeR: 4.8 * k.sp.eye, neckY: base - 2, neckW: W * 0.6, w: W * 2, h: H + 14 };
+  return { cx: 0, top, headR: W * 0.55, eyeY: hy - 2, eyeGap: headR * 0.5, eyeR: 6 * k.sp.eye, neckY: base - 1, neckW: W * 0.6, w: W * 2.1, h: H + 14 };
 };
 
 // ---- 7. Luna: floating moon-glow with crescent ears ------------------------------------------
@@ -574,54 +593,50 @@ const nibbles: SpeciesDraw = (k) => {
 const wiggles: SpeciesDraw = (k) => {
   const { lvl } = k.sp;
   const f = lvl >= 3 ? k.form : null;
-  const segs = f === 'sporty' ? 6 : f === 'scamp' ? 3 : 2 + Math.min(lvl, 2) + (lvl >= 3 ? 2 : 0);
-  const r = 11 + lvl * 1.2;
-  const headR = r * 1.45;
-  const wave = (i: number) => (k.pose.calm ? 1.5 : 3.5 + k.pose.special * 4) * Math.sin(k.t * 4 - i * 0.9);
-  const totalW = segs * r * 1.55 + headR;
-  const startX = -totalW / 2 + r;
-  const pts: [number, number][] = [];
-  for (let i = 0; i < segs; i++) pts.push([startX + i * r * 1.55, -r - 3 + wave(i) * (i % 2 ? 1 : -1) * 0.6 - (i === segs - 1 ? 2 : 0)]);
-  const hx = startX + segs * r * 1.55 + headR * 0.3;
-  const hy = -headR - 6 + wave(segs) * 0.5;
-  if (f === 'star') {
-    // butterfly wings on the middle
-    const [wx, wy] = pts[Math.floor(segs / 2)];
-    const flap = 0.75 + 0.25 * Math.sin(k.t * 6);
-    for (const side of [-1, 1]) {
-      part(k, ellipsePath(wx + side * 10 * flap, wy - r - 8, 12 * flap, 9, side * 0.5), mix(k.pal.accent, '#FFFFFF', 0.25), k.pal.line, 1.6);
-    }
+  const segs = f === 'sporty' ? 5 : f === 'scamp' ? 2 : 2 + Math.min(lvl, 2);
+  const r = 13 + lvl * 1.3;
+  const headR = r * 1.6;
+  const wave = (i: number) => (k.pose.calm ? 1 : 2.6 + k.pose.special * 4) * Math.sin(k.t * 4 - i * 0.9);
+  const gap = r * 1.32;
+  const total = segs * gap + headR;
+  const x0 = -total / 2 + r * 0.7;
+  const hx = x0 + segs * gap + headR * 0.15;
+  const hy = -headR - 9 + wave(segs) * 0.5;
+  const tint = [k.pal.body, lighten(k.pal.accent, 0.35)];
+  if (f === 'star') for (const side of [-1, 1]) {
+    const wx = x0 + gap * 1.5;
+    part(k, ellipsePath(wx + side * 12, -r * 2.5, 13 * (0.8 + 0.2 * Math.sin(k.t * 6)), 15, side * 0.6), lighten(k.pal.accent, 0.3));
   }
-  pts.forEach(([x, y], i) => {
-    // feet
+  // tail to neck, each round tucked behind the next and getting bigger
+  for (let i = 0; i < segs; i++) {
+    const s = r * (0.74 + (0.26 * i) / Math.max(1, segs - 1));
+    const x = x0 + i * gap;
+    const y = -s - 4 + wave(i) * 0.8 - Math.abs(wave(i)) * 0.4;
     const lift = k.pose.walk ? Math.max(0, Math.sin(k.pose.walk * TAU + i)) * 3 : 0;
-    if (f === 'sporty' || i % 2 === 0) part(k, ellipsePath(x, -2 - lift, 3.5, 2.5), darken(k.pal.body, 0.15), null);
-    part(k, ellipsePath(x, y, r, r * 0.95), i % 2 ? k.pal.body : mix(k.pal.body, k.pal.accent, 0.25));
-    k.ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    for (const dx of [-0.35, 0.4]) part(k, ellipsePath(x + dx * s, -2.4 - lift, 3.8, 3), k.pal.accent);
+    part(k, ellipsePath(x, y, s, s * 0.97), tint[i % 2]);
+    k.ctx.fillStyle = 'rgba(255,255,255,0.5)';
     k.ctx.beginPath();
-    k.ctx.ellipse(x - r * 0.3, y - r * 0.35, r * 0.35, r * 0.2, -0.4, 0, TAU);
+    k.ctx.ellipse(x - s * 0.35, y - s * 0.42, s * 0.26, s * 0.15, -0.5, 0, TAU);
     k.ctx.fill();
-  });
-  if (f === 'dreamy') {
-    // cocoon scarf around the neck
-    part(k, ellipsePath(hx - headR * 0.7, hy + headR * 0.6, headR * 0.6, headR * 0.45, 0.4), '#E9E0FF', '#8E80D0', 1.6);
   }
-  // antennae
+  if (f === 'dreamy') part(k, ellipsePath(hx - headR * 0.6, hy + headR * 0.7, headR * 0.7, headR * 0.4, 0.4), '#E9E0FF', '#8E80D0', 1.6);
   for (const side of [-1, 1]) {
-    const ax = hx + side * headR * 0.35;
-    const ay = hy - headR * 0.85;
+    const ax = hx + side * headR * 0.34;
+    const ay = hy - headR * 0.86;
     const bend = wob(k, 3, 3, side);
-    k.ctx.strokeStyle = k.pal.line;
-    k.ctx.lineWidth = 2;
+    k.ctx.strokeStyle = mix(k.pal.line, k.pal.body, 0.2);
+    k.ctx.lineWidth = 2.6;
+    k.ctx.lineCap = 'round';
     k.ctx.beginPath();
     k.ctx.moveTo(ax, ay);
-    k.ctx.quadraticCurveTo(ax + side * 4 + bend, ay - 10, ax + side * 7, ay - 14 - lvl * 2);
+    k.ctx.quadraticCurveTo(ax + side + bend, ay - 11, ax + side * 8 + bend, ay - 15);
     k.ctx.stroke();
-    part(k, ellipsePath(ax + side * 7, ay - 15 - lvl * 2, 3.5, 3.5), k.pal.accent, k.pal.line, 1.4);
+    part(k, ellipsePath(ax + side * 9 + bend, ay - 17, 4.6, 4.6), k.pal.accent);
   }
-  body(k, ellipsePath(hx, hy, headR, headR * 0.95), hy - headR, hy + headR);
-  face(k, { cx: hx, eyeY: hy - 1, gap: headR * 0.4, r: 5.5, mouthY: hy + 9 });
-  return { cx: hx, top: hy - headR, headR: headR * 0.7, eyeY: hy - 1, eyeGap: headR * 0.4, eyeR: 5.5 * k.sp.eye, neckY: hy + headR * 0.75, neckW: headR * 0.8, w: totalW + r, h: -hy + headR + 14 };
+  body(k, ellipsePath(hx, hy, headR, headR * 0.96), hy - headR, hy + headR);
+  face(k, { cx: hx, eyeY: hy, gap: headR * 0.42, r: 6.6, mouthY: hy + 10 });
+  return { cx: hx, top: hy - headR, headR: headR * 0.7, eyeY: hy, eyeGap: headR * 0.42, eyeR: 6.6 * k.sp.eye, neckY: hy + headR * 0.78, neckW: headR * 0.7, w: total + r, h: -hy + headR + 14 };
 };
 
 // ---- 10. Clover: woodland fawn with leafy ears ------------------------------------------------
@@ -852,12 +867,17 @@ const marshmallow: SpeciesDraw = (k) => {
       c.moveTo(x * s + r * s, cy + y * s);
       c.arc(x * s, cy + y * s, r * s, 0, TAU);
     }
-  }, cy - 34 * s, cy + 24 * s, f === 'scamp' ? mix(k.pal.body, '#C9CEDA', 0.4) : k.pal.body);
+  }, cy - 34 * s, cy + 24 * s, f === 'scamp' ? mix(k.pal.body, '#C9CEDA', 0.4) : k.pal.body, false);
   // cover inner outlines with a soft fill so it reads as one cloud
   k.ctx.fillStyle = f === 'scamp' ? mix(k.pal.body, '#C9CEDA', 0.4) : k.pal.body;
   for (const [x, y, r] of puffs) {
+    const pg = k.ctx.createRadialGradient(x * s - r * s * 0.3, cy + y * s - r * s * 0.4, 2, x * s, cy + y * s, r * s * 1.15);
+    pg.addColorStop(0, lighten(k.pal.body, 0.5));
+    pg.addColorStop(0.6, k.pal.body);
+    pg.addColorStop(1, mix(k.pal.body, k.pal.accent, 0.22));
+    k.ctx.fillStyle = pg;
     k.ctx.beginPath();
-    k.ctx.arc(x * s, cy + y * s, r * s - 2, 0, TAU);
+    k.ctx.arc(x * s, cy + y * s, r * s - 1.4, 0, TAU);
     k.ctx.fill();
   }
   // little feet
@@ -884,7 +904,252 @@ const marshmallow: SpeciesDraw = (k) => {
   return { cx: 0, top: cy - 34 * s, headR: 18 * s, eyeY: ey, eyeGap: 11 * s, eyeR: 5.6 * k.sp.eye, neckY: cy + 14 * s, neckW: 22 * s, w: 80 * s, h: 64 * s + float };
 };
 
-export const SPECIES_ART: Record<string, SpeciesDraw> = { pip, bubbles, mochi, sprout, fizz, pebble, luna, nibbles, wiggles, clover, spark, marshmallow };
+// ---- 13-15. Swirl, Ember and Flap ------------------------------------------------------------------
+
+const swirl: SpeciesDraw = (k) => {
+  const { lvl } = k.sp;
+  const f = lvl >= 3 ? k.form : null;
+  const s = 0.82 + lvl * 0.06;
+  const c = k.ctx;
+  const cone = f === 'dreamy' ? '#B9A6F2' : k.pal.accent;
+  // foot
+  part(k, (p) => {
+    p.moveTo(-40 * s, -2);
+    p.quadraticCurveTo(-30 * s, -13, 0, -13);
+    p.lineTo(26 * s, -13);
+    p.quadraticCurveTo(38 * s, -8, 34 * s, -1);
+    p.quadraticCurveTo(0, 2, -40 * s, -2);
+  }, k.pal.body);
+  // scoop shell: three stacked swirls, sprinkles and a cherry
+  const sway = wob(k, 1.5, 1.5);
+  const scoops = [[0, 25, 15], [1, 19, 13], [2, 12, 11]].slice(0, f === 'scamp' ? 2 : 3);
+  for (const [i, w, h] of scoops) {
+    const x = (-11 + (f === 'scamp' ? i * 7 : 0)) * s + sway * i * 0.4;
+    const y = -20 * s - i * 14 * s;
+    part(k, (p) => {
+      p.moveTo(x - w * s, y + h * 0.35 * s);
+      p.bezierCurveTo(x - (w + 5) * s, y - h * 0.9 * s, x + (w + 3) * s, y - h * 1.2 * s, x + w * s, y + h * 0.35 * s);
+      p.bezierCurveTo(x + w * 0.6 * s, y + h * s, x - w * 0.6 * s, y + h * s, x - w * s, y + h * 0.35 * s);
+    }, i % 2 ? lighten(cone, 0.55) : cone);
+  }
+  if (f === 'scamp') for (const [x, y, l] of [[-27, -17, 8], [-12, -14, 11], [6, -17, 7]]) part(k, ellipsePath(x * s, y * s, 3.2, l * 0.7), cone, null);
+  for (const [x, y, col] of [[-26, -24, '#FFE27A'], [-5, -27, '#8EDBFF'], [-17, -38, '#FF8A5C'], [-3, -40, '#7C8CF0'], [-13, -53, '#8EDBFF']] as [number, number, string][]) {
+    if (f === 'scamp' && y < -35) continue;
+    c.save();
+    c.translate(x * s + sway * 0.4, y * s);
+    c.rotate(x);
+    c.fillStyle = col;
+    c.fillRect(-2.8, -1, 5.6, 2);
+    c.restore();
+  }
+  const tx = -10 * s + sway;
+  if (f === 'star') {
+    c.fillStyle = '#FFD34D';
+    c.strokeStyle = '#B9853A';
+    c.lineWidth = 1.8;
+    starPath(c, tx, -65 * s, 10, true);
+    c.stroke();
+  } else if (f === 'dreamy') {
+    part(k, (p) => {
+      p.arc(tx, -65 * s, 8, 0.5, 4.6);
+      p.arc(tx + 4, -67 * s, 6.4, 4.3, 0.9, true);
+      p.closePath();
+    }, '#FFE9A0', '#8E80D0', 1.6);
+  } else if (f === 'sporty') {
+    c.strokeStyle = k.pal.line;
+    c.lineWidth = 2.2;
+    c.beginPath();
+    c.moveTo(tx, -56 * s);
+    c.lineTo(tx, -84 * s);
+    c.stroke();
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) {
+      c.fillStyle = (i + j) % 2 ? '#FFFFFF' : '#4A3F66';
+      c.fillRect(tx - 18 + i * 4.5, -84 * s + j * 4.2 + wob(k, 5, 0.8, i), 4.6, 4.3);
+    }
+  } else if (f !== 'scamp') part(k, ellipsePath(tx, -62 * s, 5, 5), '#FF5C6E');
+  // head with eye stalks
+  const hx = 22 * s;
+  const hy = -26 * s + wob(k, 1.8, 1);
+  for (const side of [-1, 1]) {
+    const b = wob(k, 2.4, 1.6, side);
+    c.strokeStyle = mix(k.pal.line, k.pal.body, 0.2);
+    c.lineWidth = 2.6;
+    c.lineCap = 'round';
+    c.beginPath();
+    c.moveTo(hx + side * 6, hy - 12);
+    c.quadraticCurveTo(hx + side * 7, hy - 20, hx + side * 10 + b, hy - 24);
+    c.stroke();
+    part(k, ellipsePath(hx + side * 10 + b, hy - 26, 4, 4), k.pal.accent);
+  }
+  body(k, ellipsePath(hx, hy, 19 * s, 18 * s), hy - 18 * s, hy + 18 * s);
+  face(k, { cx: hx, eyeY: hy, gap: 8.5 * s, r: 5.8, mouthY: hy + 8 });
+  return { cx: hx, top: hy - 18 * s, headR: 12 * s, eyeY: hy, eyeGap: 8.5 * s, eyeR: 5.8 * k.sp.eye, neckY: hy + 14 * s, neckW: 13 * s, w: 80 * s, h: 70 * s };
+};
+
+const ember: SpeciesDraw = (k) => {
+  const { lvl } = k.sp;
+  const f = lvl >= 3 ? k.form : null;
+  const s = 0.82 + lvl * 0.06;
+  const c = k.ctx;
+  const R = 27 * s;
+  const cy = -33 * s;
+  // tail ending in a candle flame
+  const tw = wob(k, 2, 3);
+  const fx = R * 1.75 + tw;
+  part(k, (p) => {
+    p.moveTo(R * 0.5, -6);
+    p.bezierCurveTo(R * 1.3, 0, R * 1.95, -6, fx + 2, -22 * s);
+    p.bezierCurveTo(R * 1.5, -14, R * 1.2, -16, R * 0.7, -22 * s);
+    p.closePath();
+  }, k.pal.body);
+  const fl = 1 + 0.14 * Math.sin(k.t * 9) * (k.pose.calm ? 0.3 : 1);
+  const flame = f === 'dreamy' ? ['#7C9CFF', '#B5D6FF', '#FFFFFF'] : f === 'star' ? ['#FFB52E', '#FFE27A', '#FFFFFF'] : ['#FF8A3D', '#FFD75E', '#FFFBE0'];
+  const big = f === 'star' ? 1.35 : f === 'scamp' ? 0.6 : 1;
+  if (f === 'scamp') for (let i = 0; i < 3; i++) {
+    const a = (k.t * 0.4 + i / 3) % 1;
+    part(k, ellipsePath(fx + Math.sin(i + k.t) * 3, (-34 - a * 26) * s, 3 + a * 4, 3 + a * 4), `rgba(170,160,180,${0.5 * (1 - a)})`, null);
+  }
+  for (const [w, h, col] of [[9 * big, 23 * big, flame[0]], [5.5 * big, 14 * big, flame[1]], [2.6 * big, 7 * big, flame[2]]] as [number, number, string][]) {
+    c.fillStyle = col;
+    c.beginPath();
+    c.moveTo(fx, (-22 - h * fl) * s);
+    c.bezierCurveTo(fx + w * s, (-25 - h * 0.35) * s, fx + w * s, -19 * s, fx, -19 * s);
+    c.bezierCurveTo(fx - w * s, -19 * s, fx - w * s, (-25 - h * 0.35) * s, fx, (-22 - h * fl) * s);
+    c.fill();
+  }
+  // wings
+  const beat = wob(k, k.pose.special > 0 ? 14 : 2.2, 0.16);
+  for (const side of [-1, 1]) {
+    c.save();
+    c.translate(side * R * 0.75, cy - 4);
+    c.rotate(side * (beat - 0.1));
+    const span = f === 'sporty' ? 1.4 : f === 'scamp' && side > 0 ? 0.75 : 1;
+    c.scale(span, span);
+    part(k, (p) => {
+      p.moveTo(0, 6);
+      p.quadraticCurveTo(side * 10, -20, side * 27, -20);
+      p.quadraticCurveTo(side * 24, -11, side * 27, -4);
+      p.quadraticCurveTo(side * 19, -4, side * 16, 4);
+      p.quadraticCurveTo(side * 9, 1, 0, 10);
+      p.closePath();
+    }, lighten(k.pal.accent, 0.25));
+    c.restore();
+  }
+  // little horns
+  for (const side of [-1, 1]) part(k, (p) => {
+    p.moveTo(side * R * 0.34, cy - R * 0.8);
+    const tip = f === 'scamp' && side > 0 ? 1.02 : f === 'sporty' ? 1.5 : 1.36;
+    p.quadraticCurveTo(side * R * 0.46, cy - R * (tip - 0.06), side * R * (f === 'scamp' && side > 0 ? 1.1 : 0.82), cy - R * tip);
+    p.quadraticCurveTo(side * R * 0.84, cy - R * 0.95, side * R * 0.72, cy - R * 0.55);
+    p.closePath();
+  }, '#FFF1D0');
+  for (let i = 0; i < 3; i++) part(k, (p) => {
+    const y = cy - R + 2;
+    p.moveTo((i - 1) * 6 - 4, y + 3);
+    p.quadraticCurveTo((i - 1) * 7, y - (i === 1 ? 15 : 8) * (f === 'star' ? 1.5 : 1), (i - 1) * 6 + 4, y + 3);
+    p.closePath();
+  }, f === 'star' ? '#FFD34D' : k.pal.accent);
+  feet(k, [-R * 0.48, R * 0.48], -3, 9, 5.5);
+  body(k, (p) => {
+    p.moveTo(0, cy - R);
+    p.bezierCurveTo(R * 1.15, cy - R, R * 1.2, cy + R * 0.1, R * 0.95, cy + R * 0.55);
+    p.bezierCurveTo(R * 0.8, -2, -R * 0.8, -2, -R * 0.95, cy + R * 0.55);
+    p.bezierCurveTo(-R * 1.2, cy + R * 0.1, -R * 1.15, cy - R, 0, cy - R);
+    p.closePath();
+  }, cy - R, 0);
+  part(k, ellipsePath(0, cy + R * 0.66, R * 0.54, R * 0.38), k.pal.belly, null);
+  c.strokeStyle = darken(k.pal.belly, 0.12);
+  c.lineWidth = 1.6;
+  for (const dy of [0.72, 0.9]) {
+    c.beginPath();
+    c.arc(0, cy + R * (dy - 0.5), R * 0.5, 0.3 * Math.PI, 0.7 * Math.PI);
+    c.stroke();
+  }
+  face(k, { cx: 0, eyeY: cy - 2, gap: R * 0.44, r: 6.5, mouthY: cy + 9, defaultMouth: 'smile' });
+  if (f === 'dreamy') {
+    c.fillStyle = '#FFF3C4';
+    starPath(c, 0, cy - R * 0.6, 4.5, true);
+  }
+  // one tiny fang
+  c.fillStyle = '#fff';
+  c.beginPath();
+  c.moveTo(1.6, cy + 10.2);
+  c.lineTo(4.4, cy + 9.4);
+  c.lineTo(3.6, cy + 12.6);
+  c.fill();
+  return { cx: 0, top: cy - R, headR: R * 0.75, eyeY: cy - 2, eyeGap: R * 0.44, eyeR: 6.5 * k.sp.eye, neckY: cy + R * 0.48, neckW: R * 0.8, w: R * 3, h: R * 2.6 };
+};
+
+const flap: SpeciesDraw = (k) => {
+  const { lvl } = k.sp;
+  const f = lvl >= 3 ? k.form : null;
+  const s = 0.82 + lvl * 0.06;
+  const c = k.ctx;
+  const R = 29 * s;
+  const tuft = f === 'sporty' ? 1.62 : 1.42;
+  const cy = -R - 4;
+  const open = k.pose.special;
+  const wing = (side: number) => {
+    c.save();
+    c.translate(side * R * 0.86, cy - R * 0.08);
+    c.rotate(side * (-open * 1.75 + wob(k, 1.6, 0.05)));
+    if (f === 'sporty') c.scale(1.12, 1.2);
+    part(k, (p) => {
+      p.moveTo(-side * 3, -R * 0.2);
+      p.bezierCurveTo(side * R * 0.42, -R * 0.1, side * R * 0.36, R * 0.6, -side * R * 0.06, R * 0.98);
+      p.quadraticCurveTo(-side * R * 0.12, R * 0.78, -side * R * 0.22, R * 0.74);
+      p.quadraticCurveTo(-side * R * 0.2, R * 0.55, -side * R * 0.34, R * 0.48);
+      p.quadraticCurveTo(-side * R * 0.24, R * 0.1, -side * 3, -R * 0.2);
+    }, darken(k.pal.body, 0.1));
+    c.restore();
+  };
+  // ear tufts
+  for (const side of [-1, 1]) part(k, (p) => {
+    p.moveTo(side * R * 0.28, cy - R * 0.86);
+    p.quadraticCurveTo(side * R * 0.7, cy - R * 1.1, side * R * (f === 'sporty' ? 1.16 : f === 'scamp' && side > 0 ? 1.3 : 0.98), cy - R * (f === 'scamp' && side > 0 ? 1.05 : tuft) + wob(k, 2.4, 1.4, side));
+    p.quadraticCurveTo(side * R * 1.05, cy - R * 0.9, side * R * 0.85, cy - R * 0.45);
+    p.closePath();
+  }, k.pal.body);
+  if (f === 'star') for (const side of [-1, 1]) part(k, ellipsePath(side * R * 0.95, cy - R * 1.36, 4, 4), '#FFD34D');
+  if (f === 'scamp') for (const [x, y, r] of [[-0.95, -0.35, -0.9], [0.98, 0.45, 0.9], [-0.2, -1.04, -0.2], [0.12, -1.06, 0.4]]) part(k, ellipsePath(R * x, cy + R * y, 3.4, 8, r), lighten(k.pal.body, 0.15));
+  if (open > 0.3) [-1, 1].forEach(wing);
+  for (const side of [-1, 1]) for (const dx of [-4, 0, 4]) part(k, ellipsePath(side * R * 0.35 + dx, -2.5, 2.8, 3.6), k.pal.accent);
+  body(k, ellipsePath(0, cy, R, R * 1.02), cy - R, 0);
+  part(k, ellipsePath(0, cy + R * 0.5, R * 0.62, R * 0.46), k.pal.belly, null);
+  // chest feathers
+  c.strokeStyle = mix(k.pal.body, k.pal.belly, 0.35);
+  c.lineWidth = 2;
+  c.lineCap = 'round';
+  for (const [x, y] of [[-9, 0.46], [0, 0.46], [9, 0.46], [-4.5, 0.66], [4.5, 0.66]]) {
+    c.beginPath();
+    c.arc(x * s, cy + R * y, 3.2, 0.15 * Math.PI, 0.85 * Math.PI);
+    c.stroke();
+  }
+  // heart-shaped face disc
+  for (const side of [-1, 1]) part(k, ellipsePath(side * R * 0.36, cy - R * 0.14, R * 0.46, R * 0.48), k.pal.belly, null);
+  face(k, { cx: 0, eyeY: cy - R * 0.14, gap: R * 0.37, r: 7.8, mouthY: cy, noMouth: true });
+  part(k, (p) => {
+    p.moveTo(-4.5, cy + R * 0.02);
+    p.quadraticCurveTo(0, cy - R * 0.1, 4.5, cy + R * 0.02);
+    p.quadraticCurveTo(2, cy + R * 0.28, 0, cy + R * 0.28);
+    p.quadraticCurveTo(-2, cy + R * 0.28, -4.5, cy + R * 0.02);
+  }, k.pal.accent);
+  if (f === 'star') {
+    c.fillStyle = '#FFD34D';
+    starPath(c, 0, cy + R * 0.56, 7, true);
+  }
+  if (f === 'dreamy') {
+    c.fillStyle = '#FFE9A0';
+    c.beginPath();
+    c.arc(0, cy - R * 0.76, 5.5, 0.4, 4.6);
+    c.arc(2.6, cy - R * 0.79, 4.4, 4.3, 0.8, true);
+    c.fill();
+  }
+  if (open <= 0.3) [-1, 1].forEach(wing);
+  return { cx: 0, top: cy - R, headR: R * 0.72, eyeY: cy - R * 0.14, eyeGap: R * 0.37, eyeR: 7.8 * k.sp.eye, neckY: cy + R * 0.36, neckW: R * 0.72, w: R * 2.4, h: R * 2.5 };
+};
+
+export const SPECIES_ART: Record<string, SpeciesDraw> = { pip, bubbles, mochi, sprout, fizz, pebble, luna, nibbles, wiggles, clover, spark, marshmallow, swirl, ember, flap };
 
 /** Species that float rather than stand (smaller, softer shadow). */
 const FLOATERS = new Set(['luna', 'marshmallow']);
@@ -906,21 +1171,124 @@ export function drawPet(ctx: CanvasRenderingContext2D, pet: PetLook, pose: Pose,
   ctx.globalAlpha *= pose.alpha;
   // shadow
   const floater = FLOATERS.has(pet.species);
-  ctx.fillStyle = 'rgba(40,30,60,0.16)';
-  ctx.beginPath();
+  const sg = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+  sg.addColorStop(0, 'rgba(50,25,70,0.36)');
+  sg.addColorStop(0.6, 'rgba(50,25,70,0.2)');
+  sg.addColorStop(1, 'rgba(50,25,70,0)');
   const sh = Math.max(0.4, 1 - pose.hop / 60);
-  ctx.ellipse(x, y, 30 * u * sh * (floater ? 0.7 : 1) * (pet.species === 'wiggles' ? 1.8 : 1), 6 * u * sh, 0, 0, TAU);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(40 * u * sh * (floater ? 0.7 : 1) * (pet.species === 'wiggles' ? 1.6 : 1), 8 * u * sh);
+  ctx.fillStyle = sg;
+  ctx.beginPath();
+  ctx.arc(0, 0, 1, 0, TAU);
   ctx.fill();
+  ctx.restore();
 
   ctx.translate(x, y - pose.hop * u);
   ctx.rotate(pose.tilt);
   ctx.scale(u * pose.squash * pose.facing, u / pose.squash);
   if (pose.silhouette) ctx.globalAlpha *= 0.999;
+  if (pet.wear.body === 'body-wings') fairyWings(k);
   const a = SPECIES_ART[pet.species]?.(k) ?? pip(k);
   drawWear(k, pet, a);
   ctx.restore();
   return { x: x + a.cx * u * pose.facing, y: y - pose.hop * u, w: a.w * u, h: a.h * u, headY: y - pose.hop * u + a.top * u };
 }
+
+// ---- Hats and wings that need their own shapes ----------------------------------------------------------------
+
+function fairyWings(k: Kit) {
+  const c = k.ctx;
+  for (const side of [-1, 1]) {
+    c.save();
+    c.translate(side * 18, -36);
+    c.rotate(side * wob(k, 5, 0.1));
+    for (const [x, y, rx, ry, rot] of [[24, -15, 22, 14, -0.55], [18, 9, 15, 10, 0.5]]) {
+      const g = c.createLinearGradient(0, -25, side * 40, 12);
+      g.addColorStop(0, 'rgba(255,255,255,0.95)');
+      g.addColorStop(1, 'rgba(190,170,255,0.85)');
+      part(k, ellipsePath(side * x, y, rx, ry, side * rot), g, '#8E80D0', 1.6);
+    }
+    c.restore();
+  }
+}
+
+function newHat(k: Kit, id: string, a: Anchors): boolean {
+  const c = k.ctx;
+  const x = a.cx;
+  const y = a.top + 5;
+  const r = Math.max(14, a.headR);
+  switch (id) {
+    case 'hat-chef':
+      part(k, (p) => {
+        p.moveTo(x - r * 0.6, y - 6);
+        p.bezierCurveTo(x - r * 1.3, y - r * 0.8, x - r * 0.6, y - r * 1.35, x - r * 0.25, y - r * 1.05);
+        p.bezierCurveTo(x - r * 0.1, y - r * 1.55, x + r * 0.5, y - r * 1.45, x + r * 0.4, y - r * 1.02);
+        p.bezierCurveTo(x + r * 0.95, y - r * 1.25, x + r * 1.15, y - r * 0.6, x + r * 0.6, y - 6);
+        p.closePath();
+      }, '#FFFFFF', '#8D8299');
+      part(k, (p) => p.rect(x - r * 0.65, y - 9, r * 1.3, 11), '#F3EDF7', '#8D8299');
+      return true;
+    case 'hat-pirate':
+      part(k, (p) => {
+        p.moveTo(x - r * 1.45, y - r * 0.5);
+        p.bezierCurveTo(x - r * 0.9, y - r * 0.5, x - r * 0.75, y - r * 1.3, x, y - r * 1.3);
+        p.bezierCurveTo(x + r * 0.75, y - r * 1.3, x + r * 0.9, y - r * 0.5, x + r * 1.45, y - r * 0.5);
+        p.bezierCurveTo(x + r * 1.1, y + r * 0.2, x - r * 1.1, y + r * 0.2, x - r * 1.45, y - r * 0.5);
+      }, '#4A3F66', '#2A2440');
+      c.strokeStyle = '#FFD34D';
+      c.lineWidth = 2;
+      c.beginPath();
+      c.moveTo(x - r * 1.3, y - r * 0.4);
+      c.bezierCurveTo(x - r, y + r * 0.08, x + r, y + r * 0.08, x + r * 1.3, y - r * 0.4);
+      c.stroke();
+      c.fillStyle = '#FFFFFF';
+      heartPath(c, x, y - r * 0.66, 5, true);
+      return true;
+    case 'hat-wizard': {
+      const sway = wob(k, 2, 2);
+      part(k, (p) => {
+        p.moveTo(x - r * 0.75, y + 1);
+        p.quadraticCurveTo(x - r * 0.2, y - r, x + r * 0.3 + sway, y - r * 1.75);
+        p.quadraticCurveTo(x + r * 0.75 + sway, y - r * 1.75, x + r * 0.85 + sway, y - r * 1.35);
+        p.quadraticCurveTo(x + r * 0.4, y - r * 1.3, x + r * 0.75, y + 1);
+        p.closePath();
+      }, '#6C5BD6', '#3B2F85');
+      part(k, ellipsePath(x, y + 2, r * 1.15, 5), '#5646B8', '#3B2F85');
+      c.fillStyle = '#FFE27A';
+      starPath(c, x - 2, y - r * 0.5, 4.5, true);
+      starPath(c, x + r * 0.35, y - r * 0.98, 3, true);
+      return true;
+    }
+    case 'hat-headphones': {
+      const w = a.headR * 1.42;
+      c.strokeStyle = '#3F3A63';
+      c.lineWidth = 5;
+      c.beginPath();
+      c.ellipse(x, a.eyeY - 2, w, a.eyeY - a.top + 1, 0, Math.PI, TAU);
+      c.stroke();
+      for (const side of [-1, 1]) part(k, ellipsePath(x + side * w, a.eyeY + 1, 6.5, 11), '#62D2C3', '#2A6E70');
+      return true;
+    }
+    case 'hat-sunhat':
+      part(k, ellipsePath(x, y + 2, r * 1.5, 8), '#FFE2A0', '#A87B35');
+      part(k, (p) => {
+        p.moveTo(x - r * 0.75, y + 1);
+        p.bezierCurveTo(x - r * 0.75, y - r * 1.1, x + r * 0.75, y - r * 1.1, x + r * 0.75, y + 1);
+        p.quadraticCurveTo(x, y + 7, x - r * 0.75, y + 1);
+      }, '#FFEBB8', '#A87B35');
+      c.strokeStyle = '#FF7AA8';
+      c.lineWidth = 5;
+      c.beginPath();
+      c.moveTo(x - r * 0.72, y - 3);
+      c.quadraticCurveTo(x, y + 3, x + r * 0.72, y - 3);
+      c.stroke();
+      return true;
+  }
+  return false;
+}
+
 
 // ---- Cosmetics --------------------------------------------------------------------------------
 
@@ -930,7 +1298,7 @@ function drawWear(k: Kit, pet: PetLook, a: Anchors) {
   const sleepItem = asleep ? pet.wear.sleep : undefined;
   // outfit (pyjamas replace the outfit while asleep)
   const outfit = sleepItem === 'sleep-pjs' ? 'sleep-pjs' : pet.wear.body;
-  if (outfit && k.bodyPath) drawOutfit(k, outfit, a);
+  if (outfit && outfit !== 'body-wings' && k.bodyPath) drawOutfit(k, outfit, a);
   if (pet.wear.neck) drawNeck(k, pet.wear.neck, a);
   if (pet.wear.face && !asleep) drawGlasses(k, pet.wear.face, a);
   if (sleepItem === 'sleep-mask') {
@@ -949,6 +1317,7 @@ function drawWear(k: Kit, pet: PetLook, a: Anchors) {
 }
 
 function drawHat(k: Kit, id: string, a: Anchors) {
+  if (newHat(k, id, a)) return;
   const c = k.ctx;
   const item = itemById(id);
   const [c1, c2, c3] = item?.colors ?? ['#FF7AA8', '#FFD34D'];

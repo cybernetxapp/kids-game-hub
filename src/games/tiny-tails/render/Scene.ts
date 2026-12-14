@@ -3,7 +3,7 @@ import type { Reaction } from '../engine/actions';
 import { drawFood, drawMedicine, drawMedicineIcon, drawPoop, drawBall } from './itemArt';
 import { type Expr, type Pose, basePose, heartPath, starPath } from './kit';
 import { drawEgg, drawPet, type PetLook } from './petArt';
-import { drawBlanket, drawRoom, layoutRoom, type RoomLayout } from './roomArt';
+import { drawRoom, layoutRoom, type RoomLayout } from './roomArt';
 
 /**
  * The living room scene. Runs its own animation loop and makes the pet feel alive: it blinks,
@@ -103,6 +103,8 @@ export class PetScene {
   private x = 0;
   private facing: 1 | -1 = 1;
   private walkPhase = 0;
+  /** 0 = standing beside the bed, 1 = tucked in. */
+  private tucked = 0;
   private act: Activity = { kind: 'idle', t: 0, dur: 1.5 };
   private blinkIn = 2;
   private blink = 0;
@@ -166,6 +168,7 @@ export class PetScene {
     if (!before) {
       // Opening the room: an already sleeping pet is in its bed, otherwise it is where we left it.
       this.x = this.input?.asleep ? this.L.bed.x : W * this.memory.x;
+      this.tucked = this.input?.asleep ? 1 : 0;
     } else if (before.W !== W) {
       // The screen turned or resized: keep everything in the same place in the room.
       const k = W / before.W;
@@ -183,7 +186,8 @@ export class PetScene {
     this.last = performance.now();
     const loop = (now: number) => {
       if (!this.running) return;
-      const dt = Math.min(0.1, (now - this.last) / 1000);
+      // The first frame's timestamp can be slightly earlier than start(): never step backwards.
+      const dt = Math.max(0, Math.min(0.1, (now - this.last) / 1000));
       this.last = now;
       this.step(dt);
       this.raf = requestAnimationFrame(loop);
@@ -474,6 +478,9 @@ export class PetScene {
     const speed = 70 * u * SPEED[I.personality] * (I.needs.energy < 25 ? 0.6 : 1) * (calm ? 0.75 : 1) * (I.sick ? 0.7 : 1);
     const a = this.act;
     a.t += dt;
+    // Hopping into bed, and out again in the morning.
+    const inBed = I.asleep && !I.egg && !I.passed && Math.abs(this.x - L.bed.x) <= 4;
+    this.tucked = Math.max(0, Math.min(1, this.tucked + (inBed ? dt : -dt) / 0.45));
 
     if (I.egg || I.passed || !I.pet) {
       // nothing walks around
@@ -596,6 +603,9 @@ export class PetScene {
     else if (sp === 'marshmallow') push(I.needs.happy > 50 ? 'sparkle' : 'drop');
     else if (sp === 'sprout' || sp === 'clover') push('sparkle', '#9FE07A');
     else if (sp === 'nibbles') push('seed');
+    else if (sp === 'swirl') push('sparkle', '#FF9FC4');
+    else if (sp === 'ember') push('puff');
+    else if (sp === 'flap') push('star', '#FFE27A');
     else if (sp === 'pip') push('heart');
   }
 
@@ -645,6 +655,10 @@ export class PetScene {
         p.special = env;
         if (I.pet?.species === 'pebble') p.shy = env;
         if (I.pet?.species === 'fizz') p.hop = Math.abs(Math.sin(a.t * 7)) * 14 * (I.calm ? 0.3 : 1);
+        if (I.pet?.species === 'flap' || I.pet?.species === 'ember') {
+          p.expr = 'happy';
+          p.hop = env * (I.calm ? 4 : 14);
+        }
         if (I.pet?.species === 'luna') p.tilt = Math.sin(a.t * 4) * 0.15;
         if (I.pet?.species === 'mochi') {
           p.squash = 1 + env * 0.15;
@@ -796,6 +810,10 @@ export class PetScene {
     drawRoom(c, L, I.room, roomState, 'back');
     const size = Math.min(L.H * 0.48, L.W * 0.42);
 
+    const tucked = this.tucked;
+    const state = { ...roomState, tucked: tucked > 0.5 ? (tucked - 0.5) * 2 : 0 };
+    // The quilt goes over a sleeping pet, but behind one that is up and about.
+    if (tucked <= 0.5) drawRoom(c, L, I.room, state, 'bed');
     if (I.egg && I.pet) {
       const crack = I.hatchIn < 20 ? 1 - I.hatchIn / 20 : 0;
       drawEgg(c, I.pet.species, I.pet.look, L.W / 2, L.ground, size * 0.75, this.t + this.eggWobble * 6, Math.max(crack, this.eggWobble * 0.3), I.calm);
@@ -815,23 +833,23 @@ export class PetScene {
       starPath(c, x, y, 12 * u, true);
     } else if (I.pet) {
       const pose = this.pose();
-      const inBed = I.asleep && Math.abs(this.x - L.bed.x) <= 4;
-      const y = inBed ? L.bed.y - 2 * u : L.ground;
+      const ease = tucked * tucked * (3 - 2 * tucked);
+      const y = L.ground + (L.bed.y - 4 * u - L.ground) * ease - Math.sin(tucked * Math.PI) * 26 * u;
       // food / medicine held in front of the pet
       const a = this.act;
       this.bounds = drawPet(c, I.pet, pose, this.x, y, size);
       if (a.kind === 'react' && (a.reaction === 'eat' || a.reaction === 'love-food') && a.food) {
         const eaten = Math.min(1, a.t / (a.dur * 0.8));
-        drawFood(c, a.food, this.bounds.x + this.facing * this.bounds.w * 0.32, y - 10 * u, 34 * u, eaten);
+        drawFood(c, a.food, this.bounds.x + this.facing * this.bounds.w * 0.32, y - 10 * u, 34 * u, eaten, this.t);
       }
       if (a.kind === 'react' && (a.reaction === 'medicine' || a.reaction === 'medicine-more') && a.t < 1.1) {
         drawMedicine(c, this.bounds.x + this.facing * this.bounds.w * 0.3, this.bounds.headY + this.bounds.h * 0.45, 34 * u);
       }
-      if (inBed) drawBlanket(c, L, I.room, y);
       if (this.ball) drawBall(c, this.ball.x, this.ball.y, 9 * u, this.ball.spin);
       if (a.kind === 'call' && I.call) this.drawBubble(I.call);
     }
-    drawRoom(c, L, I.room, roomState, 'front');
+    if (tucked > 0.5) drawRoom(c, L, I.room, state, 'bed');
+    drawRoom(c, L, I.room, state, 'light');
     if (this.cleanSweep >= 0) {
       const x = this.cleanSweep * (L.W + 80) - 40;
       c.fillStyle = 'rgba(190,235,255,0.55)';

@@ -171,6 +171,27 @@ export interface MemorialEntry {
   history: HistoryEntry[];
 }
 
+export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
+export type Crop = 'strawberry' | 'carrot' | 'corn';
+
+export interface Plot {
+  crop: Crop;
+  /** Growth (0..1) at the moment `at`. */
+  grown: number;
+  /** Absolute timestamp the growth above is correct for. */
+  at: number;
+  /** Soil stays damp until this time. */
+  wetUntil: number;
+}
+
+export interface GardenState {
+  plots: (Plot | null)[];
+  /** Picked food waiting to be eaten: food id -> how many. */
+  basket: Record<string, number>;
+  /** Plots picked altogether. */
+  picked: number;
+}
+
 export interface RoomSetup {
   wall: string;
   floor: string;
@@ -198,6 +219,9 @@ export interface TinySave {
   discovered: string[];
   owned: string[];
   room: RoomSetup;
+  garden: GardenState;
+  /** Which edition of the default room this save has been given. */
+  roomEdition: number;
   memorial: MemorialEntry[];
   achievements: string[];
   played: string[];

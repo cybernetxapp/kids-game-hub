@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { ITEMS, ROOM_SLOTS, WEAR_SLOTS, itemById, type ItemDef } from '../data/items';
+import { setPrice } from '../engine/save';
+import { DEFAULT_ROOM, ITEMS, ROOM_SETS, ROOM_SLOTS, WEAR_SLOTS, itemById, type ItemDef } from '../data/items';
 import type { PetState, RoomSetup, TinySave, WearSlot } from '../engine/types';
 import { drawRoom, layoutRoom } from '../render/roomArt';
 import { drawToy } from '../render/itemArt';
@@ -19,6 +20,11 @@ function itemKind(i: ItemDef): Tab {
   return 'room';
 }
 
+/** A tidy, empty room at midday. */
+function paintRoom(c: CanvasRenderingContext2D, L: ReturnType<typeof layoutRoom>, room: RoomSetup) {
+  for (const layer of ['back', 'bed', 'light'] as const) drawRoom(c, L, room, { hour: 12, lightsOn: true, poops: 0, t: 0, calm: true, grime: 0 }, layer);
+}
+
 export function ItemPic({ item, size = 64 }: { item: ItemDef; size?: number }) {
   return (
     <ArtCanvas
@@ -30,11 +36,10 @@ export function ItemPic({ item, size = 64 }: { item: ItemDef; size?: number }) {
           // a little room vignette focused on this item
           const L = layoutRoom(size * 3, size * 3, roomWith(item));
           c.save();
-          const focus = focusFor(item.cat, L);
+          const focus = focusFor(item.cat, item.id, L);
           c.scale(1, 1);
           c.translate(-focus.x + size / 2, -focus.y + size / 2);
-          drawRoom(c, L, roomWith(item), { hour: 12, lightsOn: true, poops: 0, t: 0, calm: true, grime: 0 }, 'back');
-          drawRoom(c, L, roomWith(item), { hour: 12, lightsOn: true, poops: 0, t: 0, calm: true, grime: 0 }, 'front');
+          paintRoom(c, L, roomWith(item));
           c.restore();
         } else {
           c.fillStyle = item.colors[0] ?? '#ccc';
@@ -48,26 +53,26 @@ export function ItemPic({ item, size = 64 }: { item: ItemDef; size?: number }) {
 }
 
 function roomWith(item: ItemDef): RoomSetup {
-  const base: RoomSetup = { wall: 'wall-cream', floor: 'floor-wood', bed: 'bed-basket', rug: 'rug-none', lamp: 'lamp-simple', art: 'art-sun', furniture: 'furn-none', window: 'win-round', toy1: '', toy2: '' };
+  const base: RoomSetup = { wall: 'wall-cream', floor: 'floor-wood', bed: 'bed-basket', rug: 'rug-none', lamp: 'lamp-fairy', art: 'art-none', furniture: 'furn-none', window: 'win-arch', toy1: '', toy2: '' };
   return { ...base, [item.cat]: item.id } as RoomSetup;
 }
 
-function focusFor(cat: string, L: ReturnType<typeof layoutRoom>) {
+function focusFor(cat: string, item: string, L: ReturnType<typeof layoutRoom>) {
   switch (cat) {
     case 'wall':
-      return { x: L.W * 0.5, y: L.H * 0.3 };
+      return { x: L.W * 0.62, y: L.floorTop * 0.5 };
     case 'floor':
-      return { x: L.W * 0.5, y: L.H * 0.8 };
+      return { x: L.W * 0.45, y: L.H * 0.84 };
     case 'bed':
-      return { x: L.bed.x, y: L.bed.y - 20 * L.u };
+      return { x: L.bed.x, y: L.bed.y - 26 * L.u };
     case 'rug':
       return { x: L.rug.x, y: L.rug.y };
     case 'lamp':
-      return { x: L.W * 0.1, y: L.floorTop - 30 * L.u };
+      return { x: item === 'lamp-fairy' ? L.W * 0.5 : L.W * 0.1, y: item === 'lamp-fairy' ? 26 * L.u : L.floorTop - 58 * L.u };
     case 'art':
-      return { x: L.W * 0.72, y: L.H * 0.2 };
+      return { x: L.W * 0.75, y: L.floorTop * (item === 'art-shelf' ? 0.38 : 0.32) };
     case 'furniture':
-      return { x: L.W * 0.64, y: L.floorTop - 10 * L.u };
+      return { x: L.furniture.x, y: L.furniture.y - 32 * L.u };
     case 'window':
       return { x: L.window.x + L.window.w / 2, y: L.window.y + L.window.h / 2 };
   }
@@ -80,7 +85,7 @@ function WearPreview({ pet, item, calm }: { pet: PetState; item: ItemDef; calm: 
   return <PetPortrait pet={{ species: pet.species, stage: pet.stage === 'egg' ? 'baby' : pet.stage, form: pet.form, look: pet.look, wear: { ...pet.wear, [slot]: item.id } }} size={64} still calm={calm} asleep={asleep} />;
 }
 
-export function ShopScreen({ save, calm, onBack, onBuy }: { save: TinySave; calm: boolean; onBack: () => void; onBuy: (id: string) => boolean }) {
+export function ShopScreen({ save, calm, onBack, onBuy, onSet }: { save: TinySave; calm: boolean; onBack: () => void; onBuy: (id: string) => boolean; onSet: (id: string) => void }) {
   const [tab, setTab] = useState<Tab>('wear');
   const [confirm, setConfirm] = useState<ItemDef | null>(null);
   const items = ITEMS.filter((i) => itemKind(i) === tab && (i.price > 0 || i.earn));
@@ -100,6 +105,29 @@ export function ShopScreen({ save, calm, onBack, onBuy }: { save: TinySave; calm
           </button>
         ))}
       </div>
+      {tab === 'room' && (
+        <div className="tt-sets">
+          {ROOM_SETS.map((set) => {
+            const price = setPrice(save, set.id);
+            const on = Object.entries(set.room).every(([k, v]) => save.room[k as keyof RoomSetup] === v);
+            return (
+              <div key={set.id} className="tt-set">
+                <ArtCanvas size={150} deps={set.id} draw={(c) => {
+                  const room = { ...DEFAULT_ROOM, ...set.room, toy1: '' };
+                  paintRoom(c, layoutRoom(150, 150, room), room);
+                }} />
+                <div>
+                  <b>{set.name}</b>
+                  <small>{set.text}</small>
+                  <Btn kind={price ? 'go' : 'soft'} icon={on ? 'check' : price ? 'coin' : 'room'} disabled={on || price > save.coins} onClick={() => onSet(set.id)} label={on ? `${set.name} is in your room` : price ? `Buy the ${set.name} set for ${price} coins` : `Use the ${set.name} set`}>
+                    {on ? 'In your room' : price ? `${price} · Buy set` : 'Use set'}
+                  </Btn>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
       <div className="tt-shopgrid">
         {items.map((i) => {
           const owned = save.owned.includes(i.id);
@@ -202,8 +230,7 @@ export function DecorateScreen({ save, onBack, onSet, onShop }: { save: TinySave
             deps={JSON.stringify(save.room)}
             draw={(c) => {
               const L = layoutRoom(220, 220, save.room);
-              drawRoom(c, L, save.room, { hour: 12, lightsOn: true, poops: 0, t: 0, calm: true, grime: 0 }, 'back');
-              drawRoom(c, L, save.room, { hour: 12, lightsOn: true, poops: 0, t: 0, calm: true, grime: 0 }, 'front');
+              paintRoom(c, L, save.room);
             }}
           />
         </div>

@@ -1,4 +1,4 @@
-import { foodById, type FoodDef } from '../data/foods';
+import { foodById, isFavourite, type FoodDef } from '../data/foods';
 import { personalityMods, speciesById } from '../data/species';
 import { HOUR } from './clock';
 import { bondLevel, emptyCare, fallAsleep, isBedtime, wake, type SimEnv } from './sim';
@@ -131,7 +131,7 @@ export function feed(input: PetState, foodId: string): ActionResult {
   if (food.kind === 'snack' && n.fullness >= 99) return same(input, 'full', `No room for snacks right now!`);
 
   const pet = structuredClone(input);
-  const fav = speciesById(pet.species).favourite === food.id;
+  const fav = isFavourite(food, speciesById(pet.species).favourite);
   pet.needs.fullness = clamp(n.fullness + food.full);
   pet.needs.happy = clamp(n.happy + food.happy + (fav ? 10 : 0));
   pet.needs.weight = clamp(n.weight + food.weight);

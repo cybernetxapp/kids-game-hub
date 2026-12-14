@@ -1,11 +1,12 @@
 import { ACHIEVEMENTS } from '../data/achievements';
 import { foodById } from '../data/foods';
-import { DEFAULT_ROOM, FREE_ITEMS, ITEMS, itemById } from '../data/items';
+import { DEFAULT_ROOM, FREE_ITEMS, ITEMS, ROOM_SET_BY_ID, itemById } from '../data/items';
 import { SPECIES, SPECIES_BY_ID, STARTERS } from '../data/species';
 import { feed, newPet, play, type ActionResult, type PlayKind } from './actions';
 import { HOUR, MINUTE } from './clock';
+import { CROPS, newGarden, pick, plant, rebaseGarden, sanitizeGarden, water } from './garden';
 import { advance, bondLevel, type SimEnv, type SimEvent } from './sim';
-import type { CareMode, LifePace, Look, MemorialEntry, PetState, RoomSetup, Stage, TinySave, WearSlot } from './types';
+import type { CareMode, Crop, LifePace, Look, MemorialEntry, PetState, RoomSetup, Stage, TinySave, WearSlot } from './types';
 
 /**
  * Tiny Tails save data, stored through `sdk.progress`, which the hub keeps separately for every
@@ -17,6 +18,8 @@ import type { CareMode, LifePace, Look, MemorialEntry, PetState, RoomSetup, Stag
  */
 
 export const START_COINS = 25;
+/** Bumped when the default room changes, so untouched rooms get the new look once. */
+const ROOM_EDITION = 2;
 
 export function defaultSave(): TinySave {
   return {
@@ -31,6 +34,8 @@ export function defaultSave(): TinySave {
     discovered: [],
     owned: [...FREE_ITEMS],
     room: { ...DEFAULT_ROOM },
+    garden: newGarden(),
+    roomEdition: ROOM_EDITION,
     memorial: [],
     achievements: [],
     played: [],
@@ -56,6 +61,15 @@ export function sanitize(raw: unknown): TinySave {
       if (typeof v === 'string' && (v === '' || itemById(v))) room[k] = v;
     }
   }
+  const owned = arr(r.owned);
+  let coins = Math.max(0, Math.floor(num(r.coins, d.coins)));
+  if (num(r.roomEdition, 1) < ROOM_EDITION) {
+    // Rooms still on the old free window and picture get the new ones (both can be put back).
+    // These two used to cost coins: give the coins back to anyone who bought them.
+    if (room.window === 'win-round') room.window = 'win-arch';
+    if (room.art === 'art-sun') room.art = 'art-shelf';
+    for (const id of ['win-arch', 'art-shelf']) if (owned.includes(id)) coins += 20;
+  }
   let pet: PetState | null = null;
   if (r.pet && typeof r.pet === 'object' && SPECIES_BY_ID.has((r.pet as PetState).species)) {
     const p = r.pet as PetState;
@@ -78,13 +92,15 @@ export function sanitize(raw: unknown): TinySave {
     mode: r.mode === 'gentle' ? 'gentle' : 'classic',
     pace: r.pace === 'relaxed' ? 'relaxed' : 'normal',
     introSeen: !!r.introSeen,
-    coins: Math.max(0, Math.floor(num(r.coins, d.coins))),
+    coins,
     coinsEarned: Math.max(0, num(r.coinsEarned, 0)),
     pet,
     unlocked: [...new Set([...STARTERS, ...arr(r.unlocked).filter((id) => SPECIES_BY_ID.has(id))])],
     discovered: [...new Set(arr(r.discovered))],
-    owned: [...new Set([...FREE_ITEMS, ...arr(r.owned).filter((id) => itemById(id))])],
+    owned: [...new Set([...FREE_ITEMS, ...owned.filter((id) => itemById(id))])],
     room,
+    garden: sanitizeGarden(r.garden),
+    roomEdition: ROOM_EDITION,
     memorial: Array.isArray(r.memorial) ? (r.memorial as MemorialEntry[]).filter((m) => m && SPECIES_BY_ID.has(m.species)) : [],
     achievements: arr(r.achievements),
     played: arr(r.played),
@@ -155,6 +171,8 @@ export function settle(input: TinySave): { save: TinySave; reward: Reward } {
     const ok =
       need === 'teen' ? s.discovered.some((d) => /:(teen)$/.test(d))
       : need === 'adult' ? s.discovered.some((d) => /:(star|sporty|dreamy|scamp)$/.test(d))
+      : need === 'friends' ? (s.pet?.bondLevel ?? 0) >= 3 || s.memorial.some((m) => m.bondLevel >= 3)
+      : need === 'harvest' ? s.garden.picked >= 5
       : need === 'senior' ? s.discovered.some((d) => d.endsWith(':senior'))
       : s.discovered.filter((d) => /:(star|sporty|dreamy|scamp)$/.test(d)).length >= 4;
     if (ok) {
@@ -244,11 +262,16 @@ export function applyAction(input: TinySave, result: ActionResult): TinySave {
 export function feedPet(input: TinySave, foodId: string): ActionResult & { save: TinySave } {
   const food = foodById(foodId);
   const pet = input.pet!;
+  const basket = input.garden.basket;
+  if (food?.grown && !basket[food.id]) {
+    return { pet, reaction: 'refuse', message: `The basket is empty. Grow some ${food.name} in the garden!`, changed: false, save: input };
+  }
   if (food && food.price > input.coins) {
     return { pet, reaction: 'refuse', message: `Not enough Pet Coins for that. The free foods are always here!`, changed: false, save: input };
   }
   const r = feed(pet, foodId);
-  return { ...r, save: applyAction(input, r) };
+  const eaten = r.changed && food?.grown ? { ...input, garden: { ...input.garden, basket: { ...basket, [food.id]: basket[food.id] - 1 } } } : input;
+  return { ...r, save: applyAction(eaten, r) };
 }
 
 export function playWith(input: TinySave, kind: PlayKind, quality = 1): ActionResult & { save: TinySave } {
@@ -271,6 +294,40 @@ export function buyItem(input: TinySave, id: string): { ok: boolean; save: TinyS
   const item = itemById(id);
   if (!item || input.owned.includes(id) || item.earn || item.price > input.coins) return { ok: false, save: input };
   return { ok: true, save: settle({ ...input, coins: input.coins - item.price, owned: [...input.owned, id] }).save };
+}
+
+/** What a room set costs now: one fifth off the pieces that aren't owned yet. */
+export function setPrice(input: TinySave, id: string): number {
+  const missing = Object.values(ROOM_SET_BY_ID.get(id)?.room ?? {}).filter((x) => !input.owned.includes(x));
+  return Math.round(missing.reduce((a, x) => a + (itemById(x)?.price ?? 0), 0) * 0.8);
+}
+
+/** Buys whatever is missing from a set and puts the whole set in the room. */
+export function applyRoomSet(input: TinySave, id: string): { ok: boolean; save: TinySave } {
+  const set = ROOM_SET_BY_ID.get(id);
+  const price = setPrice(input, id);
+  if (!set || price > input.coins) return { ok: false, save: input };
+  return { ok: true, save: settle({ ...input, coins: input.coins - price, owned: [...new Set([...input.owned, ...Object.values(set.room)])], room: { ...input.room, ...set.room }, roomChanges: input.roomChanges + 1 }).save };
+}
+
+// ---- Garden -----------------------------------------------------------------------------------
+
+export function plantCrop(input: TinySave, plot: number, crop: Crop, now: number): TinySave {
+  const garden = plant(rebaseGarden(input.garden, now), plot, crop, now);
+  return garden === input.garden ? input : { ...input, garden };
+}
+
+export function waterPlot(input: TinySave, plot: number, now: number): TinySave {
+  const garden = water(rebaseGarden(input.garden, now), plot, now);
+  return garden === input.garden ? input : { ...input, garden };
+}
+
+/** Picks a ready plot into the basket. Returns the food id, or null if it wasn't ready. */
+export function pickPlot(input: TinySave, plot: number, now: number): { save: TinySave; food: string | null } {
+  const crop = input.garden.plots[plot]?.crop;
+  const garden = pick(input.garden, plot, now);
+  if (!crop || garden === input.garden) return { save: input, food: null };
+  return { save: settle({ ...input, garden }).save, food: CROPS[crop].food };
 }
 
 export function setRoom(input: TinySave, slot: keyof RoomSetup, id: string): TinySave {

@@ -1,7 +1,7 @@
 import type { FormId, Personality } from '../engine/types';
 
 /**
- * The twelve original Tiny Tails creatures.
+ * The fifteen original Tiny Tails creatures.
  *
  * Every creature has its own body shape (drawn in render/petArt.ts), personality, voice, sleep
  * schedule, favourite food and four possible grown-up forms. Personalities change behaviour
@@ -34,7 +34,7 @@ export interface SpeciesDef {
   /** Voice: base MIDI note, waveform and call style for the synthesiser. */
   voice: { base: number; wave: OscillatorType; style: 'chirp' | 'squeak' | 'boop' | 'trill' | 'bubble' | 'buzz' | 'hum' | 'coo' };
   /** How to unlock it. Starters are open from the beginning. */
-  unlock: { kind: 'starter' } | { kind: 'milestone'; need: 'teen' | 'adult' | 'forms4' | 'senior'; label: string };
+  unlock: { kind: 'starter' } | { kind: 'milestone'; need: 'teen' | 'adult' | 'forms4' | 'senior' | 'friends' | 'harvest'; label: string };
 }
 
 const p = (name: string, body: string, belly: string, accent: string, line: string, cheek = '#FF9FB2'): Palette => ({ name, body, belly, accent, line, cheek });
@@ -255,6 +255,60 @@ export const SPECIES: SpeciesDef[] = [
     },
     voice: { base: 71, wave: 'sine', style: 'coo' },
     unlock: { kind: 'milestone', need: 'senior', label: 'Care for a pet until it is a Senior' },
+  },
+  {
+    id: 'swirl',
+    name: 'Swirl',
+    personality: 'calm',
+    blurb: 'A gentle snail whose shell looks like a tower of ice cream. Never in a hurry.',
+    trait: 'Swirl leaves a trail that smells faintly of vanilla.',
+    favourite: 'star-jelly',
+    sleep: { bed: 19.5, wake: 7 },
+    palettes: [p('Sundae', '#FFE3B8', '#FFF6E2', '#FF8FB4', '#8A5560'), p('Mint', '#E6F3D2', '#FAFFF0', '#62CDB0', '#3F7266'), p('Blueberry', '#E9E0FF', '#FBF8FF', '#7E8CF0', '#4D4A86')],
+    forms: {
+      star: { name: 'Sundaeswirl', blurb: 'A golden star on top of a perfect swirl.' },
+      sporty: { name: 'Turboswirl', blurb: 'A racing flag and a need for (slow) speed.' },
+      dreamy: { name: 'Moonswirl', blurb: 'A lavender shell with a sleepy little moon.' },
+      scamp: { name: 'Meltswirl', blurb: 'Two wobbly scoops, dripping everywhere.' },
+    },
+    voice: { base: 66, wave: 'sine', style: 'coo' },
+    unlock: { kind: 'starter' },
+  },
+  {
+    id: 'ember',
+    name: 'Ember',
+    personality: 'mischievous',
+    blurb: 'A baby dragon with a candle-flame tail. Its wings flutter when it is excited.',
+    trait: 'Ember warms its own blanket before bed.',
+    favourite: 'noodles',
+    sleep: { bed: 20.5, wake: 7 },
+    palettes: [p('Coral', '#FF9A7B', '#FFE9CC', '#FFC64B', '#8C3F38'), p('Fern', '#8FD08A', '#EEF9D8', '#FFB648', '#36663E'), p('Dusk', '#A993EA', '#EFE6FF', '#FF9FC4', '#4B3A84')],
+    forms: {
+      star: { name: 'Sunember', blurb: 'A golden crest and a warm, steady flame.' },
+      sporty: { name: 'Swoopember', blurb: 'Big wide wings, always ready to swoop.' },
+      dreamy: { name: 'Glowember', blurb: 'A soft blue night-light of a flame.' },
+      scamp: { name: 'Smokember', blurb: 'One bent horn and little puffs of smoke.' },
+    },
+    voice: { base: 70, wave: 'triangle', style: 'trill' },
+    unlock: { kind: 'milestone', need: 'friends', label: 'Reach bond level 3 with any pet' },
+  },
+  {
+    id: 'flap',
+    name: 'Flap',
+    personality: 'shy',
+    blurb: 'A round little owl that hugs itself with its wings, and throws them open when it feels safe.',
+    trait: 'Flap counts fireflies instead of sheep.',
+    favourite: 'berry-porridge',
+    sleep: { bed: 21.5, wake: 8 },
+    palettes: [p('Dusk', '#8C9BD9', '#EEF0FF', '#FFC25C', '#3F4780'), p('Barn', '#D9A874', '#FFF3DF', '#FF9466', '#70472B'), p('Rose', '#F2A6BE', '#FFF0F4', '#FFCB6B', '#86445E')],
+    forms: {
+      star: { name: 'Starflap', blurb: 'Golden ear tips and a star on its tummy.' },
+      sporty: { name: 'Gustflap', blurb: 'Long swift wings and tall, windswept ears.' },
+      dreamy: { name: 'Moonflap', blurb: 'A crescent moon glows on its forehead.' },
+      scamp: { name: 'Ruffleflap', blurb: 'Feathers sticking out every which way.' },
+    },
+    voice: { base: 69, wave: 'triangle', style: 'hum' },
+    unlock: { kind: 'milestone', need: 'harvest', label: 'Pick 5 crops in the garden' },
   },
 ];
 

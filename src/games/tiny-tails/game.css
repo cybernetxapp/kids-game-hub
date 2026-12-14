@@ -1709,3 +1709,278 @@
 .tiny-tails[data-calm='true'] *::after {
   scroll-behavior: auto;
 }
+
+/* ---- Garden and room sets -------------------------------------------------------------------- */
+
+.tiny-tails .tt-door {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.94);
+  color: #2f7d3b;
+  font-weight: 800;
+  box-shadow: 0 3px 0 rgba(62, 47, 79, 0.18);
+}
+.tiny-tails .tt-garden .tt-screen__body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: hidden;
+}
+.tiny-tails .tt-garden__view {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  border-radius: 24px;
+  overflow: hidden;
+  box-shadow: 0 6px 20px rgba(62, 47, 79, 0.15);
+}
+.tiny-tails .tt-garden__bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tiny-tails .tt-plots {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+.tiny-tails .tt-plot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  min-height: 92px;
+  padding: 4px 4px 6px;
+  border: 0;
+  border-radius: 18px;
+  background: #fff;
+  color: #4b8a4f;
+  box-shadow: 0 4px 0 rgba(62, 47, 79, 0.14);
+}
+.tiny-tails .tt-plot b {
+  font-size: 0.82rem;
+  color: var(--ink);
+}
+.tiny-tails .tt-plot.is-pick {
+  background: #fff3c4;
+  box-shadow: 0 0 0 3px #ffc83d, 0 4px 0 rgba(62, 47, 79, 0.14);
+}
+.tiny-tails .tt-plot.is-water {
+  background: #e2f4ff;
+}
+.tiny-tails .tt-plot__bar {
+  width: 80%;
+  height: 7px;
+  border-radius: 999px;
+  background: #e6ded0;
+  overflow: hidden;
+}
+.tiny-tails .tt-plot__bar span {
+  display: block;
+  height: 100%;
+  background: #6dbb5b;
+}
+.tiny-tails .tt-garden__play {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.tiny-tails .tt-garden__play .tt-btn {
+  min-height: 46px;
+  padding: 6px 10px;
+  font-size: 0.95rem;
+}
+.tiny-tails .tt-basket {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 2px 8px;
+  padding: 4px 10px;
+  border-radius: 16px;
+  background: #fff;
+  font-weight: 800;
+}
+.tiny-tails .tt-basket > span {
+  display: inline-flex;
+  align-items: center;
+}
+@media (min-width: 760px) {
+  .tiny-tails .tt-garden__play {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  .tiny-tails .tt-garden .tt-screen__body {
+    flex-direction: row;
+  }
+  .tiny-tails .tt-garden .tt-screen__head {
+    min-height: 0;
+  }
+  .tiny-tails .tt-garden__bar {
+    width: 280px;
+    overflow-y: auto;
+  }
+  .tiny-tails .tt-plots {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .tiny-tails .tt-plot {
+    min-height: 78px;
+  }
+  .tiny-tails .tt-garden__play {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .tiny-tails .tt-garden__play .tt-btn {
+    font-size: 0.82rem;
+    gap: 4px;
+  }
+}
+.tiny-tails .tt-sets {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.tiny-tails .tt-set {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  padding: 10px;
+  border-radius: 22px;
+  background: #fff;
+  box-shadow: 0 3px 0 rgba(62, 47, 79, 0.1);
+}
+.tiny-tails .tt-set canvas {
+  border-radius: 14px;
+}
+.tiny-tails .tt-set > div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.tiny-tails .tt-set small {
+  color: var(--ink2);
+  line-height: 1.3;
+}
+.tiny-tails .tt-set .tt-btn {
+  min-height: 44px;
+  padding: 6px 14px;
+  font-size: 0.95rem;
+}
+@media (max-width: 400px) {
+  .tiny-tails .tt-set canvas {
+    width: 110px !important;
+    height: 110px !important;
+  }
+}
+
+/* garden games */
+.tiny-tails .tt-fly {
+  position: absolute;
+  width: 84px;
+  height: 84px;
+  margin: -42px 0 0 -42px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  padding: 0;
+  background: none;
+  touch-action: none;
+}
+.tiny-tails .tt-fly.is-caught {
+  transform: scale(0.4);
+  opacity: 0;
+  transition: transform 0.4s, opacity 0.4s;
+}
+.tiny-tails .tt-mini__buddy--mid {
+  left: 50%;
+  bottom: 10px;
+  margin-left: -65px;
+}
+.tiny-tails .tt-friend {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  z-index: 1;
+}
+.tiny-tails .tt-mini__field--night {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 96px 12px 12px;
+  background: linear-gradient(180deg, #1e2257, #3c3f8f 60%, #2f5a5c);
+}
+.tiny-tails .tt-jar {
+  position: relative;
+  width: min(100%, 420px);
+  flex: 1;
+  min-height: 150px;
+  max-height: 340px;
+  border-radius: 34px 34px 46px 46px;
+  border: 5px solid rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.1);
+}
+.tiny-tails .tt-firefly {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  margin: -17px 0 0 -17px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fffbe0 0 22%, #ffe667 45%, rgba(255, 230, 103, 0) 72%);
+  color: #3e2f4f;
+  font-weight: 800;
+  animation: tt-drift 4s ease-in-out infinite;
+}
+.tiny-tails .tt-firefly.is-calm {
+  animation: none;
+}
+.tiny-tails .tt-firefly.is-counted {
+  background: #ffe667;
+}
+@keyframes tt-drift {
+  50% {
+    transform: translate(6px, -8px);
+  }
+}
+.tiny-tails .tt-answers {
+  display: flex;
+  gap: 12px;
+  z-index: 1;
+}
+.tiny-tails .tt-answers button {
+  width: 74px;
+  height: 74px;
+  border: 0;
+  border-radius: 22px;
+  background: #fff;
+  font-size: 2rem;
+  font-weight: 800;
+  box-shadow: 0 5px 0 rgba(0, 0, 0, 0.25);
+}
+.tiny-tails .tt-answers button:disabled {
+  opacity: 0.6;
+}
+.tiny-tails .tt-answers button.is-right {
+  opacity: 1;
+  background: #8ff0b5;
+}
+
+/* Messages in the room sit below the Garden button. */
+.tiny-tails .tt-stage .tt-toast {
+  top: 62px;
+  z-index: 2;
+}

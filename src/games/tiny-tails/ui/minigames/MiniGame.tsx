@@ -4,10 +4,11 @@ import type { PetLook } from '../../render/petArt';
 import type { Expr } from '../../render/kit';
 import { Icon } from '../icons';
 import { Btn, Coins, FoodPic, PetPortrait } from '../kit';
+import { ButterflyCatch, FireflyCount } from './GardenGames';
 import { GAMES, type GameId } from './games';
 
 /**
- * The five mini-games. All are short, forgiving and have no failure state: every game ends
+ * The mini-games. All are short, forgiving and have no failure state: every game ends
  * with praise and a few Pet Coins. Calm Motion slows everything down and removes shuffling.
  */
 
@@ -59,6 +60,8 @@ export function MiniGame({ id, pet, calm, paused, sfx, cheer, onFinish, onQuit, 
         {phase === 'play' && id === 'beat' && <FollowBeat {...props} />}
         {phase === 'play' && id === 'ball' && <BallChase {...props} />}
         {phase === 'play' && id === 'pattern' && <Pattern {...props} />}
+        {phase === 'play' && id === 'butterfly' && <ButterflyCatch {...props} />}
+        {phase === 'play' && id === 'firefly' && <FireflyCount {...props} />}
         {phase === 'done' && result && (
           <div className="tt-card tt-mini__how">
             <PetPortrait pet={pet} size={130} expr="love" calm={calm} />

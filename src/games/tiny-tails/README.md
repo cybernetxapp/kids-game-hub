@@ -18,11 +18,14 @@ no network, fully offline. The game only imports `@game-sdk`.
 | `engine/actions.ts` | Care actions as pure functions (feed, play, clean, medicine, bed, lights, teach) |
 | `engine/evolution.ts` | How a teen chooses its grown-up form, with a one-sentence reason |
 | `engine/save.ts` | Save format, repair, rewards, shop, memorial, and `syncPet` (the open-the-game catch-up) |
+| `engine/garden.ts` | The vegetable patch: real-time growth, watering, picking, seasons |
 | `engine/scenarios.ts` | Scripted carers (perfect, school-day, forgetful, never) for long-term tests |
 | `engine/*.test.ts` | Time-simulation and save tests |
 | `data/` | Species, foods, items (room, toys, cosmetics) and awards |
-| `render/petArt.ts` | The 12 creatures, their forms, eggs and every accessory |
+| `render/petArt.ts` | The 15 creatures, their forms, eggs and every accessory |
 | `render/roomArt.ts` | The room: wallpaper, floor, day/night window, bed, bowls, rug, lamp, decor, messes |
+| `render/scenery.ts` | Helpers shared by the room and garden: outlined shapes, light, the sky |
+| `render/gardenArt.ts`, `render/GardenScene.ts` | The garden picture and its animated scene |
 | `render/Scene.ts` | The living room scene: idle behaviours, reactions, taps, calls, particles |
 | `ui/` | React screens: start flow, room, sheets, shop, Pet Book, memories, settings, mini-games |
 | `audio/Sound.ts` | Species voices, care sounds, day tune and night lullaby |
@@ -122,23 +125,43 @@ stages (`engine/evolution.ts`):
 | Scamp | Many missed calls or low overall care | Scruffpip |
 
 The evolution card explains the result in one sentence ("All that playing made Bean super
-sporty!"). That's 48 forms across the 12 species, shown in the Pet Book (undiscovered forms are
+sporty!"). That's 60 forms across the 15 species, shown in the Pet Book (undiscovered forms are
 silhouettes with a hint).
+
+## The garden
+
+Opened from the room's Garden button. Each of five plots stores how much it had grown at an
+absolute timestamp, so plants grow while the game is closed, like the pet. Watering lasts 6 hours
+and makes a plant grow at full speed; a dry plant grows at 40% speed. **Nothing ever wilts or
+dies**, so there is no pressure to come back. Seeds are free and each pick puts 2 free foods in the
+basket, which appear under Feed. The swing and pond count as play. The season comes from the local
+date, and the hemisphere from the device's time zone (no location access).
+
+## The room
+
+Layers are drawn `back`, `bed`, `light`. A sleeping pet goes between `back` and `bed` so the quilt
+covers it. The scene is rebuilt whenever the room opens, so `SceneMemory` carries the pet's place
+and the last reaction played: without it a sleeping pet would walk to bed again every time.
+
+`ROOM_SETS` in `data/items.ts` lists matching themes (Under the Sea, Space Station). A set costs 20%
+less than its missing pieces. `roomEdition` in the save lets a new default room reach players who
+never changed theirs, once.
 
 ## Content
 
-* **12 species:** Pip, Bubbles, Mochi, Sprout, Fizz, Pebble, Luna, Nibbles, Wiggles, Clover, Spark,
-  Marshmallow. Each has its own body shape, features, palette set, personality, voice, sleep
-  schedule, favourite food and idle flourish. 8 are open at the start; Luna, Wiggles, Spark and
-  Marshmallow unlock through milestones (raising a teen, an adult, 4 forms, a senior).
+* **15 species:** Pip, Bubbles, Mochi, Sprout, Fizz, Pebble, Luna, Nibbles, Wiggles, Clover, Spark,
+  Marshmallow, Swirl, Ember, Flap. Each has its own body shape, features, palette set, personality, voice, sleep
+  schedule, favourite food and idle flourish. 9 are open at the start; Luna, Wiggles, Spark and
+  Marshmallow unlock through milestones (raising a teen, an adult, 4 forms, a senior), Ember at bond
+  level 3 and Flap after picking 5 crops.
 * **Customisation:** 3 colour palettes, 5 patterns, 4 eye styles per pet; hats, glasses, collars,
   outfits, sleepwear (worn automatically at bedtime) and sparkle effects.
 * **Room:** wallpaper, floor, bed, rug, lamp, wall art, furniture, window and two toys. The pet
   sleeps in its bed, plays with its toys, sits on the rug or cushion and looks out of the window.
-* **Food:** 8 meals and 8 snacks. Two meals, two snacks and medicine are always free.
+* **Food:** 11 meals and 12 snacks, three of them grown in the garden. Two meals, two snacks and medicine are always free.
 * **Mini-games:** Catch the Star, Find the Treat, Follow the Beat, Ball Chase, Remember the
-  Pattern. No fail states; Calm Motion slows them and removes shuffling.
-* **Awards:** 23, each paying Pet Coins once. No streaks, nothing lost for taking a break.
+  Pattern, Butterfly Catch, Firefly Count. No fail states; Calm Motion slows them and removes shuffling.
+* **Awards:** 25, each paying Pet Coins once. No streaks, nothing lost for taking a break.
 * **Bond:** grows with care, drifts down very slowly and never below a level already reached.
   Unlocks affection and dance idles, the Heart Collar and the Pet Portrait.
 * **Memories:** pets who pass away or retire to the Sunny Meadow (a happy send-off for seniors)
@@ -165,6 +188,10 @@ look sleepy with a sweat drop. Passing away is a soft fade under stars.
 npx vitest run src/games/tiny-tails
 ```
 
+* `render/art.test.ts`: draws every pet, form, outfit, food, room item and garden state on a canvas as
+  strict as a real browser (negative radii, broken numbers and bad colours fail the test).
+* `render/Scene.test.ts`, `engine/garden.test.ts`, `ui/minigames/GardenGames.test.tsx`: the room scene's
+  memory, the garden and save upgrades, and the garden games.
 * `engine/sim.test.ts`: 1 minute, 30 minutes, 2 hours, 12 hours, 24 hours, a weekend, several
   days and several weeks away; exactly-once; determinism; clocks going backwards; broken
   timestamps; sleep/wake; lights; naps; daylight saving and time zone travel; midnight; waste;
@@ -183,6 +210,7 @@ npx vitest run src/games/tiny-tails
 __tinyTails.skip(14)          // pretend the game was closed for 14 hours
 __tinyTails.give(100)         // add Pet Coins
 __tinyTails.pet({ sick: 1, medsNeeded: 1 })
+__tinyGarden.step(1 / 30)     // the same for the garden
 __tinyScene.step(1 / 30)      // advance the room animation by hand (if the tab is hidden)
 ```
 

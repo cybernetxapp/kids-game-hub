@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { FOODS, foodById } from '../data/foods';
+import { FOODS, foodById, isFavourite } from '../data/foods';
 import { itemById } from '../data/items';
 import { PERSONALITY_INFO, speciesById } from '../data/species';
 import { ageText, type PlayKind } from '../engine/actions';
@@ -15,7 +15,7 @@ import { GAMES, type GameId } from './minigames/games';
 
 export type SceneReaction = { id: number; r: Parameters<PetScene['react']>[0]; data?: { food?: string; toy?: string } };
 export type RoomSheet = 'food' | 'play' | 'status' | 'sleep' | 'menu' | null;
-export type MenuTarget = 'shop' | 'wardrobe' | 'decorate' | 'book' | 'memories' | 'awards' | 'settings' | 'retire';
+export type MenuTarget = 'shop' | 'wardrobe' | 'decorate' | 'book' | 'memories' | 'awards' | 'settings' | 'retire' | 'garden';
 
 export interface RoomProps {
   save: TinySave;
@@ -201,6 +201,9 @@ export function Room(props: RoomProps) {
             {props.toast.text}
           </div>
         )}
+        <button type="button" className="tt-door" onClick={() => props.onMenu('garden')} aria-label="Go to the garden">
+          <Icon name="grow" size={22} /> Garden
+        </button>
         {egg && (
           <div className="tt-egghint">
             {hatchIn > 1 ? `Your egg is warming up… hatching in ${Math.ceil(hatchIn)}s. Tap it to say hello!` : 'Something is happening…'}
@@ -226,13 +229,14 @@ export function Room(props: RoomProps) {
               <h3 className="tt-sub">{kind === 'meal' ? 'Meals' : 'Snacks'}</h3>
               <div className="tt-foodgrid">
                 {FOODS.filter((f) => f.kind === kind).map((f) => {
-                  const fav = sp.favourite === f.id;
-                  const afford = f.price <= save.coins;
+                  const fav = isFavourite(f, sp.favourite);
+                  const left = f.grown ? (save.garden.basket[f.id] ?? 0) : null;
+                  const afford = left === null ? f.price <= save.coins : left > 0;
                   return (
-                    <button key={f.id} type="button" className={`tt-food${fav ? ' is-fav' : ''}`} disabled={(pet.asleep && !pet.weak) || !afford} onClick={() => props.onFeed(f.id)} aria-label={`${f.name}${fav ? ', favourite' : ''}${f.price ? `, ${f.price} coins` : ', free'}`}>
+                    <button key={f.id} type="button" className={`tt-food${fav ? ' is-fav' : ''}`} disabled={(pet.asleep && !pet.weak) || !afford} onClick={() => props.onFeed(f.id)} aria-label={`${f.name}${fav ? ', favourite' : ''}${left !== null ? (left ? `, ${left} in the basket` : ', grow it in the garden') : f.price ? `, ${f.price} coins` : ', free'}`}>
                       <FoodPic id={f.id} size={54} />
                       <span>{f.name}</span>
-                      <small>{f.price ? <><Icon name="coin" size={13} /> {f.price}</> : 'Free'}</small>
+                      <small>{left !== null ? (left ? `${left} in basket` : 'Grow it!') : f.price ? <><Icon name="coin" size={13} /> {f.price}</> : 'Free'}</small>
                       {fav && <Icon name="heart" size={16} className="tt-food__fav" />}
                     </button>
                   );
@@ -297,6 +301,7 @@ export function Room(props: RoomProps) {
       {sheet === 'menu' && (
         <Sheet title="Menu" onClose={close}>
           <div className="tt-menugrid">
+            <MenuBtn icon="grow" label="Garden" onClick={() => props.onMenu('garden')} />
             <MenuBtn icon="shop" label="Shop" onClick={() => props.onMenu('shop')} />
             <MenuBtn icon="hat" label="Dress up" onClick={() => props.onMenu('wardrobe')} />
             <MenuBtn icon="room" label="Decorate" onClick={() => props.onMenu('decorate')} />

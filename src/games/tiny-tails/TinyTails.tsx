@@ -3,10 +3,13 @@ import type { GameProps } from '@game-sdk';
 import { Sound, type Sfx } from './audio/Sound';
 import { bed, clean, medicine, teach, toggleLights, type ActionResult, type PlayKind, type Reaction } from './engine/actions';
 import { createOffsetClock, systemClock, type Clock } from './engine/clock';
-import { applyAction, buyItem, envFor, feedPet, finishGame, playWith, rememberPet, retirePet, sanitize, setMode, setPace, setRoom, setWear, startPet, syncPet, type AwayReport } from './engine/save';
+import { applyAction, applyRoomSet, buyItem, envFor, feedPet, finishGame, pickPlot, plantCrop, playWith, rememberPet, retirePet, sanitize, setMode, setPace, setRoom, setWear, startPet, syncPet, waterPlot, type AwayReport } from './engine/save';
+import { CROPS, isSouthern, seasonOf } from './engine/garden';
 import type { SimEvent } from './engine/sim';
 import type { CallKind, Look, PetState, RoomSetup, Stage, TinySave, WearSlot } from './engine/types';
 import { speciesById } from './data/species';
+import { foodById } from './data/foods';
+import { GardenScreen } from './ui/Garden';
 import { MiniGame } from './ui/minigames/MiniGame';
 import type { GameId } from './ui/minigames/games';
 import { Room, type MenuTarget, type RoomSheet, type SceneReaction } from './ui/Room';
@@ -24,7 +27,7 @@ import { newSceneMemory, type SceneSfx } from './render/Scene';
  * on timers running in the background.
  */
 
-type ScreenId = 'intro' | 'choose' | 'custom' | 'room' | 'shop' | 'wardrobe' | 'decorate' | 'book' | 'memories' | 'awards' | 'settings' | 'game' | 'memorial';
+type ScreenId = 'intro' | 'choose' | 'custom' | 'room' | 'shop' | 'wardrobe' | 'decorate' | 'book' | 'memories' | 'awards' | 'settings' | 'game' | 'garden' | 'memorial';
 
 interface GrowNote {
   stage: Stage;
@@ -35,6 +38,7 @@ export function TinyTails({ sdk, clock: clockProp }: GameProps & { clock?: Clock
   const clock = useMemo<Clock>(() => clockProp ?? (import.meta.env.DEV ? createOffsetClock(systemClock) : systemClock), [clockProp]);
 
   // Load and catch up exactly once.
+  const [southern] = useState(() => isSouthern());
   const [boot] = useState(() => {
     const s = sanitize(sdk.progress.load());
     const now = clock.now();
@@ -55,6 +59,7 @@ export function TinyTails({ sdk, clock: clockProp }: GameProps & { clock?: Clock
   const [reaction, setReaction] = useState<SceneReaction | null>(null);
   const [sceneMemory] = useState(newSceneMemory);
   const [game, setGame] = useState<GameId | null>(null);
+  const gameFrom = useRef<'room' | 'garden'>('room');
   const [gate, setGate] = useState<'off' | 'gate' | 'panel'>('off');
   const [retire, setRetire] = useState(false);
   const [memorialId, setMemorialId] = useState<string | null>(null);
@@ -389,6 +394,38 @@ export function TinyTails({ sdk, clock: clockProp }: GameProps & { clock?: Clock
     setScreen(s);
   };
 
+  /** Starts a mini-game, unless the pet isn't up to it. It returns to wherever it was opened. */
+  const openGame = (id: GameId) => {
+    const p = saveRef.current.pet;
+    if (p && p.needs.energy < 8) return say(`${p.name} is too tired to play. Time for a rest?`);
+    if (p && p.sick === 2) return say(`${p.name} feels too poorly to play. Some medicine first?`);
+    gameFrom.current = screen === 'garden' ? 'garden' : 'room';
+    setGame(id);
+    go('game');
+  };
+
+  /** Apply a garden change if there was one. */
+  const grow = (next: TinySave, sound: Sfx, text: string) => {
+    if (next === saveRef.current) return false;
+    commit(next);
+    sfx(sound);
+    say(text);
+    return true;
+  };
+  const gardenPlay = (kind: 'swing' | 'splash' | 'pet') => {
+    sound.unlock();
+    const s = tick(false);
+    if (!s.pet || s.pet.asleep || s.pet.passed || s.pet.stage === 'egg') return false;
+    const r = playWith(s, kind === 'pet' ? 'pet' : 'toy');
+    if (r.changed) {
+      commit(r.save);
+      sound.voice(kind === 'pet' ? 'love' : 'giggle');
+      if (kind === 'splash') sfx('clean');
+    } else sfx('refuse');
+    say(!r.changed ? r.message : kind === 'swing' ? `"Wheee! Higher!" says ${s.pet.name}.` : kind === 'splash' ? `Splish, splash! ${s.pet.name} loves the pond.` : r.message);
+    return r.changed;
+  };
+
   const onMenu = (t: MenuTarget) => {
     if (t === 'retire') {
       setSheet(null);
@@ -475,19 +512,7 @@ export function TinyTails({ sdk, clock: clockProp }: GameProps & { clock?: Clock
           sceneCallbacks={sceneCallbacks}
           onFeed={onFeed}
           onPlay={onPlay}
-          onGame={(id) => {
-            const p = saveRef.current.pet;
-            if (p && p.needs.energy < 8) {
-              say(`${p.name} is too tired to play. Time for a rest?`);
-              return;
-            }
-            if (p && p.sick === 2) {
-              say(`${p.name} feels too poorly to play. Some medicine first?`);
-              return;
-            }
-            setGame(id);
-            go('game');
-          }}
+          onGame={openGame}
           onClean={onClean}
           onMedicine={onMedicine}
           onBed={onBed}
@@ -515,9 +540,31 @@ export function TinyTails({ sdk, clock: clockProp }: GameProps & { clock?: Clock
             return r.coins;
           }}
           onQuit={() => {
-            go('room');
-            react('celebrate');
+            const back = gameFrom.current;
+            go(back);
+            if (back === 'room') react('celebrate');
           }}
+        />
+      )}
+      {screen === 'garden' && (
+        <GardenScreen
+          save={s}
+          now={now}
+          hour={hour}
+          season={seasonOf(clock.local(now).dayKey, southern)}
+          calm={calm}
+          paused={paused || !!report || farewell || !!overlayGrow}
+          toast={toast}
+          onBack={() => go(pet ? 'room' : 'choose')}
+          onPlant={(i, crop) => grow(plantCrop(saveRef.current, i, crop, clock.now()), 'pop', `${CROPS[crop].name} planted!`)}
+          onWater={(i) => grow(waterPlot(saveRef.current, i, clock.now()), 'clean', 'A lovely drink!')}
+          onPick={(i) => {
+            const r = pickPlot(saveRef.current, i, clock.now());
+            return grow(r.save, 'yum', `${foodById(r.food ?? '')?.name} for the basket! Find it under Feed.`);
+          }}
+          onPlay={gardenPlay}
+          onGame={openGame}
+          onSfx={(x) => sfx(x)}
         />
       )}
       {screen === 'shop' && (
@@ -525,6 +572,12 @@ export function TinyTails({ sdk, clock: clockProp }: GameProps & { clock?: Clock
           save={s}
           calm={calm}
           onBack={() => go('room')}
+          onSet={(id) => {
+            const bought = saveRef.current.coins;
+            const r = applyRoomSet(saveRef.current, id);
+            if (r.ok) commit(r.save);
+            sfx(!r.ok ? 'nope' : r.save.coins < bought ? 'buy' : 'sparkle');
+          }}
           onBuy={(id) => {
             const r = buyItem(saveRef.current, id);
             if (r.ok) {

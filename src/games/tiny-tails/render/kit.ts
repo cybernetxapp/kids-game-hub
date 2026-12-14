@@ -144,7 +144,7 @@ export interface Kit {
 }
 
 export function makeKit(ctx: CanvasRenderingContext2D, pal: Palette, sp: StageProps, pose: Pose, form: FormId | null, pattern: PatternId, eyes: EyeStyle): Kit {
-  return { ctx, pal, sp, pose, form, pattern, eyes, t: pose.t, lw: 2.6, bodyPath: null };
+  return { ctx, pal, sp, pose, form, pattern, eyes, t: pose.t, lw: 2.1, bodyPath: null };
 }
 
 export function ellipsePath(x: number, y: number, rx: number, ry: number, rot = 0): PathFn {
@@ -178,21 +178,47 @@ export function part(k: Kit, path: PathFn, fill: string | CanvasGradient, stroke
   path(c);
   c.fillStyle = fill;
   c.fill();
+  const flat = typeof fill === 'string' && fill.startsWith('#');
+  if (stroke && flat) shade(c, path, fill as string, 2.2, 0.14, 0.3);
   if (stroke) {
-    c.lineWidth = lw;
-    c.strokeStyle = stroke;
+    c.beginPath();
+    path(c);
+    c.lineWidth = Math.min(lw, 2.1);
+    c.strokeStyle = flat ? mix(stroke, fill as string, 0.2) : stroke;
     c.lineJoin = 'round';
     c.stroke();
   }
 }
 
+/** Shadow crescent on the lower right and a light edge on the upper left, for any simple shape. */
+export function shade(c: CanvasRenderingContext2D, path: PathFn, color: string, depth: number, dark = 0.16, light = 0.4) {
+  c.save();
+  c.beginPath();
+  path(c);
+  c.clip();
+  for (const [dx, dy, col, a] of [[-depth, -depth * 1.25, darken(color, 0.45), dark], [depth * 0.45, depth * 0.6, '#ffffff', light]] as const) {
+    c.beginPath();
+    c.rect(-400, -400, 800, 800);
+    c.save();
+    c.translate(dx, dy);
+    path(c);
+    c.restore();
+    const g = c.globalAlpha;
+    c.globalAlpha = g * a;
+    c.fillStyle = col;
+    c.fill('evenodd');
+    c.globalAlpha = g;
+  }
+  c.restore();
+}
+
 /** The main body: soft gradient, optional pattern, outline. */
-export function body(k: Kit, path: PathFn, top: number, bottom: number, color = k.pal.body) {
+export function body(k: Kit, path: PathFn, top: number, bottom: number, color = k.pal.body, simple = true) {
   const c = k.ctx;
   const g = c.createLinearGradient(0, top, 0, bottom);
-  g.addColorStop(0, lighten(color, 0.22));
-  g.addColorStop(0.55, color);
-  g.addColorStop(1, darken(color, 0.08));
+  g.addColorStop(0, lighten(color, 0.34));
+  g.addColorStop(0.5, color);
+  g.addColorStop(1, mix(color, k.pal.line, 0.13));
   c.beginPath();
   path(c);
   c.fillStyle = g;
@@ -206,10 +232,11 @@ export function body(k: Kit, path: PathFn, top: number, bottom: number, color = 
     drawPattern(k, top, bottom);
     c.restore();
   }
+  if (simple) shade(c, path, color, 5);
   c.beginPath();
   path(c);
   c.lineWidth = k.lw;
-  c.strokeStyle = k.pal.line;
+  c.strokeStyle = mix(k.pal.line, color, 0.15);
   c.lineJoin = 'round';
   c.stroke();
 }
@@ -282,6 +309,8 @@ export interface FaceOpts {
   mouthY: number;
   mouthW?: number;
   defaultMouth?: Mouth;
+  /** For creatures with a beak. */
+  noMouth?: boolean;
   cheeks?: boolean;
   /** Draw sleepy lids by default (Mochi). */
   droopy?: boolean;
@@ -330,9 +359,14 @@ export function face(k: Kit, o: FaceOpts) {
   if (o.cheeks !== false) {
     c.fillStyle = expr === 'sick' ? 'rgba(150,200,120,0.55)' : k.pal.cheek;
     c.globalAlpha *= 0.55 + p.blush * 0.4;
-    for (const x of [lx - r * 0.55, rx + r * 0.55]) {
+    const tint = expr === 'sick' ? '150,200,120' : '255,120,150';
+    for (const x of [lx - r * 0.75, rx + r * 0.75]) {
+      const cg = c.createRadialGradient(x, o.eyeY + r * 1.25, 0, x, o.eyeY + r * 1.25, r * 0.95);
+      cg.addColorStop(0, `rgba(${tint},0.95)`);
+      cg.addColorStop(1, `rgba(${tint},0)`);
+      c.fillStyle = cg;
       c.beginPath();
-      c.ellipse(x, o.eyeY + r * 1.25, r * 0.85, r * 0.5, 0, 0, Math.PI * 2);
+      c.ellipse(x, o.eyeY + r * 1.25, r * 0.95, r * 0.68, 0, 0, Math.PI * 2);
       c.fill();
     }
     c.globalAlpha /= 0.55 + p.blush * 0.4;
@@ -422,7 +456,7 @@ export function face(k: Kit, o: FaceOpts) {
     c.fill();
   }
 
-  drawMouth(k, o.cx, o.mouthY, (o.mouthW ?? r * 1.4), p.mouth ?? mouthFor(expr, o.defaultMouth ?? 'smile'), ink);
+  if (!o.noMouth) drawMouth(k, o.cx, o.mouthY, (o.mouthW ?? r * 1.4), p.mouth ?? mouthFor(expr, o.defaultMouth ?? 'smile'), ink);
 }
 
 function drawEye(k: Kit, x: number, y: number, r: number, blink: number, lid: number, big: boolean, sad: boolean) {
@@ -447,7 +481,11 @@ function drawEye(k: Kit, x: number, y: number, r: number, blink: number, lid: nu
     c.ellipse(x, y, rx * 0.45, ry * 0.5, 0, 0, Math.PI * 2);
     c.fill();
   } else {
-    c.fillStyle = ink;
+    const eg = c.createLinearGradient(0, y - ry, 0, y + ry);
+    eg.addColorStop(0, darken(ink, 0.25));
+    eg.addColorStop(0.45, ink);
+    eg.addColorStop(1, mix(ink, k.pal.accent, 0.6));
+    c.fillStyle = eg;
     c.beginPath();
     c.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
     c.fill();
@@ -463,7 +501,7 @@ function drawEye(k: Kit, x: number, y: number, r: number, blink: number, lid: nu
     if (style === 'sparkle') starPath(c, x - rx * 0.32, y - ry * 0.35, r * 0.42, true, 4, 0.4);
     else {
       c.beginPath();
-      c.arc(x - rx * 0.3, y - ry * 0.35, r * (style === 'button' ? 0.2 : 0.32), 0, Math.PI * 2);
+      c.arc(x - rx * 0.3, y - ry * 0.35, r * (style === 'button' ? 0.22 : 0.38), 0, Math.PI * 2);
       c.fill();
     }
     c.beginPath();

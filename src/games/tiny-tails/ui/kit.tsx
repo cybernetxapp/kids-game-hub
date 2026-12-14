@@ -113,7 +113,7 @@ export function PetPortrait({ pet, size = 120, expr = 'normal', still = false, s
     let blinkAt = 1 + Math.random() * 2;
     const start = performance.now();
     const draw = (now: number) => {
-      const t = (now - start) / 1000;
+      const t = Math.max(0, now - start) / 1000;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, size, size);
       if (egg) drawEgg(ctx, pet.species, pet.look, size / 2, size * 0.92, size * 0.85, t, 0, calm);
