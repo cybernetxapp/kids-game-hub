@@ -22,11 +22,14 @@ stars, level up, choose one of three cards, open chests and watch powers evolve.
 
 ## Adding content
 
-- **Ability:** add it to `ABILITIES` (5 levels and `evo`, with its own helper item), give it a case
+- **Ability:** add it to `ABILITIES` (6 levels and `evo`, with its own helper item), give it a case
   in `engine/weapons.ts`, drawing in `render/Renderer.ts`, and an icon in `render/propArt.ts`.
 - **Helper item:** `PASSIVES` + `PASSIVE_VALUES`, used in `engine/build.ts#computeStats`.
 - **Creature:** `ENEMIES` (pick an existing `ai`), art in `render/creatureArt.ts`, then add it to a wave.
 - **World:** `WORLDS` (waves, bosses, feature), ground and scenery in `render/worldArt.ts`.
+
+**Too quick, too slow, too hectic?** Levelling speed, crowd sizes, chests and the gap between
+evolutions are all in `data/pace.ts`. `data/difficulty.ts` adjusts them for each difficulty.
 
 The tests play whole runs, so they will tell you if a change makes a world impossible.
 

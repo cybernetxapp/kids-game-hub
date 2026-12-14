@@ -26,7 +26,7 @@ export interface AbilityDef {
   id: AbilityId;
   name: string;
   color: string;
-  /** Levels 1 to 5, as changes on top of the level before. */
+  /** Levels 1 to 6, as changes on top of the level before. */
   levels: { text: string; set: Partial<AbilityStats> }[];
   evo: { name: string; about: string; needs: PassiveId; color: string; stats: Partial<AbilityStats> };
   /** How to unlock it, when it isn't there from the start. */
@@ -43,6 +43,7 @@ export const ABILITIES: readonly AbilityDef[] = [
     levels: [
       { text: 'Throws acorns at the closest critters', set: { dmg: 10, cd: 0.8, count: 1, area: 10, speed: 400, dur: 1.1 } },
       { text: '+1 acorn', set: { count: 2 } },
+      { text: 'Stronger acorns', set: { dmg: 13 } },
       { text: 'Faster and stronger', set: { dmg: 15, cd: 0.68 } },
       { text: '+1 acorn, and they fly right through', set: { count: 3, pierce: 1 } },
       { text: '+1 acorn, much stronger', set: { count: 4, dmg: 21, cd: 0.6 } },
@@ -55,10 +56,11 @@ export const ABILITIES: readonly AbilityDef[] = [
     color: '#58C05A',
     levels: [
       { text: 'Magic leaves spin around you', set: { dmg: 6, cd: 0.45, count: 5, area: 80 } },
-      { text: 'Bigger circle', set: { area: 94, count: 6 } },
-      { text: 'Stronger leaves', set: { dmg: 10, count: 7 } },
-      { text: 'Bigger and faster', set: { area: 110, cd: 0.36, count: 9 } },
-      { text: 'Much stronger and even bigger', set: { dmg: 15, area: 124, count: 11 } },
+      { text: 'Bigger circle', set: { area: 92, count: 6 } },
+      { text: 'Stronger leaves', set: { dmg: 9, count: 7 } },
+      { text: 'Even bigger circle', set: { area: 104, count: 8 } },
+      { text: 'Faster and stronger', set: { dmg: 11, cd: 0.38, count: 9 } },
+      { text: 'Much stronger and bigger', set: { dmg: 15, cd: 0.36, area: 124, count: 11 } },
     ],
     evo: { name: 'Mega Cyclone', about: 'Three giant tornadoes race around and suck critters in!', needs: 'wind', color: '#4FE3B0', stats: { dmg: 23, cd: 0.28, count: 16, area: 142 } },
   },
@@ -68,8 +70,9 @@ export const ABILITIES: readonly AbilityDef[] = [
     color: '#FF6FB1',
     levels: [
       { text: 'A big rainbow boom all around you', set: { dmg: 18, cd: 3, area: 130 } },
-      { text: 'Bigger boom', set: { area: 158 } },
-      { text: 'Stronger, and booms more often', set: { cd: 2.4, dmg: 26 } },
+      { text: 'Bigger boom', set: { area: 152 } },
+      { text: 'Stronger boom', set: { dmg: 25 } },
+      { text: 'Booms more often', set: { cd: 2.4 } },
       { text: 'Bigger boom', set: { area: 190 } },
       { text: 'Much stronger and faster', set: { dmg: 40, cd: 1.9 } },
     ],
@@ -81,8 +84,9 @@ export const ABILITIES: readonly AbilityDef[] = [
     color: '#B98CFF',
     levels: [
       { text: 'A fairy floats along and zaps critters', set: { dmg: 10, cd: 0.75, count: 1, area: 9, speed: 430, dur: 1.2 } },
-      { text: 'Stronger sparkles', set: { dmg: 15 } },
+      { text: 'Stronger sparkles', set: { dmg: 13 } },
       { text: '+1 fairy', set: { count: 2 } },
+      { text: 'Stronger sparkles', set: { dmg: 16 } },
       { text: 'Zaps faster', set: { cd: 0.55 } },
       { text: '+1 fairy, stronger sparkles', set: { count: 3, dmg: 20 } },
     ],
@@ -95,9 +99,10 @@ export const ABILITIES: readonly AbilityDef[] = [
     color: '#5AC8F5',
     levels: [
       { text: 'Blocks a bump, and floats bubbles at critters', set: { dmg: 12, cd: 0.95, count: 1, area: 66, speed: 190, pierce: 1, dur: 9 } },
-      { text: 'Bigger shield that grows back faster', set: { dur: 7, area: 74 } },
-      { text: '+1 bubble, stronger', set: { count: 2, dmg: 16 } },
-      { text: 'Bigger, faster shield', set: { dur: 5.5, area: 86, pierce: 2 } },
+      { text: 'Bigger shield that grows back faster', set: { dur: 7.5, area: 73 } },
+      { text: 'Stronger bubbles', set: { dmg: 15 } },
+      { text: '+1 bubble', set: { count: 2 } },
+      { text: 'Bigger, faster shield', set: { dur: 5.8, area: 86, pierce: 2 } },
       { text: '+1 bubble, much stronger', set: { count: 3, dmg: 23, dur: 4.5 } },
     ],
     evo: { name: 'Bubble Fortress', about: 'A giant triple shield that traps critters in bubbles!', needs: 'pearl', color: '#8BE8FF', stats: { dmg: 28, cd: 0.7, count: 9, area: 132, speed: 210, pierce: 4, dur: 2.2 } },
@@ -109,8 +114,9 @@ export const ABILITIES: readonly AbilityDef[] = [
     levels: [
       { text: 'Stars fall from the sky onto critters', set: { dmg: 22, cd: 1.35, count: 1, area: 52 } },
       { text: '+1 star', set: { count: 2 } },
-      { text: 'Bigger, stronger stars', set: { dmg: 30, area: 60 } },
-      { text: '+2 stars', set: { count: 4 } },
+      { text: 'Bigger, stronger stars', set: { dmg: 29, area: 60 } },
+      { text: '+1 star', set: { count: 3 } },
+      { text: '+1 star', set: { count: 4 } },
       { text: '+1 star, and they fall faster', set: { count: 5, dmg: 40, cd: 1.05 } },
     ],
     evo: { name: 'Galactic Starfall', about: 'The whole sky rains giant stars!', needs: 'moon', color: '#FFE98A', stats: { dmg: 50, cd: 0.34, count: 5, area: 80 } },
@@ -123,6 +129,7 @@ export const ABILITIES: readonly AbilityDef[] = [
       { text: 'Bouncy berries hop from critter to critter', set: { dmg: 11, cd: 0.95, count: 1, bounce: 2, area: 11, speed: 360, dur: 2.2 } },
       { text: '+2 bounces', set: { bounce: 4 } },
       { text: '+1 berry', set: { count: 2 } },
+      { text: 'Stronger berries', set: { dmg: 14 } },
       { text: '+1 bounce, stronger', set: { bounce: 5, dmg: 17 } },
       { text: '+1 berry, faster', set: { count: 3, cd: 0.75 } },
     ],
@@ -135,8 +142,9 @@ export const ABILITIES: readonly AbilityDef[] = [
     levels: [
       { text: 'Glowing fireflies whizz around you', set: { dmg: 10, cd: 1.4, count: 2, area: 92, speed: 3.6, dur: 4.5 } },
       { text: '+1 firefly', set: { count: 3 } },
-      { text: 'Bigger circle, stronger', set: { dmg: 15, area: 106 } },
-      { text: '+2 fireflies', set: { count: 5 } },
+      { text: 'Bigger circle, stronger', set: { dmg: 13, area: 106 } },
+      { text: '+1 firefly', set: { count: 4 } },
+      { text: '+1 firefly, stronger', set: { count: 5, dmg: 16 } },
       { text: 'Stronger, and they hardly ever rest', set: { dmg: 22, cd: 0.7, dur: 6.5, area: 116 } },
     ],
     evo: { name: 'Firefly Frenzy', about: 'A never-ending swarm that zips out and zaps!', needs: 'glow', color: '#E6FF6A', stats: { dmg: 28, cd: 0, count: 12, area: 128, speed: 4.4, dur: 999 } },
@@ -149,6 +157,7 @@ export const ABILITIES: readonly AbilityDef[] = [
     levels: [
       { text: 'Boing! Magic mushrooms bounce on critters', set: { dmg: 20, cd: 1.9, count: 1, bounce: 3, area: 56, speed: 150 } },
       { text: '+2 bounces', set: { bounce: 5 } },
+      { text: 'Stronger bounces', set: { dmg: 25 } },
       { text: '+1 mushroom', set: { count: 2 } },
       { text: 'Bigger, stronger bounces', set: { area: 70, dmg: 29 } },
       { text: '+1 mushroom, more often', set: { count: 3, cd: 1.5 } },
@@ -163,6 +172,7 @@ export const ABILITIES: readonly AbilityDef[] = [
     levels: [
       { text: 'Drops surprise acorns that go pop', set: { dmg: 28, cd: 1.35, count: 1, area: 66, dur: 10 } },
       { text: 'Bigger pops', set: { area: 80 } },
+      { text: 'Stronger pops', set: { dmg: 36 } },
       { text: '+1 acorn', set: { count: 2 } },
       { text: 'Much stronger', set: { dmg: 46 } },
       { text: '+1 acorn, even bigger pops', set: { count: 3, area: 94, cd: 1.1 } },
@@ -175,9 +185,9 @@ export const ABILITIES: readonly AbilityDef[] = [
 export const ABILITY_IDS: readonly AbilityId[] = ABILITIES.map((a) => a.id);
 const BY_ID = new Map(ABILITIES.map((a) => [a.id, a]));
 export const abilityById = (id: AbilityId): AbilityDef => BY_ID.get(id)!;
-export const MAX_ABILITY_LEVEL = 5;
+export const MAX_ABILITY_LEVEL = 6;
 
-/** Plain numbers for a level (1-5), or for the evolved form, before any passive items. */
+/** Plain numbers for a level (1-6), or for the evolved form, before any passive items. */
 export function baseStats(def: AbilityDef, level: number, evolved: boolean): AbilityStats {
   const s: AbilityStats = { ...ZERO };
   for (let i = 0; i < level && i < def.levels.length; i++) Object.assign(s, def.levels[i].set);

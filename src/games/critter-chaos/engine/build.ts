@@ -1,6 +1,7 @@
 import { ABILITIES, MAX_ABILITY_LEVEL, abilityById, baseStats, type AbilityId, type AbilityStats } from '../data/abilities';
 import { LEVEL_DMG, LEVEL_HP, critterById, type CritterId } from '../data/critters';
 import type { DifficultyDef } from '../data/difficulty';
+import { PACE } from '../data/pace';
 import { PASSIVES, PASSIVE_VALUES as V, maxPassiveLevel, type PassiveId } from '../data/passives';
 import type { Rng } from './rng';
 
@@ -54,7 +55,7 @@ export function computeStats(critter: CritterId, critterLevel: number, diff: Dif
     amount: l('basket') * V.basket,
     duration: 1 + l('glow') * V.glow,
     pickup: 62 * (1 + l('clover') * V.clover),
-    xp: 1 + l('golden') * V.golden,
+    xp: diff.xp * (1 + l('golden') * V.golden),
     armour: (c.armour ?? 0) + l('pearl') * V.pearlArmour,
     crit: 0.03 + l('stardust') * V.stardust,
     friend: 1 + l('crown') * V.crown,
@@ -81,7 +82,7 @@ export function effective(id: AbilityId, level: number, evolved: boolean, st: St
   return s;
 }
 
-/** Abilities that will evolve when the next chest is opened. */
+/** Abilities that are ready to evolve: full power, and the matching helper item. */
 export function evolvable(b: Build): AbilityId[] {
   return b.abilities.filter((a) => !a.evolved && a.level >= MAX_ABILITY_LEVEL && passiveLevel(b, abilityById(a.id).evo.needs) > 0).map((a) => a.id);
 }
@@ -170,12 +171,15 @@ export interface ChestReward {
   coins: number;
 }
 
-/** What's in the box? An evolution if one is ready, otherwise 1 to 3 upgrades for things you own. */
-export function rollChest(b: Build, rng: Rng, tier: number): ChestReward {
-  const ready = evolvable(b);
-  const coins = 5 + tier * 15 + rng.int(6);
+/**
+ * What's in the box? An evolution if one is ready, otherwise upgrades for things you own.
+ * `canEvolve` is false while it is too early for the next evolution.
+ */
+export function rollChest(b: Build, rng: Rng, tier: number, canEvolve = true): ChestReward {
+  const ready = canEvolve ? evolvable(b) : [];
+  const coins = (tier > 0 ? PACE.bossChestCoins : PACE.chestCoins) + rng.int(6);
   if (ready.length) return { evolve: rng.pick(ready), cards: [], coins };
-  const want = tier > 0 ? 3 : rng.chance(0.12) ? 3 : rng.chance(0.35) ? 2 : 1;
+  const want = tier > 0 ? PACE.bossChest : PACE.chest;
   const copy: Build = { abilities: b.abilities.map((a) => ({ ...a })), passives: b.passives.map((p) => ({ ...p })) };
   const cards: Card[] = [];
   for (let i = 0; i < want; i++) {

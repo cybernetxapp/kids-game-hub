@@ -109,15 +109,15 @@ export interface BossDef {
 }
 
 export const BOSSES: readonly BossDef[] = [
-  { id: 'giantslime', name: 'The Giant Slime', title: 'King of the Boing', hp: 900, speed: 40, dmg: 15, r: 58, moves: ['leap', 'minions', 'leap', 'leap'], minion: 'slime', color: '#6FD65A', about: 'A hundred slimes having one very big cuddle.' },
-  { id: 'mushking', name: 'Mushroom King', title: 'Ruler of the Ring', hp: 4200, speed: 34, dmg: 17, r: 60, moves: ['rings', 'minions', 'rings', 'lob'], minion: 'mushling', color: '#F0626A', about: 'Wears a crown on his hat, which is also his head.' },
-  { id: 'greatacorn', name: 'The Great Acorn', title: 'He Is Nuts', hp: 13000, speed: 42, dmg: 19, r: 62, moves: ['roll', 'lob', 'minions', 'roll', 'rings'], minion: 'acornling', color: '#C98A48', about: 'One day he will be a mighty oak. Today he just rolls.' },
-  { id: 'queenbee', name: 'Queen Bee', title: 'Her Royal Buzzness', hp: 2600, speed: 62, dmg: 17, r: 52, moves: ['dash', 'minions', 'dash', 'spiral'], minion: 'bee', color: '#FFCF3A', about: 'Flies first class. Wants all the sugar in Sugarland.' },
-  { id: 'gummygoliath', name: 'Gummy Goliath', title: 'The Biggest Bear', hp: 17000, speed: 40, dmg: 20, r: 66, moves: ['leap', 'lob', 'minions', 'leap', 'rings'], minion: 'gummy', color: '#FF5E7E', about: 'Takes nine hours to chew. Nobody has finished.' },
-  { id: 'captainpinch', name: 'Captain Pinch', title: 'Scourge of the Sandpit', hp: 3200, speed: 58, dmg: 18, r: 58, moves: ['dash', 'lob', 'minions', 'dash', 'rings'], minion: 'shrimp', color: '#F0533E', about: 'Snip snap! He is looking for his buried snacks.' },
-  { id: 'grandpuffer', name: 'Grand Puffer', title: 'Full of Hot Water', hp: 21000, speed: 38, dmg: 21, r: 68, moves: ['spiral', 'leap', 'minions', 'rings', 'roll'], minion: 'puffer', color: '#FFD15C', about: 'So puffed up that he cannot see his own tail.' },
-  { id: 'cosmicjelly', name: 'Cosmic Jelly', title: 'The Wobble from Beyond', hp: 4000, speed: 48, dmg: 19, r: 60, moves: ['spiral', 'minions', 'rings', 'dash'], minion: 'spaceblob', color: '#7C8BFF', about: 'Travelled a million miles just to wobble at you.' },
-  { id: 'grumpymoon', name: 'The Grumpy Moon', title: 'Up Past His Bedtime', hp: 26000, speed: 40, dmg: 22, r: 72, moves: ['roll', 'rings', 'lob', 'minions', 'spiral', 'leap'], minion: 'moonmouse', color: '#E8DDA8', about: 'He shines all night, so please let him nap.' },
+  { id: 'giantslime', name: 'The Giant Slime', title: 'King of the Boing', hp: 270, speed: 40, dmg: 15, r: 58, moves: ['leap', 'minions', 'leap', 'leap'], minion: 'slime', color: '#6FD65A', about: 'A hundred slimes having one very big cuddle.' },
+  { id: 'mushking', name: 'Mushroom King', title: 'Ruler of the Ring', hp: 1260, speed: 34, dmg: 17, r: 60, moves: ['rings', 'minions', 'rings', 'lob'], minion: 'mushling', color: '#F0626A', about: 'Wears a crown on his hat, which is also his head.' },
+  { id: 'greatacorn', name: 'The Great Acorn', title: 'He Is Nuts', hp: 3900, speed: 42, dmg: 19, r: 62, moves: ['roll', 'lob', 'minions', 'roll', 'rings'], minion: 'acornling', color: '#C98A48', about: 'One day he will be a mighty oak. Today he just rolls.' },
+  { id: 'queenbee', name: 'Queen Bee', title: 'Her Royal Buzzness', hp: 780, speed: 62, dmg: 17, r: 52, moves: ['dash', 'minions', 'dash', 'spiral'], minion: 'bee', color: '#FFCF3A', about: 'Flies first class. Wants all the sugar in Sugarland.' },
+  { id: 'gummygoliath', name: 'Gummy Goliath', title: 'The Biggest Bear', hp: 5100, speed: 40, dmg: 20, r: 66, moves: ['leap', 'lob', 'minions', 'leap', 'rings'], minion: 'gummy', color: '#FF5E7E', about: 'Takes nine hours to chew. Nobody has finished.' },
+  { id: 'captainpinch', name: 'Captain Pinch', title: 'Scourge of the Sandpit', hp: 960, speed: 58, dmg: 18, r: 58, moves: ['dash', 'lob', 'minions', 'dash', 'rings'], minion: 'shrimp', color: '#F0533E', about: 'Snip snap! He is looking for his buried snacks.' },
+  { id: 'grandpuffer', name: 'Grand Puffer', title: 'Full of Hot Water', hp: 6300, speed: 38, dmg: 21, r: 68, moves: ['spiral', 'leap', 'minions', 'rings', 'roll'], minion: 'puffer', color: '#FFD15C', about: 'So puffed up that he cannot see his own tail.' },
+  { id: 'cosmicjelly', name: 'Cosmic Jelly', title: 'The Wobble from Beyond', hp: 1200, speed: 48, dmg: 19, r: 60, moves: ['spiral', 'minions', 'rings', 'dash'], minion: 'spaceblob', color: '#7C8BFF', about: 'Travelled a million miles just to wobble at you.' },
+  { id: 'grumpymoon', name: 'The Grumpy Moon', title: 'Up Past His Bedtime', hp: 7800, speed: 40, dmg: 22, r: 72, moves: ['roll', 'rings', 'lob', 'minions', 'spiral', 'leap'], minion: 'moonmouse', color: '#E8DDA8', about: 'He shines all night, so please let him nap.' },
 ];
 
 const ENEMY_BY_ID = new Map(ENEMIES.map((e) => [e.id, e]));

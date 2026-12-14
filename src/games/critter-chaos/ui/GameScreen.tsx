@@ -3,7 +3,7 @@ import type { Sound } from '../audio/Sound';
 import { MAX_ABILITY_LEVEL } from '../data/abilities';
 import { bossById, type BossId } from '../data/creatures';
 import { worldById } from '../data/worlds';
-import { ABILITY_SLOTS, evolvable, type Build } from '../engine/build';
+import { ABILITY_SLOTS, type Build } from '../engine/build';
 import { needXp, type Modal, type RunConfig, type Sim } from '../engine/sim';
 import { clock, newLedger, type CritterSave, type Ledger, type Settings } from '../progress/save';
 import { Runner, type RunnerCallbacks } from '../render/Runner';
@@ -79,6 +79,7 @@ export function GameScreen({
     const bar = (r: RefObject<HTMLElement | null>, k: number) => {
       if (r.current) r.current.style.transform = `scaleX(${Math.max(0, Math.min(1, k)).toFixed(3)})`;
     };
+    setReady(sim.readyToEvolve());
     bar(xpRef, p.xp / needXp(p.level));
     text(levelRef, String(p.level));
     text(timeRef, clock(sim.t));
@@ -130,7 +131,7 @@ export function GameScreen({
       onHud: paintHud,
       onBuild: (sim) => {
         setBuild({ abilities: sim.build.abilities.map((a) => ({ ...a })), passives: sim.build.passives.map((p) => ({ ...p })) });
-        setReady(evolvable(sim.build).length);
+        setReady(sim.readyToEvolve());
       },
       onBossWarn: (id) => {
         setWarn(id);
@@ -397,6 +398,7 @@ export function GameScreen({
       {menu && build && (
         <RunPanel
           build={build}
+          ready={ready > 0}
           known={save.evolutions}
           settings={save.settings}
           hubSound={hubSound}

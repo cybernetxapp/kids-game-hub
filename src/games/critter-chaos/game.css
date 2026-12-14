@@ -1276,8 +1276,8 @@
   gap: 1px;
 }
 .critter-chaos .cc-slot .cc-pips i {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
   border-width: 1px;
 }
 .critter-chaos .cc-hud__items--small .cc-slot {

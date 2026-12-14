@@ -2,6 +2,7 @@ import { abilityById, type AbilityId } from '../data/abilities';
 import { bossById, enemyById, type BossId, type CreatureId, type EnemyId } from '../data/creatures';
 import { critterById, type CritterId } from '../data/critters';
 import { difficultyById, type DifficultyDef, type DifficultyId } from '../data/difficulty';
+import { PACE } from '../data/pace';
 import { worldById, type WorldDef, type WorldId } from '../data/worlds';
 import { applyCard, computeStats, dealCards, effective, evolvable, rollChest, type Build, type Card, type ChestReward, type Stats } from './build';
 import { Director } from './director';
@@ -108,7 +109,10 @@ export class Sim {
   private uid = 1;
   private lastTreat = 0;
   private usedFeatures: { cx: number; cy: number; until: number }[] = [];
-  private knownReady = 0;
+  /** Powers that are full and have their helper item. */
+  private full = 0;
+  private announced = 0;
+  private lastEvolve = -Infinity;
   /** Damage in the last few seconds, used to give bosses a fair amount of health. */
   dps = 0;
   private dpsAcc = 0;
@@ -175,6 +179,9 @@ export class Sim {
     if (this.tick % 30 === 0) {
       this.dps = this.dps * 0.85 + this.dpsAcc * 2 * 0.15;
       this.dpsAcc = 0;
+      const ready = this.readyToEvolve();
+      if (ready > this.announced) this.emit('evoReady', p.x, p.y);
+      this.announced = ready;
     }
     this.nextModal();
   }
@@ -598,7 +605,7 @@ export class Sim {
     if (this.modal || this.state !== 'play') return;
     if (this.pendingChests.length) {
       const tier = this.pendingChests.shift()!;
-      this.modal = { type: 'chest', tier, reward: rollChest(this.build, this.rng, tier) };
+      this.modal = { type: 'chest', tier, reward: rollChest(this.build, this.rng, tier, this.canEvolve()) };
     } else if (this.pendingLevels > 0) {
       this.pendingLevels--;
       this.modal = { type: 'level', level: this.player.level - this.pendingLevels, cards: dealCards(this.build, this.cfg.abilities, this.rng) };
@@ -661,6 +668,7 @@ export class Sim {
     const a = this.build.abilities.find((x) => x.id === id);
     if (!a || a.evolved) return;
     a.evolved = true;
+    this.lastEvolve = this.t;
     this.evolutions.push(id);
     this.refresh();
     const p = this.player;
@@ -688,13 +696,16 @@ export class Sim {
         this.player.shieldMax = max;
       }
     }
-    const ready = evolvable(this.build).length;
-    if (ready > this.knownReady) this.emit('evoReady', this.player.x, this.player.y, 0, 0, evolvable(this.build)[ready - 1]);
-    this.knownReady = ready;
+    this.full = evolvable(this.build).length;
   }
 
+  /** Evolutions are spaced out, so that each one is a big moment. */
+  canEvolve(): boolean {
+    return this.t >= PACE.evolveFrom && this.t - this.lastEvolve >= PACE.evolveGap;
+  }
+  /** How many powers would evolve from a chest right now. */
   readyToEvolve(): number {
-    return this.knownReady;
+    return this.canEvolve() ? this.full : 0;
   }
 
   // ---- Ground features ------------------------------------------------------------------------------
@@ -770,7 +781,8 @@ export class Sim {
 
 /** Experience needed to go from `level` to the next one. */
 export function needXp(level: number): number {
-  return Math.floor(4 + level * 4.4 + level ** 2 * 0.42);
+  const { base, perLevel, perLevelSq } = PACE.xp;
+  return Math.floor(base + level * perLevel + level ** 2 * perLevelSq);
 }
 
 /** The ground feature in a map cell, if it has one. */

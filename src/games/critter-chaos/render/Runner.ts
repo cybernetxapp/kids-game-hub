@@ -251,6 +251,7 @@ export class Runner {
       if (sim.modal || this.hold > 0) break;
     }
     if (steps === MAX_STEPS) this.acc = 0;
+    this.fx.feelCrowd(sim.shots.count, dt);
     this.fx.update(dt);
     this.ambient(dt);
     if (sim.modal !== this.modal) {
@@ -342,12 +343,13 @@ export class Runner {
     const rnd = 0.9 + Math.random() * 0.25;
     switch (e.k) {
       case 'hit':
+        fx.countHit();
         fx.num(x, y, e.a, e.b > 0);
-        if (this.sparks++ < 9) fx.burst(e.b ? 'star' : 'dot', x, y, e.b ? 4 : 2, 130, e.b ? 8 : 5, 0.3, e.b ? ['#ffe04a', '#fff6c0'] : [boomColor(e.s, false), '#ffffff']);
+        if (this.sparks++ < fx.allow(9)) fx.burst(e.b ? 'star' : 'dot', x, y, e.b ? 4 : 2, 130, e.b ? 8 : 5, 0.3, e.b ? ['#ffe04a', '#fff6c0'] : [boomColor(e.s, false), '#ffffff']);
         this.sfx(e.b ? 'crit' : 'hit', rnd);
         break;
       case 'pop':
-        if (this.sparks++ < 14) {
+        if (this.sparks++ < fx.allow(14)) {
           fx.burst('dot', x, y - e.a * 0.5, 6, 170, e.a * 0.4, 0.42, [e.s, '#ffffff']);
           fx.burst('star', x, y - e.a * 0.5, 2, 130, 8, 0.5, ['#ffe86a']);
           fx.ring(x, y - e.a * 0.5, e.a * 1.5, e.s, false, 0.22);
@@ -377,9 +379,9 @@ export class Runner {
       case 'boom': {
         const col = boomColor(e.s, e.b > 0);
         if (e.s !== 'rainbow' || e.b) fx.ring(x, y, e.a, col, e.b > 0);
-        if (this.sparks++ < 8) fx.burst('star', x, y, e.b ? 7 : 4, e.a * 2.4, 9, 0.5, [col, '#ffffff', '#ffe86a']);
+        if (this.sparks++ < fx.allow(8)) fx.burst('star', x, y, e.b ? 7 : 4, e.a * 2.4, 9, 0.5, [col, '#ffffff', '#ffe86a']);
         if (e.a > 250) fx.quake(0.6);
-        else if (e.a > 100) fx.quake(0.14);
+        else if (e.a > 100 && fx.busy < 0.3) fx.quake(0.14);
         this.sfx('boom', Math.max(0.6, 1.3 - e.a / 200));
         break;
       }
@@ -388,7 +390,7 @@ export class Runner {
         break;
       case 'gem':
         this.sfx('gem');
-        if (this.sparks++ < 6) fx.bit('star', x, y, 0, -50, 7, 0.3, ['#5ac8ff', '#6be06a', '#ff7ac8', '#ffc93c'][e.a] ?? '#5ac8ff');
+        if (this.sparks++ < fx.allow(6)) fx.bit('star', x, y, 0, -50, 7, 0.3, ['#5ac8ff', '#6be06a', '#ff7ac8', '#ffc93c'][e.a] ?? '#5ac8ff');
         break;
       case 'pickup':
         this.sfx(e.s as Sfx);
@@ -481,11 +483,11 @@ export class Runner {
         this.sfx('feature');
         break;
       case 'bounce':
-        if (this.sparks++ < 8) fx.burst('puff', x, y + 4, 3, 90, 8, 0.3, ['#ffffff']);
+        if (this.sparks++ < fx.allow(8)) fx.burst('puff', x, y + 4, 3, 90, 8, 0.3, ['#ffffff']);
         this.sfx('bounce');
         break;
       case 'trapped':
-        if (this.sparks++ < 8) fx.ring(x, y, 30, '#a8f0ff', false, 0.25);
+        if (this.sparks++ < fx.allow(8)) fx.ring(x, y, 30, '#a8f0ff', false, 0.25);
         break;
       case 'revive':
         fx.flash = 1;

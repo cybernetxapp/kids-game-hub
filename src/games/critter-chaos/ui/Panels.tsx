@@ -200,7 +200,7 @@ function EvolvePanel({ id, sound, calm, onDone }: { id: AbilityId; sound: Sound;
 
 // ---- My stuff (the run's own pause menu) ---------------------------------------------------------------------
 
-export function RunPanel({ build, known, settings, hubSound, onSettings, onClose, onQuit }: { build: Build; known: readonly AbilityId[]; settings: Settings; hubSound: { sfx: boolean; music: boolean }; onSettings: (p: Partial<Settings>) => void; onClose: () => void; onQuit: () => void }) {
+export function RunPanel({ build, ready, known, settings, hubSound, onSettings, onClose, onQuit }: { build: Build; /** A chest would evolve something right now. */ ready: boolean; known: readonly AbilityId[]; settings: Settings; hubSound: { sfx: boolean; music: boolean }; onSettings: (p: Partial<Settings>) => void; onClose: () => void; onQuit: () => void }) {
   const [sure, setSure] = useState(false);
   if (sure)
     return (
@@ -230,7 +230,7 @@ export function RunPanel({ build, known, settings, hubSound, onSettings, onClose
                   <div>
                     <b>{a.evolved ? def.evo.name : def.name}</b>
                     {a.evolved ? <small>Evolved!</small> : <Pips n={a.level} of={MAX_ABILITY_LEVEL} />}
-                    {!a.evolved && full && <small>{has ? 'Ready! Open a chest!' : `Find ${passiveById(def.evo.needs).name}`}</small>}
+                    {!a.evolved && full && <small>{has ? (ready ? 'Ready! Open a chest!' : 'Nearly ready...') : `Find ${passiveById(def.evo.needs).name}`}</small>}
                   </div>
                   {!a.evolved && <Recipe id={a.id} known={known.includes(a.id)} hasPassive={has} size={28} />}
                 </li>

@@ -35,7 +35,7 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
   { id: 'win-hard', name: 'Super Star', about: 'Win a run on Challenge.', icon: 'world', goal: 1, coins: 100, progress: (s) => worldsWon(s, true) },
   { id: 'long-5', name: 'Still Standing', about: 'Keep going for 5 minutes.', icon: 'clock', goal: 300, coins: 40, progress: (s) => s.stats.longest },
   { id: 'endless-10', name: 'Unstoppable', about: 'Last 10 minutes in Endless Chaos.', icon: 'clock', goal: 600, coins: 120, progress: (s) => Math.max(0, ...Object.values(s.endless)) },
-  { id: 'level-30', name: 'Power Up', about: 'Reach level 30 in one run.', icon: 'level', goal: 30, coins: 60, progress: (s) => s.stats.level },
+  { id: 'level-30', name: 'Power Up', about: 'Reach level 25 in one run.', icon: 'level', goal: 25, coins: 60, progress: (s) => s.stats.level },
   { id: 'critters', name: 'Best Friends', about: 'Play a run with all four critters.', icon: 'star', goal: CRITTER_IDS.length, coins: 80, progress: (s) => CRITTER_IDS.filter((c) => s.critters[c].runs > 0).length },
   { id: 'hats-5', name: 'Dressed to Impress', about: 'Collect 5 hats or outfits.', icon: 'hat', goal: 5, coins: 60, progress: (s) => s.owned.length },
   { id: 'book-all', name: 'Critter Expert', about: 'Meet every creature in the book.', icon: 'book', goal: CREATURE_IDS.length, coins: 200, progress: (s) => Object.keys(s.book).length },

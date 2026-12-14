@@ -58,6 +58,9 @@ export class Fx {
   flash = 0;
   flashColor = '#ffffff';
   showNums = true;
+  /** 0..1, how much is going on. Small effects step back when it is high, so the critter stands out. */
+  busy = 0;
+  private hits = 0;
   private numBudget = 0;
 
   reset(): void {
@@ -65,7 +68,7 @@ export class Fx {
     this.rings.clear();
     this.nums.clear();
     this.says.length = 0;
-    this.shake = this.flash = 0;
+    this.shake = this.flash = this.busy = this.hits = 0;
   }
 
   bit(kind: BitKind, x: number, y: number, vx: number, vy: number, size: number, life: number, color: string, g = 0): void {
@@ -108,7 +111,7 @@ export class Fx {
 
   num(x: number, y: number, v: number, crit: boolean): void {
     if (!this.showNums || this.numBudget <= 0) return;
-    if (!crit && this.nums.count > 26 && Math.random() < 0.7) return;
+    if (!crit && (this.nums.count > 14 || Math.random() < this.busy * 0.75)) return;
     this.numBudget--;
     const n = this.nums.spawn();
     if (!n) return;
@@ -124,12 +127,28 @@ export class Fx {
     this.says.push({ text, x, y, age: 0, life, color });
   }
 
+  /** One more hit landed (for `busy`). */
+  countHit(): void {
+    this.hits++;
+  }
+  /** How many small effects of one kind may start in a frame. */
+  allow(n: number): number {
+    return n * (1 - this.busy * 0.6);
+  }
+  /** Ease `busy` towards what the last `dt` seconds looked like. */
+  feelCrowd(shots: number, dt: number): void {
+    if (dt <= 0) return;
+    const load = this.hits / dt / 90 + shots / 130 - 0.25;
+    this.hits = 0;
+    this.busy += (Math.max(0, Math.min(1, load)) - this.busy) * Math.min(1, dt * 2);
+  }
+
   quake(v: number): void {
     this.shake = Math.min(1, Math.max(this.shake, v));
   }
 
   update(dt: number): void {
-    this.numBudget = 5;
+    this.numBudget = 3;
     this.shake = Math.max(0, this.shake - dt * 2.6);
     this.flash = Math.max(0, this.flash - dt * 2.4);
     const { bits, rings, nums, says } = this;

@@ -2,7 +2,8 @@ import { StrictMode } from 'react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { createMockSdk, validateGameDefinition } from '@game-sdk';
 import { CritterChaos } from './CritterChaos';
-import { ABILITY_IDS } from './data/abilities';
+import { ABILITY_IDS, MAX_ABILITY_LEVEL } from './data/abilities';
+import { PACE } from './data/pace';
 import { needXp } from './engine/sim';
 import config from './game.config';
 import { defaultSave, type CritterSave } from './progress/save';
@@ -216,8 +217,8 @@ describe('Critter Chaos', () => {
     startRun();
     quiet();
     const { sim } = runner();
-    sim.t = 2;
-    sim.build.abilities = [{ id: 'acorn', level: 5, evolved: false }];
+    sim.t = PACE.evolveFrom;
+    sim.build.abilities = [{ id: 'acorn', level: MAX_ABILITY_LEVEL, evolved: false }];
     sim.build.passives = [{ id: 'power', level: 1 }];
     sim.refresh();
     sim.dropPickup('chest', sim.player.x, sim.player.y, 0);
@@ -354,7 +355,7 @@ describe('Critter Chaos', () => {
       tap(/^Start/);
       const { sim } = runner();
       sim.god = true;
-      sim.build.abilities = ABILITY_IDS.map((id) => ({ id, level: 5, evolved: true }));
+      sim.build.abilities = ABILITY_IDS.map((id) => ({ id, level: MAX_ABILITY_LEVEL, evolved: true }));
       sim.refresh();
       for (const b of sim.world.bosses) sim.spawnBoss(b.id, 100, 50, 1);
       act(() => {

@@ -69,6 +69,9 @@ export class Renderer {
     this.c = c;
   }
 
+  /** Your own shots fade a little when the screen is busy. */
+  private shotAlpha = 1;
+
   resize(w: number, h: number, dpr: number): void {
     this.w = Math.max(1, w);
     this.h = Math.max(1, h);
@@ -200,8 +203,17 @@ export class Renderer {
     this.drawShadows(sim, L, R, T, B);
     this.drawUnderMagic(sim);
     this.drawLoot(sim, L, R, T, B);
+    if (fx.busy > 0.05) {
+      // a soft light under the critter, so it is easy to find in a crowd
+      c.globalAlpha = fx.busy * 0.7;
+      this.stamp(this.glow('#ffffff'), p.x, p.y - 10, 1.9, 1.6);
+      c.globalAlpha = 1;
+    }
     this.drawStanding(sim, look, L, R, T, B);
+    this.shotAlpha = 1 - fx.busy * 0.35;
+    c.globalAlpha = this.shotAlpha;
     this.drawShots(sim, L, R, T, B);
+    c.globalAlpha = 1;
     this.drawOverMagic(sim);
     this.drawFx(fx);
     this.drawFoeShots(sim);
@@ -374,7 +386,7 @@ export class Renderer {
       if (s.kind !== 'wave' || s.age < 0 || s.r < 4) continue;
       const k = s.age / s.life;
       const bw = s.evo ? 11 : 7;
-      c.globalAlpha = Math.min(1, (1 - k) * 1.7) * 0.88;
+      c.globalAlpha = Math.min(1, (1 - k) * 1.7) * (s.evo ? 0.62 : 0.88) * this.shotAlpha;
       for (let b = 0; b < 6; b++) {
         const r = s.r - b * bw;
         if (r <= 1) break;
@@ -674,14 +686,14 @@ export class Renderer {
         const y = s.y - up;
         const size = (s.area / 60) * (s.evo ? 1.15 : 1);
         this.world();
-        c.globalAlpha = 0.55;
+        c.globalAlpha = 0.55 * this.shotAlpha;
         const col = s.evo ? P.RAINBOW[s.tint] : '#fff0a0';
         flat(c, col, () => {
           c.moveTo(x - 11 * size, y + 2);
           c.lineTo(x + 36 * size, y - 96 * size);
           c.lineTo(x + 11 * size, y + 4);
         });
-        c.globalAlpha = 1;
+        c.globalAlpha = this.shotAlpha;
         const sp = this.sprites.get(s.evo ? `starE${s.tint % 3}` : 'star', box(24), (q) => P.star(q, s.evo ? ['#ffe04a', '#ffb0ec', '#a0e8ff'][s.tint % 3] : '#ffd84a', s.evo));
         this.stamp(sp, x, y, size, size, s.rot);
         break;
@@ -770,9 +782,10 @@ export class Renderer {
       const r = fx.rings.items[i];
       const k = r.age / r.life;
       const e = 1 - (1 - k) * (1 - k);
-      c.globalAlpha = (1 - k) * (r.big ? 0.42 : 0.34);
+      const soft = r.big ? 1 : 1 - fx.busy * 0.5;
+      c.globalAlpha = (1 - k) * (r.big ? 0.42 : 0.34) * soft;
       flat(c, r.color, () => c.arc(r.x, r.y, r.r * e, 0, TAU));
-      c.globalAlpha = (1 - k) * 0.95;
+      c.globalAlpha = (1 - k) * 0.95 * soft;
       line(c, '#ffffff', (1 - k) * (r.big ? 9 : 6) + 1, () => c.arc(r.x, r.y, r.r * e, 0, TAU));
     }
     c.globalAlpha = 1;

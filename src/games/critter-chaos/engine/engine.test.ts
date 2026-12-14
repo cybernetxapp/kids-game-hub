@@ -2,6 +2,7 @@ import { ABILITIES, ABILITY_IDS, abilityById, baseStats, MAX_ABILITY_LEVEL, type
 import { BOSSES, bossById, ENEMIES, enemyById } from '../data/creatures';
 import { CRITTER_IDS, critterById } from '../data/critters';
 import { difficultyById } from '../data/difficulty';
+import { PACE } from '../data/pace';
 import { maxPassiveLevel, PASSIVE_IDS, PASSIVES, type PassiveId } from '../data/passives';
 import { WORLD_IDS, WORLDS } from '../data/worlds';
 import { playRun } from './bot';
@@ -83,7 +84,7 @@ describe('game data', () => {
     expect(new Set(WORLDS.map((w) => w.bosses.at(-1)!.id)).size).toBe(4);
     expect(new Set(CRITTER_IDS.map((c) => critterById(c).start)).size).toBe(4);
   });
-  it('gives every ability five levels and an evolution with its own helper item', () => {
+  it('gives every ability six levels and an evolution with its own helper item', () => {
     for (const a of ABILITIES) {
       expect(a.levels).toHaveLength(MAX_ABILITY_LEVEL);
       expect(PASSIVE_IDS).toContain(a.evo.needs);
@@ -100,7 +101,7 @@ describe('game data', () => {
     // the bubble's "dur" is its refill time, so it is checked separately
     for (const id of ABILITY_IDS.filter((x) => x !== 'bubble')) {
       for (let l = 2; l <= MAX_ABILITY_LEVEL; l++) expect(score(id, l), `${id} level ${l}`).toBeGreaterThan(score(id, l - 1));
-      expect(score(id, 5, true), `${id} evolved`).toBeGreaterThan(score(id, 5));
+      expect(score(id, MAX_ABILITY_LEVEL, true), `${id} evolved`).toBeGreaterThan(score(id, MAX_ABILITY_LEVEL));
     }
   });
   it('only uses creatures that exist, and uses all of them somewhere', () => {
@@ -153,7 +154,7 @@ describe('attacks', () => {
   for (const evolved of [false, true])
     it.each(ABILITY_IDS)(`%s hurts critters by itself${evolved ? ' once evolved' : ''}`, (id) => {
       const s = quiet(new Sim(cfg()));
-      s.build.abilities.splice(0, 1, { id, level: evolved ? 5 : 1, evolved });
+      s.build.abilities.splice(0, 1, { id, level: evolved ? MAX_ABILITY_LEVEL : 1, evolved });
       s.weapons.length = 0;
       s.refresh();
       s.god = true;
@@ -194,7 +195,7 @@ describe('upgrades', () => {
   it('deals three different useful cards, always with an attack while one is left', () => {
     const rng = new Rng(1);
     for (let i = 0; i < 200; i++) {
-      const b = build({ acorn: 1 + (i % 5), leaf: 2 }, i % 2 ? { wind: 1 } : {});
+      const b = build({ acorn: 1 + (i % MAX_ABILITY_LEVEL), leaf: 2 }, i % 2 ? { wind: 1 } : {});
       const cards = dealCards(b, ABILITY_IDS, rng);
       expect(cards).toHaveLength(3);
       expect(new Set(cards.map((c) => JSON.stringify(c))).size).toBe(3);
@@ -202,7 +203,7 @@ describe('upgrades', () => {
     }
   });
   it('never offers something full, locked or that will not fit', () => {
-    const full = build({ acorn: 5, leaf: 5, star: 5, berry: 5, rainbow: 3 }, { wind: 3, power: 1, boots: 1, pearl: 1, crown: 1 });
+    const full = build({ acorn: 6, leaf: 6, star: 6, berry: 6, rainbow: 3 }, { wind: 3, power: 1, boots: 1, pearl: 1, crown: 1 });
     for (const { card } of possibleCards(full, ABILITY_IDS)) {
       if (card.kind === 'ability') expect(card.id).toBe('rainbow');
       if (card.kind === 'passive') {
@@ -213,7 +214,7 @@ describe('upgrades', () => {
     for (const { card } of possibleCards(build({ acorn: 1 }), ['acorn', 'leaf'])) if (card.kind === 'ability') expect(['acorn', 'leaf']).toContain(card.id);
   });
   it('falls back to a snack and shiny acorns when everything is full', () => {
-    const b: Build = { abilities: ABILITY_IDS.slice(0, ABILITY_SLOTS).map((id) => ({ id, level: 5, evolved: true })), passives: PASSIVE_IDS.slice(0, PASSIVE_SLOTS).map((id) => ({ id, level: maxPassiveLevel(id) })) };
+    const b: Build = { abilities: ABILITY_IDS.slice(0, ABILITY_SLOTS).map((id) => ({ id, level: MAX_ABILITY_LEVEL, evolved: true })), passives: PASSIVE_IDS.slice(0, PASSIVE_SLOTS).map((id) => ({ id, level: maxPassiveLevel(id) })) };
     expect(dealCards(b, ABILITY_IDS, new Rng(1)).map((c) => c.kind).sort()).toEqual(['coins', 'snack']);
   });
   it('keeps to the number of slots', () => {
@@ -285,14 +286,15 @@ describe('experience', () => {
 
 describe('evolutions', () => {
   it('needs full power and the matching helper item', () => {
-    expect(evolvable(build({ leaf: 5 }))).toEqual([]);
-    expect(evolvable(build({ leaf: 4 }, { wind: 1 }))).toEqual([]);
-    expect(evolvable(build({ leaf: 5 }, { power: 1 }))).toEqual([]);
-    expect(evolvable(build({ leaf: 5 }, { wind: 1 }))).toEqual(['leaf']);
+    expect(evolvable(build({ leaf: 6 }))).toEqual([]);
+    expect(evolvable(build({ leaf: 5 }, { wind: 1 }))).toEqual([]);
+    expect(evolvable(build({ leaf: 6 }, { power: 1 }))).toEqual([]);
+    expect(evolvable(build({ leaf: 6 }, { wind: 1 }))).toEqual(['leaf']);
   });
   it.each(ABILITY_IDS)('%s evolves from a chest', (id) => {
     const s = quiet(new Sim(cfg()));
-    s.build.abilities = [{ id, level: 5, evolved: false }];
+    s.t = PACE.evolveFrom;
+    s.build.abilities = [{ id, level: MAX_ABILITY_LEVEL, evolved: false }];
     s.build.passives = [{ id: abilityById(id).evo.needs, level: 1 }];
     s.weapons.length = 0;
     s.refresh();
@@ -317,10 +319,45 @@ describe('evolutions', () => {
       for (const c of r.cards) expect(c.kind === 'ability' || c.kind === 'passive' ? ['acorn', 'leaf', 'boots'].includes(c.id) : false).toBe(true);
     }
   });
+  it('spaces evolutions out, and gives an upgrade until it is time for the next one', () => {
+    const s = quiet(new Sim(cfg()));
+    s.build.abilities = [{ id: 'leaf', level: MAX_ABILITY_LEVEL, evolved: false }, { id: 'acorn', level: MAX_ABILITY_LEVEL, evolved: false }, { id: 'star', level: 1, evolved: false }];
+    s.build.passives = [{ id: 'wind', level: 1 }, { id: 'power', level: 1 }];
+    s.refresh();
+    const open = () => {
+      s.dropPickup('chest', s.player.x, s.player.y, 0);
+      expect(until(s, () => s.modal?.type === 'chest')).toBe(true);
+      s.closeChest();
+      return s.evolutions.length;
+    };
+    const told = () => events(s).filter((k) => k === 'evoReady').length;
+    s.t = PACE.evolveFrom - 20;
+    expect(s.readyToEvolve()).toBe(0);
+    expect(open()).toBe(0);
+    expect(told()).toBe(0);
+    s.t = PACE.evolveFrom;
+    steps(s, 40);
+    expect(told()).toBe(1);
+    expect(open()).toBe(1);
+    expect(s.readyToEvolve()).toBe(0);
+    expect(open()).toBe(1);
+    s.t += PACE.evolveGap;
+    expect(s.readyToEvolve()).toBe(1);
+    expect(open()).toBe(2);
+  });
+  it('puts one upgrade in a golden critter chest and two in a boss chest', () => {
+    const rng = new Rng(9);
+    for (let i = 0; i < 40; i++) {
+      expect(rollChest(build({ acorn: 1, leaf: 1 }), rng, 0).cards).toHaveLength(PACE.chest);
+      expect(rollChest(build({ acorn: 1, leaf: 1 }), rng, 1).cards).toHaveLength(PACE.bossChest);
+    }
+    expect(rollChest(build({ leaf: MAX_ABILITY_LEVEL }, { wind: 1 }), rng, 0, false).evolve).toBeNull();
+  });
   it('sends a chest when an evolution is ready', () => {
     const s = new Sim(cfg());
     s.god = true;
-    s.build.abilities = [{ id: 'leaf', level: 5, evolved: false }];
+    s.t = PACE.evolveFrom;
+    s.build.abilities = [{ id: 'leaf', level: MAX_ABILITY_LEVEL, evolved: false }];
     s.build.passives = [{ id: 'wind', level: 1 }];
     s.refresh();
     let elite = false;
@@ -329,7 +366,7 @@ describe('evolutions', () => {
       elite = alive(s).some((e) => e.elite) || s.build.abilities[0].evolved;
     }
     expect(elite).toBe(true);
-    expect(s.t).toBeLessThan(25);
+    expect(s.t - PACE.evolveFrom).toBeLessThan(25);
   });
 });
 
@@ -436,6 +473,26 @@ describe('getting bumped', () => {
     expect(e.enemyHp).toBeLessThan(c.enemyHp);
     expect(e.revives).toBeGreaterThan(c.revives);
   });
+});
+
+describe('pace', () => {
+  it.each([['kid', 'easy'], ['kid', 'normal'], ['good', 'normal']] as const)('a %s on %s is neither rushed nor swamped', (skill, difficulty) => {
+    const runs = [1, 2, 3, 4, 5].map((seed) => {
+      const s = new Sim(cfg({ difficulty, seed: seed * 23 }));
+      return playRun(s, skill, seed);
+    });
+    const mid = (f: (r: (typeof runs)[number]) => number) => runs.map(f).sort((a, b) => a - b)[2];
+    // a choice every ten seconds or so, not every few
+    expect(mid((r) => r.levelAt[0])).toBeLessThanOrEqual(5);
+    expect(mid((r) => r.levelAt[1])).toBeLessThanOrEqual(10);
+    expect(mid((r) => r.level)).toBeGreaterThan(20);
+    expect(mid((r) => r.level)).toBeLessThan(36);
+    // the first evolution is a highlight in the middle of the run, with time left to enjoy it
+    for (const r of runs) if (r.firstEvolution !== null) expect(r.firstEvolution).toBeGreaterThanOrEqual(PACE.evolveFrom);
+    expect(mid((r) => r.firstEvolution ?? 999)).toBeLessThan(5.5 * 60);
+    expect(mid((r) => r.evolutions.length)).toBeLessThanOrEqual(4);
+    expect(mid((r) => r.maxEnemies)).toBeLessThan(170);
+  }, 60_000);
 });
 
 describe('winning', () => {
