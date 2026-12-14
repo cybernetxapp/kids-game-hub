@@ -59,6 +59,25 @@ interface Activity {
   arrived?: boolean;
 }
 
+/**
+ * What the room remembers while the child is on another screen (shop, mini-game, Pet Book...).
+ * The scene is rebuilt each time the room opens, so without this the pet would jump back to the
+ * middle of the floor, walk to bed all over again and repeat its last reaction.
+ */
+export interface SceneMemory {
+  petId: string | null;
+  /** Where the pet was standing, as a fraction of the room's width. */
+  x: number;
+  facing: 1 | -1;
+  t: number;
+  /** Id of the last reaction already played. */
+  reactionId: number;
+}
+
+export function newSceneMemory(): SceneMemory {
+  return { petId: null, x: 0.5, facing: 1, t: 0, reactionId: 0 };
+}
+
 interface Particle {
   kind: 'heart' | 'sparkle' | 'note' | 'zzz' | 'bubble' | 'crumb' | 'star' | 'puff' | 'drop' | 'seed';
   x: number;
@@ -103,10 +122,14 @@ export class PetScene {
   private disposed = false;
   private cb: SceneCallbacks;
   private canvas: HTMLCanvasElement;
+  private memory: SceneMemory;
 
-  constructor(canvas: HTMLCanvasElement, cb: SceneCallbacks) {
+  constructor(canvas: HTMLCanvasElement, cb: SceneCallbacks, memory: SceneMemory = newSceneMemory()) {
     this.canvas = canvas;
     this.cb = cb;
+    this.memory = memory;
+    this.facing = memory.facing;
+    this.t = memory.t;
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas not supported');
     this.ctx = ctx;
@@ -122,6 +145,11 @@ export class PetScene {
     this.input = input;
     if (!this.L || prev?.room !== input.room) this.resize();
     if (prev && prev.asleep && !input.asleep) this.start_('stretch', 1.6);
+    if (prev && !prev.asleep && input.asleep) {
+      // Whatever it was doing stops, so no dancing notes or bouncing toys carry on in its sleep.
+      this.ball = null;
+      this.start_('idle', 1);
+    }
     if (input.paused) this.stop();
     else if (!this.running) this.start();
   }
@@ -133,9 +161,18 @@ export class PetScene {
     this.dpr = Math.min(2, typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1);
     this.canvas.width = Math.round(W * this.dpr);
     this.canvas.height = Math.round(H * this.dpr);
-    const firstLayout = !this.L;
+    const before = this.L;
     this.L = layoutRoom(W, H, this.input?.room ?? ({} as RoomSetup));
-    if (firstLayout) this.x = W * 0.5;
+    if (!before) {
+      // Opening the room: an already sleeping pet is in its bed, otherwise it is where we left it.
+      this.x = this.input?.asleep ? this.L.bed.x : W * this.memory.x;
+    } else if (before.W !== W) {
+      // The screen turned or resized: keep everything in the same place in the room.
+      const k = W / before.W;
+      this.x *= k;
+      if (this.act.target !== undefined) this.act.target *= k;
+      if (this.ball) this.ball.x *= k;
+    }
     this.x = Math.max(this.L.minX, Math.min(this.L.maxX, this.x));
     this.draw();
   }
@@ -162,6 +199,11 @@ export class PetScene {
   dispose() {
     this.disposed = true;
     this.stop();
+    if (this.L) {
+      this.memory.x = this.x / this.L.W;
+      this.memory.facing = this.facing;
+      this.memory.t = this.t;
+    }
     this.canvas.removeEventListener('pointerdown', this.onDown);
     this.canvas.removeEventListener('pointermove', this.onMove);
     this.canvas.removeEventListener('pointerup', this.onUp);
@@ -202,7 +244,8 @@ export class PetScene {
         break;
       case 'toy-play': {
         const toy = L.toys.find((x) => x.id === data?.toy) ?? L.toys[0];
-        if (toy) this.act = { kind: 'toy', t: 0, dur: 3.4, target: toy.x, toy: toy.id };
+        // Stand beside the toy, on whichever side the pet is already, so it doesn't cover it.
+        if (toy) this.act = { kind: 'toy', t: 0, dur: 3.4, target: toy.x + (this.x < toy.x ? -30 : 30) * u, toy: toy.id };
         break;
       }
       case 'dance':
@@ -446,6 +489,8 @@ export class PetScene {
         this.parts.push({ kind: 'zzz', x: this.bounds.x + 14 * u, y: this.bounds.headY, vx: 8 * u, vy: -18 * u, life: 0, max: 2.4, size: 10 * u });
         if (Math.random() < 0.35) this.cb.onSfx('snore');
       }
+      // Care given during sleep (medicine, a clean) plays once and then ends.
+      if (a.kind !== 'idle' && a.t >= a.dur) this.start_('idle', 1);
     } else {
       // wake-up lights: if lights are off and the pet is awake, it wanders less
       if (a.target !== undefined && !a.arrived) {
@@ -470,15 +515,21 @@ export class PetScene {
           b.vy = -Math.abs(b.vy) * 0.65;
           if (Math.abs(b.vy) > 60 * u) this.cb.onSfx('boing');
         }
-        if (b.x < L.minX || b.x > L.maxX) b.vx = -b.vx;
+        if (b.x < L.minX) b.vx = Math.abs(b.vx);
+        if (b.x > L.maxX) b.vx = -Math.abs(b.vx);
         b.vx *= 1 - 0.3 * dt;
-        this.moveToward(b.x - this.facing * 20 * u, speed * 1.5, dt);
+        // Stop just short of the ball on the pet's own side, always looking at it.
+        const side = b.x >= this.x ? 1 : -1;
+        if (Math.abs(b.x - this.x) > 20 * u) this.moveToward(b.x - side * 20 * u, speed * 1.5, dt);
+        this.facing = side;
       }
       if (a.t >= a.dur && (a.target === undefined || a.arrived)) {
         if (a.kind === 'react' && a.reaction === 'ball') this.ball = null;
         this.chooseNext();
       }
     }
+    // The ball only exists while it is being chased (a tap or a snack can interrupt the game).
+    if (!(this.act.kind === 'react' && this.act.reaction === 'ball')) this.ball = null;
     if (a.kind === 'toy' && a.arrived && a.toy) {
       const j = Math.sin(a.t * 9);
       this.toyJiggle[a.toy] = { dx: j * 5 * u, dy: -Math.abs(Math.sin(a.t * 6)) * 6 * u, spin: a.t * 4 };
@@ -726,6 +777,7 @@ export class PetScene {
         p.asleep = false;
         p.expr = 'sleepy';
         p.walk = this.walkPhase;
+        p.hop = Math.abs(Math.sin(this.walkPhase * Math.PI)) * (I.calm ? 1 : 2);
       }
     }
     return p;

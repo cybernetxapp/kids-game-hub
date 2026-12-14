@@ -7,7 +7,7 @@ import { formatClock, HOUR } from '../engine/clock';
 import { bondLevel, isBedtime } from '../engine/sim';
 import { stageStarts } from '../engine/tuning';
 import type { CallKind, PetState, TinySave } from '../engine/types';
-import { PetScene, type SceneCallbacks, type SceneInput } from '../render/Scene';
+import { PetScene, newSceneMemory, type SceneCallbacks, type SceneInput, type SceneMemory } from '../render/Scene';
 import type { Reaction } from '../engine/actions';
 import { Icon, type IconName } from './icons';
 import { Btn, Coins, FoodPic, Meter, Sheet, ToyPic } from './kit';
@@ -25,6 +25,8 @@ export interface RoomProps {
   calm: boolean;
   paused: boolean;
   reaction: SceneReaction | null;
+  /** Carries the pet's place in the room across visits to other screens. */
+  sceneMemory: SceneMemory;
   toast: { id: number; text: string } | null;
   sheet: RoomSheet;
   setSheet: (s: RoomSheet) => void;
@@ -79,12 +81,16 @@ export function Room(props: RoomProps) {
   const { save, pet, hour, calm, sheet, setSheet } = props;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const sceneRef = useRef<PetScene | null>(null);
+  const memory = props.sceneMemory;
+  const petId = pet.id;
   const cbRef = useRef(props.sceneCallbacks);
   cbRef.current = props.sceneCallbacks;
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+    // A new pet starts fresh in the middle of the room.
+    if (memory.petId !== petId) Object.assign(memory, newSceneMemory(), { petId, reactionId: memory.reactionId });
     let scene: PetScene;
     try {
       scene = new PetScene(canvas, {
@@ -93,7 +99,7 @@ export function Room(props: RoomProps) {
         onEggTap: () => cbRef.current.onEggTap(),
         onCall: (k) => cbRef.current.onCall(k),
         onSfx: (s) => cbRef.current.onSfx(s),
-      });
+      }, memory);
     } catch {
       return;
     }
@@ -106,7 +112,7 @@ export function Room(props: RoomProps) {
       scene.dispose();
       sceneRef.current = null;
     };
-  }, []);
+  }, [memory, petId]);
 
   const n = pet.needs;
   const egg = pet.stage === 'egg';
@@ -136,8 +142,11 @@ export function Room(props: RoomProps) {
     sceneRef.current?.setInput(sceneInput);
   });
   useEffect(() => {
-    if (props.reaction) sceneRef.current?.react(props.reaction.r, props.reaction.data);
-  }, [props.reaction]);
+    // Each reaction plays once, even if the room is closed and opened again.
+    if (!props.reaction || props.reaction.id <= memory.reactionId) return;
+    memory.reactionId = props.reaction.id;
+    sceneRef.current?.react(props.reaction.r, props.reaction.data);
+  }, [props.reaction, memory]);
 
   const mood = moodOf(pet);
   const open = (s: RoomSheet) => {

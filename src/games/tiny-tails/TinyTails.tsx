@@ -13,7 +13,7 @@ import { Room, type MenuTarget, type RoomSheet, type SceneReaction } from './ui/
 import { AwardsScreen, AwayCard, BookScreen, Farewell, GrowCard, GrownUpGate, GrownUpsPanel, MemorialCard, MemoriesScreen, RetireCard, SettingsScreen } from './ui/Screens';
 import { DecorateScreen, ShopScreen, WardrobeScreen } from './ui/Shop';
 import { ChooseScreen, CustomiseScreen, IntroScreen } from './ui/Start';
-import type { SceneSfx } from './render/Scene';
+import { newSceneMemory, type SceneSfx } from './render/Scene';
 
 /**
  * Tiny Tails: Virtual Pet Life.
@@ -53,6 +53,7 @@ export function TinyTails({ sdk, clock: clockProp }: GameProps & { clock?: Clock
   const [sheet, setSheet] = useState<RoomSheet>(null);
   const [toast, setToast] = useState<{ id: number; text: string } | null>(null);
   const [reaction, setReaction] = useState<SceneReaction | null>(null);
+  const [sceneMemory] = useState(newSceneMemory);
   const [game, setGame] = useState<GameId | null>(null);
   const [gate, setGate] = useState<'off' | 'gate' | 'panel'>('off');
   const [retire, setRetire] = useState(false);
@@ -384,6 +385,7 @@ export function TinyTails({ sdk, clock: clockProp }: GameProps & { clock?: Clock
   const go = (s: ScreenId) => {
     sfx('tap');
     setSheet(null);
+    setToast(null); // otherwise an old message pops up again on coming back
     setScreen(s);
   };
 
@@ -466,6 +468,7 @@ export function TinyTails({ sdk, clock: clockProp }: GameProps & { clock?: Clock
           calm={calm}
           paused={paused || !!report || farewell || !!overlayGrow}
           reaction={reaction}
+          sceneMemory={sceneMemory}
           toast={toast}
           sheet={sheet}
           setSheet={setSheet}
