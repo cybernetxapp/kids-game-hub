@@ -12,6 +12,7 @@ b.spikes(12, 2);
 b.gap(16, 2);
 b.gap(19, 3);
 b.spikes(22, 2).starOver(22, 0, 0.2); // ⭐ 1
+b.bubble(24);
 b.checkpoint(24.5);
 
 b.step(26, 12);

@@ -23,6 +23,7 @@ b.spikes(31);
 b.mover(b.apex(34), 0.9, 0.35, 2, 'low');
 b.mover(b.apex(36.5), 2.3, 0.9, 2, 'high');
 b.spikes(39, 2);
+b.bubble(41);
 b.checkpoint(41.5);
 
 // Coral block with a jelly above it

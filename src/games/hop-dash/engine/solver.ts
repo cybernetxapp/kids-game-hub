@@ -1,4 +1,5 @@
 import type { Rules } from './constants';
+import { inputPlayer, type Inputs } from './inputs';
 import type { LevelDef } from './types';
 import { World, type WorldState } from './world';
 
@@ -8,6 +9,10 @@ import { World, type WorldState } from './world';
  * It explores every meaningful tap timing, step by step, and keeps one copy of each distinct
  * situation. Because the run speed is constant, Pip's x position depends only on time, so a
  * situation is fully described by height, vertical speed and a few flags.
+ *
+ * Where holding matters (parasol, cloud ride) it also tries holding and letting go, every
+ * HOLD_STEPS steps, and treats nearly identical flights as the same one to stay fast. Whatever
+ * it returns is a real run, so `replay` always reproduces it.
  */
 export interface SolveOptions {
   /** Only try taps every N simulation steps (N / 120 s). Coarser = proves a wider timing window. */
@@ -16,62 +21,68 @@ export interface SolveOptions {
   requireStars?: number;
 }
 
-export interface SolveResult {
+export interface SolveResult extends Inputs {
   ok: boolean;
-  /** Simulation steps at which to tap, for a winning run. */
-  taps: number[];
   stars: number;
   /** How far the best attempt got, 0..1 (useful when a level is impossible). */
   reached: number;
 }
 
+/** A hold is only started or ended every 0.2 s: relaxed timing for a child. */
+const HOLD_STEPS = 24;
+
 interface Node {
   state: WorldState;
-  taps: TapList | null;
+  held: boolean;
+  inputs: InputList | null;
 }
 
-interface TapList {
+interface InputList {
   step: number;
-  prev: TapList | null;
+  kind: 'tap' | 'down' | 'up';
+  prev: InputList | null;
 }
 
-function key(s: WorldState): string {
-  return `${s.y.toFixed(3)}|${s.vy.toFixed(2)}|${s.grounded ? 1 : 0}|${s.jumped ? 1 : 0}|${s.airTime.toFixed(2)}|${s.stars}|${s.lastPad}|${s.lastOrb}`;
+function key(s: WorldState, held: boolean, flying: boolean): string {
+  const flight = flying ? `${Math.round(s.y / 0.2)}~${Math.round(s.vy / 1)}~${held ? 1 : 0}` : `${s.y.toFixed(3)}|${s.vy.toFixed(2)}`;
+  return `${flight}|${s.grounded ? 1 : 0}|${s.jumped ? 1 : 0}|${s.airTime.toFixed(2)}|${s.stars}|${s.lastPad}|${s.lastOrb}|${s.shield ? 1 : 0}|${s.safe > 0 ? 1 : 0}|${s.lastParasol}`;
 }
 
 export function solveLevel(level: LevelDef, rules: Rules, options: SolveOptions = {}): SolveResult {
   const granularity = options.granularity ?? 3;
   const required = options.requireStars ?? 0;
   const world = new World(level, rules);
-  let frontier: Node[] = [{ state: world.snapshot(), taps: null }];
+  let frontier: Node[] = [{ state: world.snapshot(), held: false, inputs: null }];
   let step = 0;
   let reached = 0;
 
   while (frontier.length) {
     const next = new Map<string, Node>();
-    const decide = step % granularity === 0;
+    const decideTap = step % granularity === 0;
+    const decideHold = step % HOLD_STEPS === 0;
     for (const node of frontier) {
       world.restore(node.state);
-      const options = decide && world.canAct() ? [false, true] : [false];
-      for (const tap of options) {
-        world.restore(node.state);
-        world.events.length = 0;
-        world.step(tap, false);
-        const s = world.state;
-        if (s.dead) continue;
-        const taps = tap ? { step, prev: node.taps } : node.taps;
-        if (s.finished) {
-          if ((s.stars & required) === required) {
-            const list: number[] = [];
-            for (let t: TapList | null = taps; t; t = t.prev) list.push(t.step);
-            return { ok: true, taps: list.reverse(), stars: s.stars, reached: 1 };
+      const taps = decideTap && world.canAct() ? [false, true] : [false];
+      const holds = !world.wantsHold() ? [false] : decideHold ? [false, true] : [node.held];
+      for (const tap of taps) {
+        for (const held of holds) {
+          world.restore(node.state);
+          world.events.length = 0;
+          world.step(tap, held);
+          const s = world.state;
+          if (s.dead) continue;
+          let inputs = node.inputs;
+          if (held !== node.held) inputs = { step, kind: held ? 'down' : 'up', prev: inputs };
+          if (tap) inputs = { step, kind: 'tap', prev: inputs };
+          if (s.finished) {
+            if ((s.stars & required) === required) return { ok: true, ...unroll(inputs, step), stars: s.stars, reached: 1 };
+            continue;
           }
-          continue;
+          // Drop runs that have passed a required star without collecting it.
+          if (required && missedRequiredStar(world, required)) continue;
+          const k = key(s, held, world.wantsHold());
+          if (!next.has(k)) next.set(k, { state: world.snapshot(), held, inputs });
         }
-        // Drop runs that have passed a required star without collecting it.
-        if (required && missedRequiredStar(world, required)) continue;
-        const k = key(s);
-        if (!next.has(k)) next.set(k, { state: world.snapshot(), taps });
       }
     }
     frontier = [...next.values()];
@@ -81,7 +92,21 @@ export function solveLevel(level: LevelDef, rules: Rules, options: SolveOptions 
     }
     step++;
   }
-  return { ok: false, taps: [], stars: 0, reached };
+  return { ok: false, taps: [], holds: [], stars: 0, reached };
+}
+
+function unroll(list: InputList | null, end: number): Inputs {
+  const all: InputList[] = [];
+  for (let i = list; i; i = i.prev) all.push(i);
+  all.reverse();
+  const taps: number[] = [];
+  const holds: Array<[number, number]> = [];
+  for (const i of all) {
+    if (i.kind === 'tap') taps.push(i.step);
+    else if (i.kind === 'down') holds.push([i.step, end + 1]);
+    else holds[holds.length - 1][1] = i.step;
+  }
+  return { taps, holds };
 }
 
 function missedRequiredStar(world: World, required: number): boolean {
@@ -92,12 +117,13 @@ function missedRequiredStar(world: World, required: number): boolean {
   return false;
 }
 
-/** Replays a list of tap steps through a fresh world. Returns the final state. */
-export function replay(level: LevelDef, rules: Rules, taps: number[]): WorldState {
+/** Replays solved inputs through a fresh world. Returns the final state. */
+export function replay(level: LevelDef, rules: Rules, inputs: Inputs): WorldState {
   const world = new World(level, rules);
-  const set = new Set(taps);
-  for (let step = 0; step < 200_000; step++) {
-    world.step(set.has(step), false);
+  const play = inputPlayer(inputs);
+  for (let step = 0; step < 400_000; step++) {
+    const { tap, held } = play(step);
+    world.step(tap, held);
     if (world.state.dead || world.state.finished) break;
   }
   return world.state;

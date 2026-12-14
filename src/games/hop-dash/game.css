@@ -426,9 +426,12 @@
 }
 .hop-dash .hd-friends__grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: clamp(8px, 2vh, 14px);
-  width: min(62%, 560px);
+  grid-template-columns: repeat(5, 1fr);
+  gap: clamp(6px, 2vh, 14px);
+  width: min(68%, 780px);
+}
+.hop-dash .hd-friends__grid--hats {
+  grid-template-columns: repeat(4, 1fr);
 }
 .hop-dash .hd-friend {
   --friend: #ffc23d;
@@ -536,40 +539,124 @@
   --i: #fff;
 }
 
-/* "New friend!" on the completion screen */
-.hop-dash .hd-newfriend {
+/* Friends / Hats tabs */
+.hop-dash .hd-tabs {
+  flex: 1;
   display: flex;
-  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.hop-dash .hd-tabs button {
+  min-height: 48px;
+  padding: 6px 20px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(43, 30, 92, 0.4);
+  color: #fff;
+  font: inherit;
+  font-size: 1.15rem;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.hop-dash .hd-tabs button[aria-selected='true'] {
+  background: #fff;
+  color: var(--hd-ink);
+}
+.hop-dash .hd-tabs button:focus-visible {
+  outline: 4px solid rgba(255, 255, 255, 0.9);
+  outline-offset: 2px;
+}
+.hop-dash .hd-tabs small {
+  margin-left: 4px;
+  font-size: 0.8em;
+  opacity: 0.75;
+}
+.hop-dash .hd-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.hop-dash .hd-btn--endless {
+  --b: linear-gradient(180deg, #b79cff, #7a4fe0);
+  --e: #5530ad;
+  --i: #fff;
+  text-align: left;
+}
+.hop-dash .hd-btn--endless span {
+  display: grid;
+}
+.hop-dash .hd-btn--endless small {
+  font-size: 0.78rem;
+  font-weight: 600;
+  opacity: 0.9;
+}
+.hop-dash .hd-btn:disabled {
+  filter: saturate(0.35);
+  opacity: 0.75;
+  cursor: default;
+}
+.hop-dash .hd-panel__title.hd-distance {
+  font-size: clamp(2.2rem, 12vh, 3.6rem);
+}
+.hop-dash .hd-panel__title.hd-distance span {
+  font-size: 1.15rem;
+}
+
+/* New friends and hats on the completion screen */
+.hop-dash .hd-rewards {
+  display: flex;
+  justify-content: center;
   gap: 10px;
   width: 100%;
-  padding: 6px 10px 6px 6px;
-  border-radius: 20px;
-  background: #ffe9f3;
-  text-align: left;
   animation: hd-pop 0.5s 1.6s cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
-.hop-dash .hd-newfriend img {
+.hop-dash .hd-reward {
+  flex: 0 1 250px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 64px;
+  padding: 4px 14px 4px 6px;
+  border: 3px solid #ffc3dc;
+  border-radius: 20px;
+  background: #ffe9f3;
+  color: var(--hd-ink);
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.15;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.hop-dash .hd-reward.is-active {
+  border-color: var(--hd-go);
+  background: #e6f9ee;
+}
+.hop-dash .hd-reward:focus-visible {
+  outline: 3px solid var(--hd-ink);
+  outline-offset: 2px;
+}
+.hop-dash .hd-reward img {
   flex: 0 0 auto;
-  width: 64px;
-  height: 64px;
+  width: 60px;
+  height: 60px;
   animation: hd-hop 0.9s ease-in-out infinite;
 }
-.hop-dash .hd-newfriend p {
-  flex: 1;
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  font-size: 0.9rem;
-  font-weight: 600;
+.hop-dash .hd-reward strong {
+  display: block;
+  font-size: 1.05rem;
+  color: #c2356f;
+}
+.hop-dash .hd-reward small {
+  display: block;
   color: #5b4e86;
-  line-height: 1.2;
-}
-.hop-dash .hd-newfriend strong {
-  font-size: 1.15rem;
-  color: #d1467f;
-}
-.hop-dash .hd-newfriend .hd-btn {
-  flex: 0 0 auto;
+  font-size: 0.82rem;
 }
 
 /* ---- Overlays ---------------------------------------------------------------------- */
@@ -832,9 +919,37 @@
     width: 58px;
     height: 58px;
   }
-  .hop-dash .hd-newfriend img {
+  .hop-dash .hd-reward {
+    min-height: 52px;
+    font-size: 0.88rem;
+  }
+  .hop-dash .hd-panel--win .hd-panel__actions {
+    flex-wrap: nowrap;
+  }
+  .hop-dash .hd-panel--win .hd-btn {
+    min-height: 50px;
+    padding: 8px 18px;
+    font-size: 1.02rem;
+    white-space: nowrap;
+  }
+  .hop-dash .hd-panel--win .hd-bigstars {
+    min-height: 0;
+    margin: -2px 0;
+  }
+  .hop-dash .hd-reward img {
     width: 48px;
     height: 48px;
+  }
+  /* The Next button already says it. */
+  .hop-dash .hd-rewards + .hd-unlock {
+    display: none;
+  }
+  .hop-dash .hd-friend {
+    padding: 3px 3px 6px;
+    border-width: 3px;
+  }
+  .hop-dash .hd-friend__name {
+    font-size: 0.98rem;
   }
   .hop-dash .hd-friend__hint {
     font-size: 0.72rem;
@@ -842,6 +957,13 @@
   .hop-dash .hd-switch {
     min-height: 52px;
     padding: 4px 12px;
+  }
+}
+
+/* Very narrow: rewards stack. */
+@media (max-width: 460px) {
+  .hop-dash .hd-rewards {
+    flex-wrap: wrap;
   }
 }
 

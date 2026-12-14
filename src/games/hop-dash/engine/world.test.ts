@@ -183,4 +183,96 @@ describe('World physics', () => {
     const b = run(new World(level(objs), NORMAL_RULES), 8, [2.25, 4.6]);
     expect(a).toEqual(b);
   });
+
+  describe('bubble shield', () => {
+    const spikes: LevelObject[] = [20, 60].map((x) => ({ type: 'spike', x, y: 0, h: 1 }));
+    const bubble: LevelObject = { type: 'bubble', x: 10, y: 0.6 };
+
+    it('forgives one spike, then pops', () => {
+      const w = new World(level([bubble, ...spikes]), NORMAL_RULES);
+      run(w, 30 / 8);
+      expect(w.state.dead).toBe(false);
+      expect(w.state.shield).toBe(false);
+      expect(w.events.filter((e) => e.type === 'pop')).toHaveLength(1);
+      expect(run(w, 5).dead).toBe(true);
+    });
+
+    it('rescues Pip from a gap and from bumping into a block', () => {
+      const gap = new World(level([bubble], { ground: [[-40, 20], [23, 300]] }), NORMAL_RULES);
+      expect(run(gap, 5).dead).toBe(false);
+      expect(gap.state.grounded).toBe(true);
+      const block = new World(level([bubble, { type: 'block', x: 20, y: 0, w: 6, h: 2 }]), NORMAL_RULES);
+      run(block, 22 / 8);
+      expect(block.state.y).toBe(2);
+      expect(run(block, 3).dead).toBe(false);
+    });
+
+    it('is still there after an Easy Mode restart if it was caught before the flag', () => {
+      const w = new World(level([bubble, ...spikes], { checkpoints: [14] }), EASY_RULES);
+      run(w, 12);
+      expect(w.state.dead).toBe(true);
+      w.respawnAtCheckpoint();
+      expect(w.state.shield).toBe(true);
+    });
+  });
+
+  describe('parasol', () => {
+    const parasol: LevelObject = { type: 'parasol', x: 5, y: 0.6, until: 60 };
+    const airTime = (held: boolean, objects: LevelObject[]) => {
+      const w = new World(level(objects), NORMAL_RULES);
+      run(w, 1);
+      w.step(true, held);
+      let steps = 0;
+      while (!w.state.grounded && steps++ < 600) w.step(false, held);
+      return { seconds: steps * STEP, w };
+    };
+
+    it('falls slowly while held, and normally otherwise', () => {
+      expect(airTime(true, [parasol]).seconds).toBeGreaterThan(1);
+      expect(airTime(false, [parasol]).seconds).toBeLessThan(JUMP_AIR_TIME + 0.05);
+      expect(airTime(true, []).seconds).toBeLessThan(JUMP_AIR_TIME + 0.05);
+    });
+
+    it('does not hop again on landing until the finger is lifted', () => {
+      const { w } = airTime(true, [parasol]);
+      for (let i = 0; i < 30; i++) w.step(false, true);
+      expect(w.state.grounded).toBe(true);
+      w.step(false, false);
+      w.step(true, true);
+      expect(w.state.grounded).toBe(false);
+    });
+  });
+
+  describe('cloud ride', () => {
+    const ride = () => new World(level([{ type: 'ride', x: 10, until: 50 }], { ground: [[-40, 12], [47, 300]] }), NORMAL_RULES);
+
+    it('carries Pip over the gap whatever the child does, and lands again', () => {
+      for (const held of [false, true]) {
+        const w = ride();
+        let top = 0;
+        for (let i = 0; i < 840; i++) {
+          w.step(false, held);
+          top = Math.max(top, w.state.y);
+        }
+        expect(w.state.dead).toBe(false);
+        expect(w.x).toBeGreaterThan(50);
+        if (held) expect(top).toBeGreaterThan(5);
+      }
+    });
+
+    it('reports boarding and getting off once each', () => {
+      const w = ride();
+      run(w, 7);
+      expect(w.events.filter((e) => e.type === 'ride')).toHaveLength(1);
+      expect(w.events.filter((e) => e.type === 'rideEnd')).toHaveLength(1);
+      expect(w.state.riding).toBe(-1);
+    });
+  });
+
+  it('collects sparkles Pip passes through, without counting them as stars', () => {
+    const w = new World(level([{ type: 'spark', x: 10, y: 0.6 }, { type: 'spark', x: 14, y: 4 }]), NORMAL_RULES);
+    run(w, 2.5);
+    expect(w.events.filter((e) => e.type === 'spark')).toHaveLength(1);
+    expect(w.state.stars).toBe(0);
+  });
 });

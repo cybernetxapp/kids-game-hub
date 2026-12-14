@@ -5,7 +5,7 @@
  * x grows to the right, y grows UP, and the ground surface is y = 0.
  */
 
-export type ThemeId = 'sunny' | 'candy' | 'ocean' | 'jungle' | 'galaxy';
+export type ThemeId = 'sunny' | 'candy' | 'ocean' | 'jungle' | 'galaxy' | 'frost' | 'dino' | 'cloud';
 
 /** Solid box. Land on top; bumping the side ends the run. */
 export interface BlockObj {
@@ -71,6 +71,35 @@ export interface BobberObj {
   r: number;
 }
 
+/** Bubble shield: catch it and the next bump only pops the bubble. (x, y) is its centre. */
+export interface BubbleObj {
+  type: 'bubble';
+  x: number;
+  y: number;
+}
+
+/** Parasol: from here until `until`, holding while falling makes Pip drift down slowly. */
+export interface ParasolObj {
+  type: 'parasol';
+  x: number;
+  y: number;
+  until: number;
+}
+
+/** Cloud ride: Pip flies from `x` to `until`. Hold to rise, let go to sink. */
+export interface RideObj {
+  type: 'ride';
+  x: number;
+  until: number;
+}
+
+/** Sparkle that marks a good path. Just for fun: never counted or required. */
+export interface SparkObj {
+  type: 'spark';
+  x: number;
+  y: number;
+}
+
 /** A friendly signpost with a hint. Purely visual. */
 export interface SignObj {
   type: 'sign';
@@ -78,7 +107,7 @@ export interface SignObj {
   text: string;
 }
 
-export type LevelObject = BlockObj | SpikeObj | PadObj | OrbObj | StarObj | PlatformObj | BobberObj | SignObj;
+export type LevelObject = BlockObj | SpikeObj | PadObj | OrbObj | StarObj | PlatformObj | BobberObj | SignObj | BubbleObj | ParasolObj | RideObj | SparkObj;
 
 export type Difficulty = 1 | 2 | 3 | 4 | 5;
 
@@ -101,4 +130,14 @@ export interface LevelDef {
   objects: LevelObject[];
   /** Safe x positions on flat ground where Easy Mode saves a checkpoint. */
   checkpoints: number[];
+  /** Endless Hop only: the worlds Pip runs through, in order of `from`. */
+  zones?: Zone[];
+}
+
+/** A stretch of an endless run that has its own scenery and song. */
+export interface Zone {
+  from: number;
+  name: string;
+  theme: ThemeId;
+  song: string;
 }

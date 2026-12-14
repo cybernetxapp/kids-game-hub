@@ -1,5 +1,5 @@
-import { JUMP_AIR_TIME } from '../engine/constants';
-import type { Difficulty, LevelDef, LevelObject, ThemeId } from '../engine/types';
+import { JUMP_AIR_TIME, RIDE_MAX, RIDE_MIN } from '../engine/constants';
+import type { Difficulty, LevelDef, LevelObject, ThemeId, Zone } from '../engine/types';
 
 export type CyclePoint = 'high' | 'low' | 'rising' | 'falling';
 
@@ -92,6 +92,42 @@ export class LevelBuilder {
     return (((target - arrivalBeat / period) % 1) + 1) % 1;
   }
 
+  /** A bubble shield Pip runs (or, with `y`, hops) into on `beat`. */
+  bubble(beat: number, y = 0.6): this {
+    this.objects.push({ type: 'bubble', x: this.x(beat) + 0.5, y });
+    return this;
+  }
+
+  /** A parasol to pick up on `beat`. It works for the next `beats` beats. */
+  parasol(beat: number, beats: number, y = 0.8): this {
+    this.objects.push({ type: 'parasol', x: this.x(beat) + 0.5, y, until: this.x(beat + beats) });
+    return this;
+  }
+
+  /**
+   * A cloud ride from `beat`, lasting `beats`. Makes the gap underneath too. `path` gives the
+   * height (0 to 1 of the flying band) along the ride, and is marked out with sparkles.
+   */
+  ride(beat: number, beats: number, path: (t: number) => number): this {
+    const from = this.x(beat);
+    const until = this.x(beat + beats);
+    this.objects.push({ type: 'ride', x: from, until });
+    this.gapAt(from + 1.6, until - from - 3.6);
+    for (let x = from + 4; x < until - 2; x += 1.6) this.sparkAt(x, this.rideY(path((x - from) / (until - from))));
+    return this;
+  }
+
+  /** Height of Pip's middle for a ride path value of 0..1. */
+  rideY(v: number): number {
+    return RIDE_MIN + 0.6 + v * (RIDE_MAX - RIDE_MIN - 1.2) + 0.5;
+  }
+
+  /** Sparkles along the arc of a jump made on `beat` from height `y`. */
+  sparkArc(beat: number, y = 0): this {
+    for (const t of [0.2, 0.5, 0.8]) this.sparkAt(this.x(beat) + 0.5 + t * this.jumpLength, y + 0.5 + 8 * t * (1 - t));
+    return this;
+  }
+
   checkpoint(beat: number): this {
     this.checkpoints.push(this.x(beat));
     return this;
@@ -116,6 +152,11 @@ export class LevelBuilder {
 
   gapAt(x: number, w: number): this {
     this.gaps.push([x, x + w]);
+    return this;
+  }
+
+  sparkAt(x: number, y: number): this {
+    this.objects.push({ type: 'spark', x, y });
     return this;
   }
 
@@ -144,8 +185,11 @@ export class LevelBuilder {
     return this;
   }
 
-  /** Finishes the level with the finish line at `finishBeat`. */
-  build(meta: LevelMeta, finishBeat: number): LevelDef {
+  /**
+   * Finishes the level with the finish line at `finishBeat`. `zones` is for Endless Hop, which
+   * changes world along the way and has no stars.
+   */
+  build(meta: LevelMeta, finishBeat: number, zones?: Zone[]): LevelDef {
     const length = this.x(finishBeat);
     const gaps = [...this.gaps].sort((a, b) => a[0] - b[0]);
     const ground: Array<[number, number]> = [];
@@ -156,7 +200,7 @@ export class LevelBuilder {
     }
     ground.push([from, length + 80]);
     const stars = this.objects.filter((o) => o.type === 'star').length;
-    if (stars !== 3) throw new Error(`${meta.id}: a level needs exactly 3 stars (has ${stars})`);
+    if (!zones && stars !== 3) throw new Error(`${meta.id}: a level needs exactly 3 stars (has ${stars})`);
     return {
       ...meta,
       bpm: this.bpm,
@@ -165,6 +209,7 @@ export class LevelBuilder {
       ground,
       objects: this.objects,
       checkpoints: this.checkpoints,
+      ...(zones ? { zones } : {}),
     };
   }
 }

@@ -26,6 +26,10 @@ export interface HopDashSave {
   soundOn: boolean;
   /** Id of the character this child plays as (see render/character.ts). */
   character: string;
+  /** Id of the hat being worn, or '' for none. */
+  hat: string;
+  /** Furthest distance in Endless Hop. */
+  endlessBest: number;
 }
 
 export const EMPTY_RECORD: LevelRecord = {
@@ -38,7 +42,7 @@ export const EMPTY_RECORD: LevelRecord = {
 };
 
 export function defaultSave(): HopDashSave {
-  return { version: 1, levels: {}, easyMode: false, musicOn: true, soundOn: true, character: 'pip' };
+  return { version: 1, levels: {}, easyMode: false, musicOn: true, soundOn: true, character: 'pip', hat: '', endlessBest: 0 };
 }
 
 const num = (v: unknown, min: number, max: number, fallback = 0) =>
@@ -53,6 +57,8 @@ export function normalizeSave(raw: unknown): HopDashSave {
   if (typeof r.musicOn === 'boolean') save.musicOn = r.musicOn;
   if (typeof r.soundOn === 'boolean') save.soundOn = r.soundOn;
   if (typeof r.character === 'string' && r.character.length < 40) save.character = r.character;
+  if (typeof r.hat === 'string' && r.hat.length < 40) save.hat = r.hat;
+  save.endlessBest = Math.floor(num(r.endlessBest, 0, 1e7));
   if (r.levels && typeof r.levels === 'object') {
     for (const [id, rec] of Object.entries(r.levels)) {
       if (!rec || typeof rec !== 'object') continue;
@@ -161,6 +167,26 @@ export function isCharacterUnlocked(save: HopDashSave, character: { unlockLevel?
 export function activeCharacter<T extends { id: string; unlockLevel?: string }>(save: HopDashSave, characters: readonly T[]): T {
   const chosen = characters.find((c) => c.id === save.character);
   return chosen && isCharacterUnlocked(save, chosen) ? chosen : characters[0];
+}
+
+/** Hats are earned by the total number of stars collected. */
+export function isHatUnlocked(stars: number, hat: { stars: number }): boolean {
+  return stars >= hat.stars;
+}
+
+/** The hat to wear: the saved one if it has been earned, otherwise none (''). */
+export function activeHat(save: HopDashSave, levels: readonly LevelDef[], hats: ReadonlyArray<{ id: string; stars: number }>): string {
+  const hat = hats.find((h) => h.id === save.hat);
+  return hat && isHatUnlocked(totalStars(save, levels), hat) ? hat.id : '';
+}
+
+/** Endless Hop opens once any level has been finished. */
+export function isEndlessUnlocked(save: HopDashSave): boolean {
+  return Object.values(save.levels).some((l) => l.completed);
+}
+
+export function recordEndless(save: HopDashSave, distance: number): HopDashSave {
+  return distance > save.endlessBest ? { ...save, endlessBest: Math.floor(distance) } : save;
 }
 
 /** The character that completing `levelId` unlocks, if any. */

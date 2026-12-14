@@ -1,9 +1,11 @@
 import type { LevelDef } from '../engine/types';
 import type { World } from '../engine/world';
 import { drawPip, type PipAnimator, type Skin } from './character';
+import { drawCreature } from './creatures';
 import { circle, createCanvas, drawGlow, ellipse, FONT, hash01, mix, roundRect, starPath, vGradient, withAlpha, type Ctx } from './draw';
 import type { Particles } from './particles';
-import type { Theme, ThemeEnv } from './themes';
+import type { BuriedStyle, Theme, ThemeEnv } from './themes';
+import { drawBubble, drawParasol, drawRideCloud, drawSpark } from './extras';
 
 export interface SafeArea {
   top: number;
@@ -23,6 +25,9 @@ export interface HudState {
   /** Seconds since the run started, for the title banner. */
   runTime: number;
   attempt: number;
+  /** Endless Hop: show the distance instead of the progress bar and stars. */
+  distance?: number;
+  best?: number;
 }
 
 export interface Frame {
@@ -50,11 +55,22 @@ export interface Frame {
   orbHits: Map<number, number>;
   checkpointReached: number;
   hud: HudState | null;
+  /** Sparkles already picked up this run, by index. */
+  sparkHits: ReadonlySet<number>;
+  /** Id of the hat Pip is wearing, or ''. */
+  hat: string;
+  /** 0..1 how far the parasol is open. */
+  parasol: number;
   /** 0..1 white flash (star collected, level complete). */
   flash: number;
   /** Draw Pip bigger (menus). */
   pipScale?: number;
 }
+
+type ToScreen = (v: number) => number;
+type Ground = ReadonlyArray<readonly [number, number]>;
+
+const TAU = Math.PI * 2;
 
 const HORIZON = 0.74;
 const ANCHOR = 0.3;
@@ -70,6 +86,11 @@ export function beatPulse(beat: number): number {
   return Math.exp(-f * 5.5);
 }
 
+interface SceneryTile {
+  canvas: HTMLCanvasElement;
+  parallax: number;
+}
+
 /**
  * Draws the game with Canvas 2D. Backgrounds and repeated sprites are pre-rendered to
  * off-screen canvases once per size/theme, so each frame is mostly cheap image copies.
@@ -81,10 +102,8 @@ export class Renderer {
   dpr = 1;
   unit = 40;
   safe: SafeArea = { top: 0, right: 0, bottom: 0, left: 0 };
-  private theme: Theme | null = null;
-  private layerTiles: Array<{ canvas: HTMLCanvasElement; parallax: number }> = [];
+  private readonly scenery = new Map<string, SceneryTile[]>();
   private sprites = new Map<string, HTMLCanvasElement>();
-  private skyGradient: CanvasGradient | null = null;
 
   constructor(readonly canvas: HTMLCanvasElement) {
     const ctx = canvas.getContext('2d', { alpha: false });
@@ -103,16 +122,9 @@ export class Renderer {
     this.invalidate();
   }
 
-  setTheme(theme: Theme): void {
-    if (this.theme === theme) return;
-    this.theme = theme;
-    this.invalidate();
-  }
-
   private invalidate() {
-    this.layerTiles = [];
+    this.scenery.clear();
     this.sprites.clear();
-    this.skyGradient = null;
   }
 
   get horizonBase(): number {
@@ -128,17 +140,40 @@ export class Renderer {
     return (this.w - this.anchorX) / this.unit;
   }
 
-  private ensureCaches(theme: Theme) {
-    if (this.layerTiles.length) return;
-    const lw = Math.ceil(this.w);
-    const lh = Math.ceil(this.h);
-    this.layerTiles = theme.layers.map((layer) => {
-      const canvas = createCanvas(lw, lh);
-      const g = canvas.getContext('2d');
-      if (g) layer.paint(g, lw, lh, this.horizonBase, this.unit);
-      return { canvas, parallax: layer.parallax };
-    });
-    this.skyGradient = vGradient(this.ctx, 0, this.h, theme.sky);
+  /**
+   * Paints one scenery layer of a theme if any are missing. Endless Hop calls this while running
+   * towards the next world, so switching worlds never causes a stutter.
+   */
+  prepare(theme: Theme): boolean {
+    let tiles = this.scenery.get(theme.id);
+    if (!tiles) this.scenery.set(theme.id, (tiles = []));
+    if (tiles.length >= theme.layers.length) return true;
+    const layer = theme.layers[tiles.length];
+    const w = Math.ceil(this.w);
+    const h = Math.ceil(this.h);
+    // Full screen sharpness, capped at 2x to save memory.
+    const scale = Math.min(2, this.dpr);
+    const canvas = createCanvas(w * scale, h * scale);
+    const g = canvas.getContext('2d');
+    if (g) {
+      g.scale(scale, scale);
+      layer.paint(g, w, h, this.horizonBase, this.unit);
+    }
+    tiles.push({ canvas, parallax: layer.parallax });
+    return tiles.length >= theme.layers.length;
+  }
+
+  private sceneryFor(theme: Theme): SceneryTile[] {
+    while (!this.prepare(theme));
+    const tiles = this.scenery.get(theme.id)!;
+    if (this.scenery.size > 2) {
+      // Keep only the world on screen and the next one.
+      for (const id of this.scenery.keys()) {
+        if (id === theme.id || this.scenery.size <= 2) continue;
+        this.scenery.delete(id);
+      }
+    }
+    return tiles;
   }
 
   private sprite(key: string, w: number, h: number, paint: (g: Ctx, w: number, h: number) => void): HTMLCanvasElement {
@@ -159,208 +194,996 @@ export class Renderer {
   // -------------------------------------------------------------------------
 
   draw(f: Frame): void {
-    const ctx = this.ctx;
-    const theme = f.theme;
-    this.setTheme(theme);
-    this.ensureCaches(theme);
+    const c = this.ctx;
+    const t = f.theme;
     const u = this.unit;
+    const tiles = this.sceneryFor(t);
     const pulse = beatPulse(f.beat) * (f.reduced ? 0.4 : 1);
-    const camX = f.camX;
-    const camY = f.camY;
-    const horizon = this.horizonBase + camY * u;
-    const sx = (x: number) => this.anchorX + (x - camX) * u;
-    const sy = (y: number) => horizon - y * u;
-    const env: ThemeEnv = { w: this.w, h: this.h, horizon, unit: u, time: f.time, beat: f.beat, pulse, camX, camY, reduced: f.reduced };
+    const hz = this.horizonBase + f.camY * u;
+    const sx: ToScreen = (x) => this.anchorX + (x - f.camX) * u;
+    const sy: ToScreen = (y) => hz - y * u;
+    const env: ThemeEnv = {
+      w: this.w,
+      h: this.h,
+      horizon: hz,
+      unit: u,
+      time: f.time,
+      beat: f.beat,
+      pulse,
+      camX: f.camX,
+      camY: f.camY,
+      reduced: f.reduced,
+    };
 
-    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    ctx.fillStyle = this.skyGradient ?? theme.sky[0][1];
-    ctx.fillRect(0, 0, this.w, this.h);
-    ctx.save();
-    ctx.translate(f.shakeX, f.shakeY);
+    c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    c.fillStyle = vGradient(c, 0, this.horizonBase, t.sky);
+    c.fillRect(0, 0, this.w, this.h);
+    c.save();
+    c.translate(f.shakeX, f.shakeY);
 
-    theme.backdrop(ctx, env);
-    for (const layer of this.layerTiles) {
-      const tw = layer.canvas.width;
-      const off = (((camX * u * layer.parallax) % tw) + tw) % tw;
-      const dy = camY * u * layer.parallax;
-      ctx.drawImage(layer.canvas, -off, dy, tw, layer.canvas.height);
-      ctx.drawImage(layer.canvas, tw - off, dy, tw, layer.canvas.height);
+    t.backdrop(c, env);
+    const tw = Math.ceil(this.w);
+    const th = Math.ceil(this.h);
+    for (const tile of tiles) {
+      const off = (((f.camX * u * tile.parallax) % tw) + tw) % tw;
+      const dy = f.camY * u * tile.parallax;
+      c.drawImage(tile.canvas, -off, dy, tw, th);
+      c.drawImage(tile.canvas, tw - off, dy, tw, th);
     }
-    theme.ambient(ctx, env);
+    t.ambient(c, env);
 
-    // Beat glow along the horizon
-    if (pulse > 0.05) {
-      ctx.fillStyle = vGradient(ctx, horizon - u * 3, horizon, [
-        [0, withAlpha(theme.glow, 0)],
-        [1, withAlpha(theme.glow, 0.18 * pulse)],
-      ]);
-      ctx.fillRect(0, horizon - u * 3, this.w, u * 3);
-    }
-
-    // Gaps read as deep holes: shade everything below the ground line before drawing ground.
-    if (horizon < this.h) {
-      ctx.fillStyle = vGradient(ctx, horizon, this.h, [
-        [0, mix(theme.ground.bodyDark, '#000000', 0.25)],
-        [1, mix(theme.ground.bodyDark, '#000000', 0.6)],
-      ]);
-      ctx.fillRect(0, horizon, this.w, this.h - horizon);
-    }
-
-    const left = camX - this.anchorX / u - 2;
-    const right = camX + this.tilesAhead + 2;
+    const left = f.camX - this.anchorX / u - 2;
+    const right = f.camX + this.tilesAhead + 2;
     const world = f.world;
-    if (world) {
-      this.drawGround(ctx, theme, world.level.ground, left, right, sx, sy, env);
-      this.drawObjects(ctx, f, world, left, right, sx, sy, env, pulse);
-    } else {
-      this.drawGround(ctx, theme, [[left - 10, right + 10]], left, right, sx, sy, env);
-    }
+    const ground: Ground = world ? world.level.ground : [[left - 10, right + 10]];
+    this.drawPits(c, t, ground, left, right, sx, hz, env);
+    this.drawGround(c, t, ground, left, right, sx, sy, env);
+    if (world) this.drawObjects(c, f, world, left, right, sx, sy, pulse);
 
-    f.particles.draw(ctx, sx, sy, u);
-    drawPip(ctx, sx(f.playerX + 0.5), sy(f.playerY), u * (f.pipScale ?? 1), f.pip, f.skin, f.time);
-    ctx.restore();
+    f.particles.draw(c, sx, sy, u);
+    this.drawPlayer(c, f, sx(f.playerX + 0.5), sy(f.playerY));
+    c.restore();
 
     if (f.flash > 0) {
-      ctx.fillStyle = `rgba(255,255,255,${f.flash * 0.5})`;
-      ctx.fillRect(0, 0, this.w, this.h);
+      c.fillStyle = `rgba(255,255,255,${f.flash * 0.5})`;
+      c.fillRect(0, 0, this.w, this.h);
     }
-    if (f.hud) this.drawHud(ctx, f, theme);
+    if (f.hud) this.drawHud(c, f, t);
   }
 
-  // ---- Ground ---------------------------------------------------------------
+  /** Pip plus whatever Pip is using: parasol, ride cloud, bubble. */
+  private drawPlayer(c: Ctx, f: Frame, x: number, y: number) {
+    const u = this.unit * (f.pipScale ?? 1);
+    const s = f.world?.state;
+    const visible = f.pip.visible;
+    if (visible && f.parasol > 0) drawParasol(c, x, y - u * 1.45, u, f.parasol, f.time);
+    // Blink softly while a popped bubble still protects Pip.
+    if (s && s.safe > 0 && !f.reduced) c.globalAlpha = 0.55 + 0.45 * Math.abs(Math.sin(f.time * 16));
+    drawPip(c, x, y, u, f.pip, f.skin, f.time, f.hat);
+    c.globalAlpha = 1;
+    if (visible && s && s.riding >= 0) drawRideCloud(c, x, y + u * 0.36, u);
+    if (visible && s?.shield) drawBubble(c, x, y - u * 0.55, u * 0.95);
+  }
 
-  private drawGround(
-    ctx: Ctx,
-    theme: Theme,
-    ground: ReadonlyArray<readonly [number, number]>,
-    left: number,
-    right: number,
-    sx: (x: number) => number,
-    sy: (y: number) => number,
-    env: ThemeEnv,
-  ) {
-    const u = this.unit;
-    const g = theme.ground;
-    const top = sy(0);
-    const bottom = this.h + 40;
-    if (top > bottom) return;
-    const body = vGradient(ctx, top, top + u * 4, [
-      [0, g.body],
-      [1, g.bodyDark],
+  /** Gaps become places: water, syrup, lava, open sky... with a lit surface and side walls. */
+  private drawPits(c: Ctx, t: Theme, ground: Ground, left: number, right: number, sx: ToScreen, hz: number, e: ThemeEnv) {
+    const u = this.unit,
+      p = t.pit,
+      H = this.h - hz;
+    if (H <= 0) return;
+    c.fillStyle = vGradient(c, hz, this.h, [
+      [0, p.far],
+      [1, p.deep],
     ]);
+    c.fillRect(0, hz, this.w, H);
+    for (let i = 0; i + 1 < ground.length; i++) {
+      const a = ground[i][1],
+        b = ground[i + 1][0];
+      if (b < left || a > right) continue;
+      const x0 = sx(a),
+        x1 = sx(b),
+        W = x1 - x0;
+      c.save();
+      c.beginPath();
+      c.rect(x0 - u * 0.2, hz, W + u * 0.4, H + 4);
+      c.clip();
+      if (p.kind === 'sky') {
+        c.fillStyle = vGradient(c, hz, this.h, [
+          [0, '#6FA9F2'],
+          [1, '#BFE0FF'],
+        ]);
+        c.fillRect(x0 - u, hz, W + u * 2, H);
+        for (let k = 0; k < 3; k++) {
+          c.fillStyle = 'rgba(255,255,255,.8)';
+          for (const d of [-0.5, 0, 0.5]) {
+            circle(c, x0 + W * (0.2 + k * 0.3) + d * u * 0.5, hz + u * (1.1 + k * 0.35) + Math.sin(e.time + k) * 3, u * (0.28 - Math.abs(d) * 0.16));
+            c.fill();
+          }
+        }
+      } else if (p.kind === 'stars') {
+        drawGlow(c, p.lit, (x0 + x1) / 2, this.h + u * 0.4, W * 0.9 + u, 0.6);
+        for (let k = 0; k < 12; k++) {
+          c.fillStyle = k % 3 ? '#FFFFFF' : '#8CF0FF';
+          c.globalAlpha = 0.4 + 0.5 * Math.abs(Math.sin(e.time * 2 + k));
+          circle(c, x0 + hash01(k + i * 7) * W, hz + hash01(k * 3 + i) * H, u * 0.03);
+          c.fill();
+        }
+        c.globalAlpha = 1;
+      } else if (p.kind === 'deep' || p.kind === 'glow') {
+        drawGlow(c, p.lit, (x0 + x1) / 2, this.h + u * 0.3, W * 0.8 + u, 0.55);
+        c.fillStyle = withAlpha(p.lit, 0.9);
+        for (let k = 0; k < 5; k++) {
+          const yy = this.h - ((e.time * (14 + k * 5) + k * 37) % H);
+          circle(c, x0 + W * (0.15 + k * 0.17), yy, u * (0.035 + (k % 3) * 0.015));
+          c.fill();
+        }
+      } else {
+        const y = hz + u * 0.72,
+          hot = p.kind === 'lava';
+        if (hot) drawGlow(c, p.lit, (x0 + x1) / 2, y, W * 0.7 + u, 0.75 + e.pulse * 0.2);
+        const wave = (o: number) => {
+          c.beginPath();
+          c.moveTo(x0 - u, this.h + 4);
+          for (let X = x0 - u; X <= x1 + u; X += 4) c.lineTo(X, y + o + Math.sin((X / u) * 3.2 + e.time * (hot ? 1.2 : 2.2) + o) * u * 0.055);
+          c.lineTo(x1 + u, this.h + 4);
+          c.closePath();
+        };
+        wave(0);
+        c.fillStyle = p.lit;
+        c.fill();
+        wave(u * 0.13);
+        c.fillStyle = vGradient(
+          c,
+          y,
+          this.h,
+          hot
+            ? [
+                [0, '#FF5A1F'],
+                [1, '#A81E1E'],
+              ]
+            : p.kind === 'syrup'
+              ? [
+                  [0, '#E8438C'],
+                  [1, '#8F1F58'],
+                ]
+              : [
+                  [0, '#2FA6E8'],
+                  [1, '#155A9E'],
+                ],
+        );
+        c.fill();
+        c.fillStyle = 'rgba(255,255,255,.65)';
+        for (let k = 0; k < 2; k++) {
+          const X = x0 + W * (0.25 + k * 0.4) + Math.sin(e.time + k) * u * 0.15;
+          roundRect(c, X, y + u * 0.2, u * 0.36, u * 0.05, u * 0.025);
+          c.fill();
+        }
+      }
+      c.restore();
+    }
+  }
+  private drawGround(c: Ctx, t: Theme, ground: Ground, left: number, right: number, sx: ToScreen, sy: ToScreen, e: ThemeEnv) {
+    const u = this.unit,
+      g = t.ground,
+      top = sy(0),
+      bottom = this.h + 40;
+    if (top > bottom) return;
     for (const [from, to] of ground) {
       if (to < left || from > right) continue;
-      const x0 = sx(Math.max(from, left - 2));
-      const x1 = sx(Math.min(to, right + 2));
-      const w = x1 - x0;
-      ctx.fillStyle = body;
-      roundRect(ctx, x0, top, w, bottom - top, u * 0.22);
-      ctx.fill();
-
-      // Specks / pattern
-      const i0 = Math.ceil(Math.max(from, left));
-      const i1 = Math.floor(Math.min(to, right));
+      const x0 = sx(Math.max(from, left - 2)),
+        x1 = sx(Math.min(to, right + 2)),
+        w = x1 - x0,
+        i0 = Math.floor(Math.max(from, left)),
+        i1 = Math.ceil(Math.min(to, right));
+      const shape = () => roundRect(c, x0, top, w, bottom - top, u * 0.2);
+      shape();
+      c.fillStyle = vGradient(c, top, top + u * 2.8, [
+        [0, g.body],
+        [1, g.bodyDark],
+      ]);
+      c.fill();
+      c.save();
+      shape();
+      c.clip();
       if (g.edge === 'neon') {
-        ctx.strokeStyle = withAlpha(g.top, 0.35 + env.pulse * 0.3);
-        ctx.lineWidth = Math.max(1, u * 0.03);
-        ctx.beginPath();
+        c.strokeStyle = withAlpha(g.topDark, 0.45 + e.pulse * 0.35);
+        c.lineWidth = Math.max(1, u * 0.035);
+        c.beginPath();
         for (let i = i0; i <= i1; i++) {
-          if (i % 2) continue;
-          ctx.moveTo(sx(i), top);
-          ctx.lineTo(sx(i) + (sx(i) - this.anchorX) * 0.4, bottom);
+          const X = sx(i);
+          c.moveTo(X, top);
+          c.lineTo(X + (X - this.w / 2) * 0.45, bottom);
         }
         for (let k = 1; k < 6; k++) {
-          const yy = top + u * 0.35 * k * k;
-          if (yy > bottom) break;
-          ctx.moveTo(x0, yy);
-          ctx.lineTo(x1, yy);
+          const y = top + u * 0.28 * k * k * 0.8 + u * 0.1;
+          c.moveTo(x0, y);
+          c.lineTo(x1, y);
         }
-        ctx.stroke();
+        c.stroke();
+        c.fillStyle = vGradient(c, top, top + u * 1.6, [
+          [0, withAlpha(g.top, 0.32)],
+          [1, withAlpha(g.top, 0)],
+        ]);
+        c.fillRect(x0, top, w, u * 1.6);
       } else {
-        ctx.fillStyle = g.speck;
-        for (let i = i0; i <= i1; i++) {
-          const r = hash01(i * 7 + 3);
-          circle(ctx, sx(i + r), top + u * (0.7 + hash01(i) * 1.6), u * (0.05 + r * 0.06));
-          ctx.fill();
+        // wavy strata, then buried treasures
+        for (const [d, al] of [
+          [1.05, 0.14],
+          [1.75, 0.2],
+        ]) {
+          c.fillStyle = withAlpha(mix(g.bodyDark, '#000000', 0.15), al);
+          c.beginPath();
+          c.moveTo(x0, bottom);
+          for (let X = x0; X <= x1 + 6; X += 6) {
+            const q = (X - this.anchorX) / u + e.camX;
+            c.lineTo(X, top + u * (d + Math.sin(q * 0.9 + d * 4) * 0.1 + Math.sin(q * 2.1) * 0.04));
+          }
+          c.lineTo(x1, bottom);
+          c.fill();
+        }
+        for (let i = i0; i < i1; i++) {
+          const r = hash01(i * 7 + 3),
+            X = sx(i + 0.15 + r * 0.7),
+            Y = top + u * (0.78 + hash01(i) * 1.1);
+          if (X < x0 + u * 0.3 || X > x1 - u * 0.3) continue;
+          bury(c, g.bury, X, Y, u, r, g);
         }
       }
-
-      // Top edge
-      const band = u * 0.26;
-      switch (g.edge) {
-        case 'grass':
-        case 'moss': {
-          ctx.fillStyle = g.topDark;
-          roundRect(ctx, x0, top - u * 0.04, w, band + u * 0.08, u * 0.14);
-          ctx.fill();
-          ctx.fillStyle = g.top;
-          roundRect(ctx, x0, top - u * 0.06, w, band, u * 0.13);
-          ctx.fill();
-          ctx.fillStyle = g.topDark;
-          for (let i = i0 - 1; i <= i1; i++) {
-            for (let k = 0; k < 2; k++) {
-              const cx = sx(i + k * 0.5 + 0.25);
-              if (cx < x0 + u * 0.1 || cx > x1 - u * 0.1) continue;
-              circle(ctx, cx, top + band - u * 0.02, u * 0.13);
-              ctx.fill();
-            }
-          }
-          ctx.fillStyle = 'rgba(255,255,255,0.35)';
-          roundRect(ctx, x0 + u * 0.1, top - u * 0.03, Math.max(0, w - u * 0.2), u * 0.07, u * 0.04);
-          ctx.fill();
-          break;
+      for (const [X, d] of [
+        [x0, 1],
+        [x1, -1],
+      ])
+        if (g.edge !== 'neon') {
+          const gg = c.createLinearGradient(X, 0, X + d * u * 0.5, 0);
+          gg.addColorStop(0, 'rgba(30,10,30,.28)');
+          gg.addColorStop(1, 'rgba(30,10,30,0)');
+          c.fillStyle = gg;
+          c.fillRect(d > 0 ? X : X - u * 0.5, top, u * 0.5, bottom - top);
         }
-        case 'frosting': {
-          ctx.fillStyle = g.topDark;
-          roundRect(ctx, x0, top - u * 0.08, w, band + u * 0.04, u * 0.15);
-          ctx.fill();
-          ctx.fillStyle = g.top;
-          roundRect(ctx, x0, top - u * 0.1, w, band, u * 0.14);
-          ctx.fill();
-          for (let i = i0 - 1; i <= i1; i++) {
-            const r = hash01(i * 13);
-            const cx = sx(i + r * 0.7 + 0.15);
-            if (cx < x0 + u * 0.15 || cx > x1 - u * 0.15) continue;
-            const len = u * (0.2 + r * 0.5);
-            roundRect(ctx, cx - u * 0.12, top, u * 0.24, len, u * 0.12);
-            ctx.fill();
-          }
-          const colors = ['#FF4F9A', '#55D6BE', '#FFD93D', '#9B7BFF'];
-          for (let i = i0; i <= i1; i++) {
-            ctx.fillStyle = colors[i & 3];
-            const cx = sx(i + hash01(i * 3) * 0.8);
-            roundRect(ctx, cx, top - u * 0.02, u * 0.12, u * 0.05, u * 0.025);
-            ctx.fill();
-          }
-          break;
-        }
-        case 'sand': {
-          ctx.fillStyle = g.top;
-          roundRect(ctx, x0, top - u * 0.05, w, band, u * 0.12);
-          ctx.fill();
-          ctx.strokeStyle = g.topDark;
-          ctx.lineWidth = u * 0.03;
-          for (let i = i0; i <= i1; i++) {
-            if (hash01(i * 5) > 0.5) continue;
-            ctx.beginPath();
-            ctx.arc(sx(i + 0.5), top + u * 0.55, u * 0.25, Math.PI * 1.15, Math.PI * 1.85);
-            ctx.stroke();
-          }
-          break;
-        }
-        case 'neon': {
-          drawGlowLine(ctx, x0, x1, top, g.top, u, 0.6 + env.pulse * 0.4);
-          break;
-        }
-      }
-
-      // Ground decorations
+      c.restore();
+      this.drawEdge(c, g, x0, x1, top, i0, i1, sx, e);
       for (let i = i0; i < i1; i++) {
         const r = hash01(i * 31 + 7);
         if (i + 1 > to - 0.6 || i < from + 0.3) continue;
-        theme.deco(ctx, sx(i + 0.5), top, u, r, env);
+        t.deco(c, sx(i + 0.5), top, u, r, e);
       }
     }
+  }
+  private drawEdge(c: Ctx, g: Theme['ground'], x0: number, x1: number, top: number, i0: number, i1: number, sx: ToScreen, e: ThemeEnv) {
+    const u = this.unit,
+      w = x1 - x0,
+      each = (n: number, fn: (x: number, r: number, i: number) => void, m = 0.12) => {
+        for (let i = i0 * n; i < i1 * n; i++) {
+          const X = sx((i + 0.5) / n);
+          if (X > x0 + u * m && X < x1 - u * m) fn(X, hash01(i * 17 + 5), i);
+        }
+      };
+    if (g.edge === 'neon') {
+      c.fillStyle = withAlpha(g.top, 0.35 + e.pulse * 0.2);
+      roundRect(c, x0, top - u * 0.12, w, u * 0.26, u * 0.13);
+      c.fill();
+      c.fillStyle = g.top;
+      roundRect(c, x0, top - u * 0.05, w, u * 0.13, u * 0.065);
+      c.fill();
+      c.fillStyle = '#FFFFFF';
+      roundRect(c, x0 + u * 0.06, top - u * 0.025, Math.max(0, w - u * 0.12), u * 0.045, u * 0.02);
+      c.fill();
+      return;
+    }
+    if (g.edge === 'cloud' || g.edge === 'snow') {
+      const cl = g.edge === 'cloud';
+      c.fillStyle = g.topDark;
+      each(
+        2,
+        (X, r) => {
+          circle(c, X, top + u * 0.14, u * (0.28 + r * 0.14));
+          c.fill();
+        },
+        0.2,
+      );
+      roundRect(c, x0 - u * 0.04, top - u * 0.06, w + u * 0.08, u * 0.34, u * 0.16);
+      c.fill();
+      c.fillStyle = g.top;
+      each(
+        2,
+        (X, r) => {
+          circle(c, X + u * 0.03, top + u * 0.05, u * (0.24 + r * 0.12));
+          c.fill();
+        },
+        0.2,
+      );
+      roundRect(c, x0 - u * 0.04, top - u * (cl ? 0.07 : 0.07), w + u * 0.08, u * 0.28, u * 0.14);
+      c.fill();
+      c.fillStyle = cl ? 'rgba(255,170,210,.35)' : 'rgba(120,180,240,.35)';
+      each(1, (X, r) => {
+        if (r > 0.4) {
+          roundRect(c, X, top + u * 0.1, u * 0.3, u * 0.05, u * 0.025);
+          c.fill();
+        }
+      });
+      return;
+    }
+    const sand = g.edge === 'sand',
+      fr = g.edge === 'frosting';
+    c.fillStyle = g.topDark;
+    roundRect(c, x0 - u * 0.03, top - u * 0.04, w + u * 0.06, u * 0.36, u * 0.15);
+    c.fill();
+    if (fr) {
+      each(1, (X, r) => {
+        const L = u * (0.36 + r * 0.5);
+        roundRect(c, X - u * 0.15, top, u * 0.3, L + u * 0.06, u * 0.15);
+        c.fill();
+      });
+    } else if (!sand)
+      each(3, (X, r) => {
+        c.beginPath();
+        c.moveTo(X - u * 0.16, top + u * 0.24);
+        c.quadraticCurveTo(X - u * 0.04, top + u * (0.4 + r * 0.2), X + u * 0.02, top + u * (0.46 + r * 0.22));
+        c.quadraticCurveTo(X + u * 0.08, top + u * 0.36, X + u * 0.17, top + u * 0.24);
+        c.fill();
+      });
+    c.fillStyle = g.top;
+    roundRect(c, x0 - u * 0.03, top - u * 0.07, w + u * 0.06, u * (sand ? 0.28 : 0.27), u * 0.13);
+    c.fill();
+    if (fr)
+      each(1, (X, r) => {
+        const L = u * (0.34 + r * 0.5);
+        roundRect(c, X - u * 0.13, top, u * 0.26, L, u * 0.13);
+        c.fill();
+        c.fillStyle = 'rgba(255,255,255,.9)';
+        roundRect(c, X + u * 0.03, top + u * 0.1, u * 0.045, L * 0.5, u * 0.02);
+        c.fill();
+        c.fillStyle = g.top;
+      });
+    else if (!sand)
+      each(3, (X, r) => {
+        c.beginPath();
+        c.moveTo(X - u * 0.15, top + u * 0.16);
+        c.quadraticCurveTo(X - u * 0.02, top + u * 0.3, X + u * 0.02, top + u * (0.32 + r * 0.14));
+        c.quadraticCurveTo(X + u * 0.09, top + u * 0.26, X + u * 0.16, top + u * 0.16);
+        c.fill();
+      });
+    c.fillStyle = g.lit;
+    c.globalAlpha = 0.8;
+    roundRect(c, x0 + u * 0.06, top - u * 0.045, Math.max(0, w - u * 0.12), u * 0.06, u * 0.03);
+    c.fill();
+    c.globalAlpha = 1;
+    if (fr) {
+      const q = ['#FF4F9A', '#3CC9AE', '#FFC93D', '#9B7BFF'];
+      each(3, (X, r, i) => {
+        c.save();
+        c.translate(X, top + u * (0.02 + r * 0.08));
+        c.rotate(r * 6);
+        c.fillStyle = q[i & 3];
+        roundRect(c, -u * 0.07, -u * 0.025, u * 0.14, u * 0.05, u * 0.025);
+        c.fill();
+        c.restore();
+      });
+    }
+    if (sand) {
+      c.strokeStyle = g.topDark;
+      c.lineWidth = u * 0.035;
+      c.lineCap = 'round';
+      each(1, (X, r) => {
+        if (r > 0.3) {
+          c.beginPath();
+          c.moveTo(X - u * 0.26, top + u * 0.1);
+          c.quadraticCurveTo(X, top + u * (0.02 + r * 0.06), X + u * 0.26, top + u * 0.1);
+          c.stroke();
+        }
+      });
+    }
+  }
+  private spikeSprite(t: Theme, h: number): HTMLCanvasElement {
+    const u = this.unit,
+      P = t.spike;
+    return this.sprite(`spike:${t.id}:${h}`, u, u * h, (c: Ctx, w: number, H: number) => {
+      const lw = Math.max(1.5, u * 0.06),
+        K = P.kind;
+      c.lineJoin = 'round';
+      const path = () => {
+        c.beginPath();
+        if (K === 'crystal' || K === 'storm') {
+          c.moveTo(w * 0.5, H * 0.04);
+          c.lineTo(w * 0.68, H * 0.32);
+          c.lineTo(w * 0.94, H * 0.97);
+          c.lineTo(w * 0.06, H * 0.97);
+          c.lineTo(w * 0.34, H * 0.36);
+          c.closePath();
+        } else {
+          c.moveTo(w * 0.07, H * 0.97);
+          c.quadraticCurveTo(w * 0.34, H * 0.6, w * 0.43, H * 0.1);
+          c.quadraticCurveTo(w * 0.5, H * 0, w * 0.57, H * 0.1);
+          c.quadraticCurveTo(w * 0.66, H * 0.6, w * 0.93, H * 0.97);
+          c.closePath();
+        }
+      };
+      path();
+      const g = c.createLinearGradient(w * 0.15, 0, w * 0.85, H * 0.4);
+      g.addColorStop(0, P.fillDark);
+      g.addColorStop(0.55, P.fill);
+      g.addColorStop(1, mix(P.fill, '#FFFFFF', 0.25));
+      c.fillStyle = g;
+      c.fill();
+      c.save();
+      path();
+      c.clip();
+      if (K === 'crystal' || K === 'storm') {
+        c.fillStyle = 'rgba(255,255,255,.42)';
+        c.beginPath();
+        c.moveTo(w * 0.5, 0);
+        c.lineTo(w * 0.68, H * 0.32);
+        c.lineTo(w * 0.6, H);
+        c.lineTo(w * 0.46, H * 0.42);
+        c.fill();
+        c.fillStyle = withAlpha(P.fillDark, 0.55);
+        c.beginPath();
+        c.moveTo(w * 0.34, H * 0.36);
+        c.lineTo(w * 0.46, H * 0.42);
+        c.lineTo(w * 0.36, H);
+        c.lineTo(0, H);
+        c.fill();
+        c.fillStyle = P.tip;
+        c.beginPath();
+        c.moveTo(w * 0.5, 0);
+        c.lineTo(w * 0.68, H * 0.32);
+        c.lineTo(w * 0.46, H * 0.42);
+        c.lineTo(w * 0.34, H * 0.36);
+        c.fill();
+      }
+      if (K === 'storm') {
+        c.fillStyle = '#FFE14F';
+        c.strokeStyle = P.edge;
+        c.lineWidth = w * 0.05;
+        c.beginPath();
+        c.moveTo(w * 0.56, H * 0.46);
+        c.lineTo(w * 0.36, H * 0.72);
+        c.lineTo(w * 0.5, H * 0.72);
+        c.lineTo(w * 0.42, H * 0.94);
+        c.lineTo(w * 0.66, H * 0.66);
+        c.lineTo(w * 0.52, H * 0.66);
+        c.closePath();
+        c.stroke();
+        c.fill();
+      } else if (K === 'corn') {
+        c.fillStyle = '#FF8A24';
+        c.fillRect(0, 0, w, H);
+        c.fillStyle = '#FFD23F';
+        c.beginPath();
+        c.moveTo(0, H * 0.7);
+        c.quadraticCurveTo(w * 0.5, H * 0.82, w, H * 0.7);
+        c.lineTo(w, H);
+        c.lineTo(0, H);
+        c.fill();
+        c.fillStyle = '#FFFFFF';
+        c.beginPath();
+        c.moveTo(0, 0);
+        c.lineTo(w, 0);
+        c.lineTo(w, H * 0.36);
+        c.quadraticCurveTo(w * 0.5, H * 0.48, 0, H * 0.36);
+        c.fill();
+        c.fillStyle = 'rgba(140,40,10,.18)';
+        c.beginPath();
+        c.moveTo(0, 0);
+        c.lineTo(w * 0.46, 0);
+        c.quadraticCurveTo(w * 0.4, H * 0.6, w * 0.3, H);
+        c.lineTo(0, H);
+        c.fill();
+      } else if (K === 'shell') {
+        c.fillStyle = withAlpha(P.tip, 0.85);
+        for (let k = 0; k < 4; k++) {
+          c.beginPath();
+          const y = H * (0.2 + k * 0.21);
+          c.moveTo(0, y + H * 0.09);
+          c.quadraticCurveTo(w * 0.5, y + H * 0.13, w, y - H * 0.04);
+          c.lineTo(w, y + H * 0.03);
+          c.quadraticCurveTo(w * 0.5, y + H * 0.19, 0, y + H * 0.14);
+          c.fill();
+        }
+      } else if (K === 'thorn') {
+        c.fillStyle = P.tip;
+        c.beginPath();
+        c.moveTo(0, 0);
+        c.lineTo(w, 0);
+        c.lineTo(w, H * 0.22);
+        c.quadraticCurveTo(w * 0.5, H * 0.34, 0, H * 0.22);
+        c.fill();
+        c.strokeStyle = withAlpha(P.fillDark, 0.6);
+        c.lineWidth = w * 0.04;
+        for (const k of [0.36, 0.64]) {
+          c.beginPath();
+          c.moveTo(w * 0.5, H * 0.2);
+          c.quadraticCurveTo(w * 0.48, H * 0.6, w * k, H);
+          c.stroke();
+        }
+      } else if (K === 'icicle') {
+        c.fillStyle = 'rgba(255,255,255,.75)';
+        c.beginPath();
+        c.moveTo(w * 0.5, 0);
+        c.quadraticCurveTo(w * 0.6, H * 0.5, w * 0.8, H);
+        c.lineTo(w * 0.62, H);
+        c.quadraticCurveTo(w * 0.52, H * 0.5, w * 0.5, 0);
+        c.fill();
+        c.fillStyle = '#FFFFFF';
+        for (const X of [0.1, 0.36, 0.64, 0.9]) {
+          circle(c, w * X, H * 1, w * 0.17);
+          c.fill();
+        }
+      } else if (K === 'tooth') {
+        c.fillStyle = withAlpha('#B87A50', 0.5);
+        for (const y of [0.5, 0.66, 0.82]) {
+          c.beginPath();
+          c.moveTo(0, H * y);
+          c.quadraticCurveTo(w * 0.3, H * (y + 0.06), w * 0.42, H * y);
+          c.lineTo(w * 0.42, H * (y + 0.04));
+          c.quadraticCurveTo(w * 0.3, H * (y + 0.1), 0, H * (y + 0.04));
+          c.fill();
+        }
+      }
+      if (K !== 'crystal' && K !== 'storm' && K !== 'icicle') {
+        c.strokeStyle = 'rgba(255,255,255,.85)';
+        c.lineCap = 'round';
+        c.lineWidth = w * 0.05;
+        c.beginPath();
+        c.moveTo(w * 0.57, H * 0.24);
+        c.quadraticCurveTo(w * 0.62, H * 0.5, w * 0.72, H * 0.72);
+        c.stroke();
+      }
+      c.restore();
+      path();
+      c.lineWidth = lw;
+      c.strokeStyle = P.edge;
+      c.stroke();
+      if (K === 'thorn')
+        for (const d of [-1, 1]) {
+          c.fillStyle = '#3FAE58';
+          c.beginPath();
+          c.moveTo(w * 0.5, H * 0.97);
+          c.quadraticCurveTo(w * (0.5 + d * 0.16), H * 0.74, w * (0.5 + d * 0.42), H * 0.76);
+          c.quadraticCurveTo(w * (0.5 + d * 0.36), H * 0.97, w * 0.5, H * 0.97);
+          c.fill();
+          c.lineWidth = lw * 0.6;
+          c.stroke();
+        }
+    });
+  }
+  private starSprite(ghost: boolean): HTMLCanvasElement {
+    const u = this.unit;
+    return this.sprite(`star:${ghost}`, u * 1.3, u * 1.3, (c: Ctx, w: number) => {
+      const m = w / 2,
+        r = w * 0.36;
+      c.lineJoin = 'round';
+      const p = () => starPath(c, m, m + r * 0.06, r, r * 0.56);
+      p();
+      c.lineWidth = w * 0.2;
+      c.strokeStyle = ghost ? '#6FA8DA' : '#C9650A';
+      c.stroke();
+      c.lineWidth = w * 0.12;
+      c.strokeStyle = ghost ? '#CDEBFF' : '#FFC02E';
+      c.stroke();
+      const g = c.createRadialGradient(m + r * 0.3, m - r * 0.4, 1, m, m, r * 1.2);
+      g.addColorStop(0, ghost ? '#FFFFFF' : '#FFFBC2');
+      g.addColorStop(0.5, ghost ? '#D9F0FF' : '#FFE04A');
+      g.addColorStop(1, ghost ? '#A9D3F2' : '#FFB01F');
+      p();
+      c.fillStyle = g;
+      c.fill();
+      if (ghost) return;
+      c.strokeStyle = 'rgba(255,255,255,.9)';
+      c.lineCap = 'round';
+      c.lineWidth = r * 0.1;
+      c.beginPath();
+      c.moveTo(m + r * 0.14, m - r * 0.66);
+      c.lineTo(m + r * 0.28, m - r * 0.34);
+      c.stroke();
+      c.fillStyle = '#7A3406';
+      for (const d of [-1, 1]) {
+        ellipse(c, m + d * r * 0.2, m + r * 0.06, r * 0.085, r * 0.12);
+        c.fill();
+      }
+      c.fillStyle = '#FFFFFF';
+      for (const d of [-1, 1]) {
+        circle(c, m + d * r * 0.2 + r * 0.03, m + r * 0.01, r * 0.035);
+        c.fill();
+      }
+      c.fillStyle = 'rgba(255,110,90,.6)';
+      for (const d of [-1, 1]) {
+        ellipse(c, m + d * r * 0.4, m + r * 0.2, r * 0.09, r * 0.055);
+        c.fill();
+      }
+      c.strokeStyle = '#7A3406';
+      c.lineWidth = r * 0.07;
+      c.beginPath();
+      c.arc(m, m + r * 0.15, r * 0.12, 0.2, Math.PI - 0.2);
+      c.stroke();
+    });
+  }
+  private drawBlock(c: Ctx, t: Theme, x: number, y: number, w: number, h: number, pulse: number) {
+    const u = this.unit,
+      b = t.block,
+      r = u * 0.16,
+      lw = Math.max(1.5, u * 0.06),
+      nx = Math.max(1, Math.round(w / u)),
+      ny = Math.max(1, Math.round(h / u));
+    roundRect(c, x, y, w, h, r);
+    c.fillStyle = vGradient(c, y, y + h, [
+      [0, b.fill],
+      [1, b.fillDark],
+    ]);
+    c.fill();
+    c.save();
+    roundRect(c, x, y, w, h, r);
+    c.clip();
+    const dk = withAlpha(b.edge, 0.4),
+      lt = 'rgba(255,255,255,.38)';
+    for (let j = 0; j < ny; j++)
+      for (let i = 0; i < nx; i++) {
+        const X = x + i * u,
+          Y = y + j * u,
+          q = hash01(i * 5 + j * 11);
+        if (b.kind === 'crate') {
+          c.fillStyle = dk;
+          c.fillRect(X, Y, u * 0.04, u);
+          c.fillRect(X, Y + u * 0.62, u, u * 0.035);
+          c.fillStyle = lt;
+          c.fillRect(X + u * 0.06, Y + u * 0.3, u * 0.05, u * 0.3);
+          c.fillStyle = dk;
+          circle(c, X + u * 0.2, Y + u * 0.8, u * 0.05);
+          c.fill();
+          circle(c, X + u * 0.84, Y + u * 0.8, u * 0.05);
+          c.fill();
+          c.strokeStyle = withAlpha(b.edge, 0.22);
+          c.lineWidth = u * 0.03;
+          c.beginPath();
+          c.moveTo(X + u * 0.2, Y + u * 0.48);
+          c.quadraticCurveTo(X + u * 0.5, Y + u * (0.42 + q * 0.1), X + u * 0.86, Y + u * 0.48);
+          c.stroke();
+        } else if (b.kind === 'wafer') {
+          c.fillStyle = withAlpha('#A9622A', 0.35);
+          for (const k of [0, 0.5]) {
+            c.fillRect(X + k * u, Y, u * 0.06, u);
+            c.fillRect(X, Y + u * (k + 0.42), u, u * 0.06);
+          }
+          c.fillStyle = lt;
+          for (const k of [0, 0.5]) c.fillRect(X + k * u + u * 0.06, Y, u * 0.03, u);
+        } else if (b.kind === 'reef') {
+          c.fillStyle = withAlpha('#FFFFFF', 0.2);
+          for (const [a, d, s] of [
+            [0.25, 0.5, 0.09],
+            [0.6, 0.74, 0.12],
+            [0.82, 0.44, 0.06],
+          ]) {
+            circle(c, X + a * u, Y + d * u, s * u);
+            c.fill();
+          }
+          c.fillStyle = dk;
+          for (const [a, d, s] of [
+            [0.27, 0.52, 0.05],
+            [0.62, 0.76, 0.07],
+          ]) {
+            circle(c, X + a * u, Y + d * u, s * u);
+            c.fill();
+          }
+        } else if (b.kind === 'temple') {
+          c.fillStyle = dk;
+          c.fillRect(X, Y, u * 0.05, u);
+          c.fillRect(X, Y, u, u * 0.05);
+          c.fillStyle = lt;
+          c.fillRect(X + u * 0.05, Y + u * 0.3, u * 0.05, u * 0.6);
+          c.strokeStyle = withAlpha(b.edge, 0.5);
+          c.lineWidth = u * 0.055;
+          c.lineCap = 'round';
+          const mx = X + u * 0.53,
+            my = Y + u * 0.64;
+          c.beginPath();
+          if (i % 3 === 0) {
+            c.arc(mx, my, u * 0.17, 0, 5.2);
+            c.moveTo(mx + u * 0.05, my);
+            c.arc(mx, my, u * 0.05, 0, 6.2);
+          } else if (i % 3 === 1) {
+            c.moveTo(mx - u * 0.18, my + u * 0.14);
+            c.lineTo(mx, my - u * 0.14);
+            c.lineTo(mx + u * 0.18, my + u * 0.14);
+          } else {
+            for (const d of [-1, 1]) {
+              c.moveTo(mx + d * u * 0.12, my - u * 0.06);
+              c.lineTo(mx + d * u * 0.12, my - u * 0.04);
+            }
+            c.moveTo(mx - u * 0.14, my + u * 0.1);
+            c.quadraticCurveTo(mx, my + u * 0.2, mx + u * 0.14, my + u * 0.1);
+          }
+          c.stroke();
+        } else if (b.kind === 'panel') {
+          c.strokeStyle = withAlpha(i % 2 ? '#FF6BDD' : '#3CF2FF', 0.55 + pulse * 0.4);
+          c.lineWidth = u * 0.04;
+          roundRect(c, X + u * 0.18, Y + u * 0.34, u * 0.64, u * 0.5, u * 0.1);
+          c.stroke();
+          c.fillStyle = withAlpha(i % 2 ? '#FF6BDD' : '#3CF2FF', 0.25 + pulse * 0.4);
+          roundRect(c, X + u * 0.28, Y + u * 0.44, u * 0.44, u * 0.3, u * 0.06);
+          c.fill();
+        } else if (b.kind === 'ice') {
+          c.fillStyle = 'rgba(255,255,255,.5)';
+          c.beginPath();
+          c.moveTo(X + u * 0.6, Y + u * 0.3);
+          c.lineTo(X + u * 0.8, Y + u * 0.3);
+          c.lineTo(X + u * 0.4, Y + u);
+          c.lineTo(X + u * 0.2, Y + u);
+          c.fill();
+          c.fillStyle = withAlpha(b.edge, 0.25);
+          c.fillRect(X, Y, u * 0.04, u);
+        } else if (b.kind === 'rock') {
+          c.strokeStyle = dk;
+          c.lineWidth = u * 0.045;
+          c.lineCap = 'round';
+          c.beginPath();
+          c.moveTo(X + u * (0.1 + q * 0.3), Y + u * 0.4);
+          c.lineTo(X + u * (0.3 + q * 0.2), Y + u * 0.6);
+          c.lineTo(X + u * (0.2 + q * 0.3), Y + u * 0.85);
+          c.stroke();
+          if (q > 0.55) {
+            c.strokeStyle = 'rgba(255,240,215,.8)';
+            c.beginPath();
+            c.arc(X + u * 0.66, Y + u * 0.64, u * 0.14, 0, 4.6);
+            c.arc(X + u * 0.68, Y + u * 0.62, u * 0.05, 4.6, 8);
+            c.stroke();
+          }
+        } else {
+          c.fillStyle = withAlpha(b.edge, 0.2);
+          c.fillRect(X + (j % 2 ? u * 0.5 : 0), Y, u * 0.035, u * 0.5);
+          c.fillRect(X, Y + u * 0.5, u, u * 0.035);
+          c.fillRect(X + (j % 2 ? 0 : u * 0.5), Y + u * 0.5, u * 0.035, u * 0.5);
+        }
+      }
+    c.fillStyle = withAlpha(b.edge, 0.2);
+    c.fillRect(x, y, u * 0.12, h);
+    c.fillRect(x, y + h - u * 0.1, w, u * 0.1);
+    c.restore();
+    roundRect(c, x, y, w, h, r);
+    c.lineWidth = lw;
+    c.strokeStyle = b.edge;
+    c.stroke();
+    if (b.kind !== 'panel') {
+      const B = u * 0.27;
+      c.fillStyle = b.topDark;
+      roundRect(c, x - u * 0.05, y - u * 0.05, w + u * 0.1, B, u * 0.12);
+      c.fill();
+      for (let i = 0; i < w / (u * 0.4) - 0.3; i++) {
+        const X = x + u * 0.2 + i * u * 0.4;
+        ellipse(c, X, y + B - u * 0.06, u * 0.17, u * (0.1 + hash01(i * 3) * 0.12));
+        c.fill();
+      }
+      c.fillStyle = b.top;
+      roundRect(c, x - u * 0.05, y - u * 0.08, w + u * 0.1, B * 0.85, u * 0.11);
+      c.fill();
+      for (let i = 0; i < w / (u * 0.4) - 0.3; i++) {
+        ellipse(c, x + u * 0.22 + i * u * 0.4, y + B - u * 0.14, u * 0.15, u * (0.07 + hash01(i * 3) * 0.1));
+        c.fill();
+      }
+      c.fillStyle = 'rgba(255,255,255,.6)';
+      roundRect(c, x + u * 0.08, y - u * 0.04, w - u * 0.16, u * 0.055, u * 0.03);
+      c.fill();
+    } else {
+      c.fillStyle = withAlpha(b.top, 0.4);
+      roundRect(c, x, y - u * 0.12, w, u * 0.24, u * 0.12);
+      c.fill();
+      c.fillStyle = '#FFFFFF';
+      roundRect(c, x, y - u * 0.03, w, u * 0.06, u * 0.03);
+      c.fill();
+    }
+  }
+  private drawPlatform(c: Ctx, t: Theme, x: number, y: number, w: number, pulse: number) {
+    const u = this.unit,
+      p = t.platform,
+      h = u * 0.5,
+      e = t.id === 'galaxy' ? '#FFFFFF' : t.ink;
+    drawGlow(c, p.fill, x + w / 2, y + h / 2, w * 0.6, 0.3 + pulse * 0.25);
+    if (t.id === 'galaxy' || t.id === 'ocean') {
+      roundRect(c, x, y, w, h, h / 2);
+      c.fillStyle = vGradient(c, y, y + h, [
+        [0, mix(p.fill, '#FFFFFF', 0.45)],
+        [1, mix(p.fill, t.id === 'ocean' ? '#3FB0D0' : '#1A50C0', 0.55)],
+      ]);
+      c.fill();
+      c.lineWidth = Math.max(1.5, u * 0.06);
+      c.strokeStyle = t.id === 'ocean' ? '#0E5A8A' : e;
+      c.stroke();
+      c.fillStyle = 'rgba(255,255,255,.85)';
+      roundRect(c, x + h * 0.4, y + h * 0.14, w - h * 1.6, h * 0.16, h * 0.08);
+      c.fill();
+      for (let i = 0; i < 3; i++) {
+        c.fillStyle = withAlpha('#FFFFFF', 0.5);
+        circle(c, x + w * (0.25 + i * 0.25), y + h * 0.64, u * 0.07);
+        c.fill();
+      }
+      return;
+    }
+    const n = Math.max(2, Math.round(w / (u * 0.7))),
+      P = (g: number, col: string) => {
+        c.fillStyle = col;
+        roundRect(c, x - g, y - g, w + g * 2, h * 0.62 + g * 2, h * 0.3 + g);
+        c.fill();
+        for (let i = 0; i < n; i++) {
+          circle(c, x + ((i + 0.5) * w) / n, y + h * 0.48, (w / n) * 0.52 + g);
+          c.fill();
+        }
+      };
+    P(u * 0.06, e);
+    P(0, mix(p.fill, p.edge, 0.45));
+    c.fillStyle = p.fill;
+    roundRect(c, x + u * 0.04, y, w - u * 0.08, h * 0.5, h * 0.25);
+    c.fill();
+    for (let i = 0; i < n; i++) {
+      circle(c, x + ((i + 0.55) * w) / n, y + h * 0.34, (w / n) * 0.4);
+      c.fill();
+    }
+  }
+  private drawPad(c: Ctx, t: Theme, x: number, y: number, squash: number, pulse: number) {
+    const u = this.unit,
+      p = t.pad,
+      q = 1 - squash * 0.4,
+      e = t.id === 'galaxy' ? '#1A0B45' : t.ink,
+      lw = Math.max(1.5, u * 0.055);
+    drawGlow(c, p.cap, x, y - u * 0.3, u * (0.85 + pulse * 0.2), 0.45);
+    c.lineWidth = lw;
+    c.strokeStyle = e;
+    c.lineJoin = 'round';
+    c.fillStyle = p.stem;
+    c.beginPath();
+    c.moveTo(x - u * 0.2, y);
+    c.quadraticCurveTo(x - u * 0.12, y - u * 0.2 * q, x - u * 0.15, y - u * 0.36 * q);
+    c.lineTo(x + u * 0.15, y - u * 0.36 * q);
+    c.quadraticCurveTo(x + u * 0.12, y - u * 0.2 * q, x + u * 0.2, y);
+    c.closePath();
+    c.fill();
+    c.stroke();
+    c.fillStyle = 'rgba(120,70,30,.22)';
+    c.fillRect(x - u * 0.13, y - u * 0.34 * q, u * 0.26, u * 0.09);
+    const W = u * 0.5 * (1 + squash * 0.2),
+      H = u * 0.4 * q,
+      cy = y - u * 0.28 * q,
+      cap = () => {
+        c.beginPath();
+        c.moveTo(x - W, cy);
+        c.bezierCurveTo(x - W, cy - H * 1.3, x + W, cy - H * 1.3, x + W, cy);
+        c.quadraticCurveTo(x, cy + u * 0.13, x - W, cy);
+        c.closePath();
+      };
+    cap();
+    c.fillStyle = mix(p.cap, e, 0.28);
+    c.fill();
+    c.save();
+    cap();
+    c.clip();
+    c.fillStyle = p.cap;
+    ellipse(c, x + W * 0.12, cy - H * 0.42, W * 1.02, H * 0.78);
+    c.fill();
+    c.fillStyle = p.spots;
+    for (const [a, b, r] of [
+      [-0.5, -0.34, 0.15],
+      [0.02, -0.7, 0.2],
+      [0.56, -0.36, 0.14],
+      [0.2, -0.12, 0.08],
+    ]) {
+      ellipse(c, x + a * W, cy + b * H, r * W, r * W * 0.8);
+      c.fill();
+    }
+    c.restore();
+    cap();
+    c.stroke();
+    c.strokeStyle = 'rgba(255,255,255,.75)';
+    c.lineCap = 'round';
+    c.lineWidth = u * 0.05;
+    c.beginPath();
+    c.arc(x, cy, W * 0.74, -1.02, -0.62);
+    c.stroke();
+    c.strokeStyle = withAlpha('#FFFFFF', 0.35 + pulse * 0.6);
+    c.lineWidth = u * 0.06;
+    for (let i = 0; i < 2; i++) {
+      const yy = cy - H - u * (0.16 + i * 0.17 + pulse * 0.06);
+      c.beginPath();
+      c.moveTo(x - u * 0.13, yy + u * 0.08);
+      c.lineTo(x, yy);
+      c.lineTo(x + u * 0.13, yy + u * 0.08);
+      c.stroke();
+    }
+  }
+  private drawOrb(c: Ctx, x: number, y: number, pulse: number, time: number, hit: number, used: boolean) {
+    const u = this.unit,
+      r = u * (0.4 + pulse * 0.04 + hit * 0.3);
+    drawGlow(c, '#FFE98A', x, y, r * 2.8, used ? 0.25 : 0.75 + pulse * 0.25);
+    c.globalAlpha = used ? 0.5 : 1;
+    c.fillStyle = 'rgba(255,255,255,.28)';
+    circle(c, x, y, r);
+    c.fill();
+    for (const [w, q] of [
+      [0.24, '#A85A08'],
+      [0.16, '#FFC02E'],
+      [0.06, '#FFF3B0'],
+    ] as Array<[number, string]>) {
+      c.strokeStyle = q;
+      c.lineWidth = u * w;
+      circle(c, x, y, r);
+      c.stroke();
+    }
+    for (let i = 0; i < 4; i++) {
+      const a = time * 1.6 + (i * TAU) / 4,
+        X = x + Math.cos(a) * r,
+        Y = y + Math.sin(a) * r;
+      c.lineJoin = 'round';
+      starPath(c, X, Y, u * 0.12, u * 0.06);
+      c.strokeStyle = '#A85A08';
+      c.lineWidth = u * 0.07;
+      c.stroke();
+      c.fillStyle = '#FFFFFF';
+      c.fill();
+    }
+    c.strokeStyle = '#FFFFFF';
+    c.lineWidth = u * 0.08;
+    c.lineCap = 'round';
+    const k = u * (0.02 + pulse * 0.05);
+    c.beginPath();
+    c.moveTo(x - u * 0.13, y + u * 0.06 - k);
+    c.lineTo(x, y - u * 0.09 - k);
+    c.lineTo(x + u * 0.13, y + u * 0.06 - k);
+    c.stroke();
+    c.globalAlpha = 1;
+  }
+  private drawFinish(c: Ctx, t: Theme, x: number, gy: number, pulse: number, time: number) {
+    const u = this.unit,
+      h = u * 3.9,
+      w = u * 2.7,
+      Q = ['#FF4F7E', '#FFC23D', '#3DD9C9', '#9B7BFF'],
+      ink = '#2B1E5C';
+    drawGlow(c, t.glow, x, gy - h * 0.5, u * (3.2 + pulse * 0.6), 0.55);
+    c.fillStyle = vGradient(c, gy - h, gy, [
+      [0, withAlpha(t.glow, 0.05)],
+      [1, withAlpha(t.glow, 0.4 + pulse * 0.2)],
+    ]);
+    c.fillRect(x - w / 2, gy - h, w, h);
+    const arch = (lw: number, st: string) => {
+      c.strokeStyle = st;
+      c.lineWidth = lw;
+      c.lineCap = 'butt';
+      c.beginPath();
+      c.moveTo(x - w / 2, gy);
+      c.lineTo(x - w / 2, gy - h * 0.72);
+      c.bezierCurveTo(x - w / 2, gy - h * 1.12, x + w / 2, gy - h * 1.12, x + w / 2, gy - h * 0.72);
+      c.lineTo(x + w / 2, gy);
+      c.stroke();
+    };
+    arch(u * 0.5, ink);
+    arch(u * 0.39, '#FFFFFF');
+    c.setLineDash([u * 0.42, u * 0.42]);
+    arch(u * 0.39, '#FF4F7E');
+    c.setLineDash([]);
+    for (let i = 0; i < 9; i++) {
+      const a = Math.PI * (1.08 + i * 0.105),
+        X = x + Math.cos(a) * w * 0.62,
+        Y = gy - h * 0.72 + Math.sin(a) * h * 0.36 + Math.sin(time * 2 + i) * 2;
+      c.fillStyle = ink;
+      circle(c, X, Y, u * 0.33);
+      c.fill();
+      c.fillStyle = Q[i % 4];
+      circle(c, X, Y, u * 0.28);
+      c.fill();
+      c.fillStyle = 'rgba(255,255,255,.7)';
+      ellipse(c, X + u * 0.08, Y - u * 0.1, u * 0.08, u * 0.05, 0.6);
+      c.fill();
+    }
+    c.save();
+    c.translate(x, gy - h * 0.8);
+    roundRect(c, -w * 0.56, -u * 0.4, w * 1.12, u * 0.8, u * 0.24);
+    c.fillStyle = '#FFD23F';
+    c.fill();
+    c.lineWidth = u * 0.07;
+    c.strokeStyle = ink;
+    c.stroke();
+    c.fillStyle = ink;
+    c.font = `700 ${Math.round(u * 0.48)}px ${FONT}`;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText('FINISH', 0, u * 0.03);
+    c.restore();
   }
 
   // ---- Level objects ----------------------------------------------------------
@@ -373,7 +1196,6 @@ export class Renderer {
     right: number,
     sx: (x: number) => number,
     sy: (y: number) => number,
-    env: ThemeEnv,
     pulse: number,
   ) {
     const u = this.unit;
@@ -424,12 +1246,33 @@ export class Renderer {
       if (o.x > right || o.x < left - 1) return;
       const hit = f.orbHits.get(i);
       const k = hit !== undefined ? Math.max(0, 1 - (f.time - hit) * 3) : 0;
-      this.drawOrb(ctx, theme, sx(o.x), sy(o.y), pulse, f.time, k, hit !== undefined);
+      this.drawOrb(ctx, sx(o.x), sy(o.y), pulse, f.time, k, hit !== undefined);
     });
 
     world.bobbers.forEach((b) => {
       if (b.x > right + 1 || b.x < left - 1) return;
-      this.drawBobber(ctx, theme, sx(b.x), sy(world.bobberY(b, beat)), b.r * u, f.time, beat);
+      ctx.save();
+      ctx.translate(sx(b.x), sy(world.bobberY(b, beat)));
+      drawCreature(ctx, theme.bobber, b.r * u, f.time, beat);
+      ctx.restore();
+    });
+
+    for (const r of world.rides) {
+      if (r.x > right + 1 || r.until < left || world.x >= r.x) continue;
+      drawRideCloud(ctx, sx(r.x + 0.5), sy(0.2) + Math.sin(f.time * 2.5) * u * 0.06, u);
+    }
+    world.parasols.forEach((p, i) => {
+      if (p.x > right + 1 || p.x < left - 1 || i === world.state.lastParasol) return;
+      drawGlow(ctx, '#FFFFFF', sx(p.x), sy(p.y), u * 1.3, 0.6);
+      drawParasol(ctx, sx(p.x), sy(p.y - 0.1) + Math.sin(f.time * 3) * u * 0.07, u * 0.62, 1, f.time);
+    });
+    world.bubbles.forEach((b, i) => {
+      if (b.x > right + 1 || b.x < left - 1 || i === world.state.lastBubble) return;
+      drawBubble(ctx, sx(b.x), sy(b.y + Math.sin(f.time * 3) * 0.08), u * 0.55, true);
+    });
+    world.sparks.forEach((p, i) => {
+      if (p.x > right || p.x < left || f.sparkHits.has(i)) return;
+      drawSpark(ctx, sx(p.x), sy(p.y), u * (0.2 + pulse * 0.03), f.time + i);
     });
 
     const runStars = world.state.stars;
@@ -449,284 +1292,6 @@ export class Renderer {
       ctx.drawImage(spr, -size, -size, size * 2, size * 2);
       ctx.restore();
     });
-    void env;
-  }
-
-  private spikeSprite(theme: Theme, h: number): HTMLCanvasElement {
-    const u = this.unit;
-    return this.sprite(`spike:${h}`, u, u * h, (g, w, hh) => {
-      const c = theme.spike;
-      const base = hh;
-      const tipY = hh * 0.04;
-      const pathFn = () => {
-        g.beginPath();
-        g.moveTo(w * 0.06, base);
-        g.quadraticCurveTo(w * 0.04, base - hh * 0.06, w * 0.1, base - hh * 0.14);
-        g.lineTo(w * 0.44, tipY + hh * 0.06);
-        g.quadraticCurveTo(w * 0.5, tipY - hh * 0.02, w * 0.56, tipY + hh * 0.06);
-        g.lineTo(w * 0.9, base - hh * 0.14);
-        g.quadraticCurveTo(w * 0.96, base - hh * 0.06, w * 0.94, base);
-        g.closePath();
-      };
-      pathFn();
-      g.fillStyle = vGradient(g, 0, hh, [
-        [0, c.fill],
-        [1, c.fillDark],
-      ]);
-      g.fill();
-      g.save();
-      pathFn();
-      g.clip();
-      if (theme.id === 'candy') {
-        g.fillStyle = '#FFD93D';
-        g.fillRect(0, hh * 0.38, w, hh * 0.3);
-        g.fillStyle = '#FFFFFF';
-        g.fillRect(0, 0, w, hh * 0.38);
-      } else {
-        g.fillStyle = c.tip;
-        g.beginPath();
-        g.moveTo(w * 0.5, 0);
-        g.lineTo(w * 0.66, hh * 0.32);
-        g.lineTo(w * 0.34, hh * 0.32);
-        g.fill();
-      }
-      g.fillStyle = 'rgba(255,255,255,0.35)';
-      g.beginPath();
-      g.moveTo(w * 0.46, hh * 0.15);
-      g.lineTo(w * 0.24, base - hh * 0.12);
-      g.lineTo(w * 0.34, base - hh * 0.12);
-      g.closePath();
-      g.fill();
-      g.restore();
-      pathFn();
-      g.lineJoin = 'round';
-      g.lineWidth = Math.max(1.5, u * 0.06);
-      g.strokeStyle = c.edge;
-      g.stroke();
-    });
-  }
-
-  private starSprite(ghost: boolean): HTMLCanvasElement {
-    const u = this.unit;
-    return this.sprite(`star:${ghost}`, u * 1.3, u * 1.3, (g, w) => {
-      const c = w / 2;
-      const r = w * 0.44;
-      starPath(g, c, c + r * 0.05, r, r * 0.5);
-      g.lineJoin = 'round';
-      g.fillStyle = ghost
-        ? '#CDEBFF'
-        : vGradient(g, c - r, c + r, [
-            [0, '#FFF27A'],
-            [0.6, '#FFC93D'],
-            [1, '#FF9F1C'],
-          ]);
-      g.fill();
-      g.lineWidth = w * 0.07;
-      g.strokeStyle = ghost ? '#7FB8E6' : '#FFFFFF';
-      g.stroke();
-      if (!ghost) {
-        g.fillStyle = 'rgba(255,255,255,0.6)';
-        ellipse(g, c - r * 0.2, c - r * 0.2, r * 0.18, r * 0.1, -0.6);
-        g.fill();
-        // Cute face
-        g.fillStyle = '#7A3E00';
-        circle(g, c - r * 0.17, c + r * 0.05, r * 0.07);
-        g.fill();
-        circle(g, c + r * 0.17, c + r * 0.05, r * 0.07);
-        g.fill();
-        g.strokeStyle = '#7A3E00';
-        g.lineWidth = r * 0.06;
-        g.beginPath();
-        g.arc(c, c + r * 0.12, r * 0.12, 0.3, Math.PI - 0.3);
-        g.stroke();
-      }
-    });
-  }
-
-  private drawBlock(ctx: Ctx, theme: Theme, x: number, y: number, w: number, h: number, pulse: number) {
-    const u = this.unit;
-    const b = theme.block;
-    const r = u * 0.18;
-    roundRect(ctx, x, y, w, h, r);
-    ctx.fillStyle = vGradient(ctx, y, y + h, [
-      [0, b.fill],
-      [1, b.fillDark],
-    ]);
-    ctx.fill();
-    // Inner pattern
-    ctx.fillStyle = 'rgba(255,255,255,0.12)';
-    for (let i = 0; i < Math.floor(w / u); i++) {
-      for (let j = 0; j < Math.max(1, Math.floor(h / u)); j++) {
-        roundRect(ctx, x + i * u + u * 0.2, y + j * u + u * 0.4, u * 0.6, u * 0.4, u * 0.12);
-        ctx.fill();
-      }
-    }
-    // Top
-    ctx.fillStyle = b.top;
-    roundRect(ctx, x, y - u * 0.04, w, u * 0.24, u * 0.12);
-    ctx.fill();
-    if (theme.ground.edge === 'grass' || theme.ground.edge === 'moss' || theme.ground.edge === 'frosting') {
-      for (let i = 0; i < w / (u * 0.5) - 0.5; i++) {
-        circle(ctx, x + u * 0.25 + i * u * 0.5, y + u * 0.2, u * 0.11);
-        ctx.fill();
-      }
-    }
-    roundRect(ctx, x, y, w, h, r);
-    ctx.lineWidth = Math.max(1.5, u * 0.06);
-    ctx.strokeStyle = theme.id === 'galaxy' ? withAlpha(b.edge, 0.6 + pulse * 0.4) : b.edge;
-    ctx.stroke();
-    if (theme.id === 'galaxy') drawGlowLine(ctx, x, x + w, y, b.edge, u, 0.4 + pulse * 0.5);
-  }
-
-  private drawPlatform(ctx: Ctx, theme: Theme, x: number, y: number, w: number, pulse: number) {
-    const u = this.unit;
-    const p = theme.platform;
-    const h = u * 0.5;
-    drawGlow(ctx, p.fill, x + w / 2, y + h / 2, w * 0.7, 0.35 + pulse * 0.3);
-    roundRect(ctx, x, y, w, h, h / 2);
-    ctx.fillStyle = withAlpha(p.fill, 0.85);
-    ctx.fill();
-    ctx.lineWidth = Math.max(1.5, u * 0.06);
-    ctx.strokeStyle = p.edge;
-    ctx.stroke();
-    ctx.fillStyle = 'rgba(255,255,255,0.7)';
-    roundRect(ctx, x + h * 0.4, y + h * 0.15, w * 0.45, h * 0.18, h * 0.09);
-    ctx.fill();
-    if (theme.id === 'ocean') {
-      for (let i = 0; i < 3; i++) {
-        ctx.strokeStyle = 'rgba(255,255,255,0.6)';
-        circle(ctx, x + w * (0.25 + i * 0.25), y + h + u * (0.2 + ((i * 0.37 + pulse * 0.1) % 0.4)), u * 0.07);
-        ctx.stroke();
-      }
-    }
-  }
-
-  private drawPad(ctx: Ctx, theme: Theme, x: number, y: number, squash: number, pulse: number) {
-    const u = this.unit;
-    const p = theme.pad;
-    const sq = 1 - squash * 0.35;
-    drawGlow(ctx, p.cap, x, y - u * 0.3, u * (0.8 + pulse * 0.2), 0.5);
-    ctx.fillStyle = p.stem;
-    roundRect(ctx, x - u * 0.16, y - u * 0.32 * sq, u * 0.32, u * 0.32 * sq, u * 0.1);
-    ctx.fill();
-    ctx.strokeStyle = theme.ink === '#3CF2FF' ? '#1A0B45' : theme.ink;
-    ctx.lineWidth = Math.max(1.5, u * 0.05);
-    ctx.stroke();
-    ctx.fillStyle = p.cap;
-    ctx.beginPath();
-    ctx.ellipse(x, y - u * 0.3 * sq, u * 0.46 * (1 + squash * 0.2), u * 0.32 * sq, 0, Math.PI, 0);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = p.spots;
-    for (const [dx, dy, r] of [
-      [-0.2, -0.42, 0.08],
-      [0.12, -0.5, 0.1],
-      [0.28, -0.36, 0.06],
-    ] as const) {
-      circle(ctx, x + dx * u, y + dy * u * sq, r * u);
-      ctx.fill();
-    }
-  }
-
-  private drawOrb(ctx: Ctx, theme: Theme, x: number, y: number, pulse: number, time: number, hit: number, used: boolean) {
-    const u = this.unit;
-    const r = u * (0.42 + pulse * 0.05 + hit * 0.3);
-    drawGlow(ctx, theme.glow, x, y, r * 2.6, used ? 0.3 : 0.7 + pulse * 0.3);
-    ctx.lineWidth = u * 0.12;
-    ctx.strokeStyle = used ? withAlpha('#FFFFFF', 0.5) : '#FFE14F';
-    circle(ctx, x, y, r);
-    ctx.stroke();
-    ctx.lineWidth = u * 0.05;
-    ctx.strokeStyle = '#FFFFFF';
-    ctx.setLineDash([u * 0.12, u * 0.14]);
-    ctx.lineDashOffset = -time * u * 0.8;
-    circle(ctx, x, y, r * 0.68);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.fillStyle = withAlpha('#FFFFFF', 0.25 + pulse * 0.25);
-    circle(ctx, x, y, r * 0.4);
-    ctx.fill();
-  }
-
-  private drawBobber(ctx: Ctx, theme: Theme, x: number, y: number, r: number, time: number, beat: number) {
-    const ink = '#2B1E5C';
-    ctx.save();
-    ctx.translate(x, y);
-    switch (theme.bobber) {
-      case 'jelly': {
-        // Tentacles
-        ctx.strokeStyle = '#FF9FCB';
-        ctx.lineWidth = r * 0.16;
-        ctx.lineCap = 'round';
-        for (let i = -2; i <= 2; i++) {
-          ctx.beginPath();
-          ctx.moveTo(i * r * 0.3, r * 0.2);
-          for (let k = 1; k <= 4; k++) ctx.lineTo(i * r * 0.3 + Math.sin(time * 6 + k + i) * r * 0.12, r * 0.2 + k * r * 0.25);
-          ctx.stroke();
-        }
-        drawGlow(ctx, '#FFB3DA', 0, 0, r * 2.2, 0.5);
-        ctx.fillStyle = vGradient(ctx, -r, r * 0.3, [
-          [0, '#FFC4E1'],
-          [1, '#FF6FB0'],
-        ]);
-        ctx.beginPath();
-        ctx.ellipse(0, r * 0.25, r, r * 1.05, 0, Math.PI, 0);
-        ctx.quadraticCurveTo(r * 0.5, r * 0.45, 0, r * 0.3);
-        ctx.quadraticCurveTo(-r * 0.5, r * 0.45, -r, r * 0.25);
-        ctx.fill();
-        break;
-      }
-      case 'bee': {
-        const flap = Math.sin(time * 40) * 0.4;
-        ctx.fillStyle = 'rgba(255,255,255,0.8)';
-        ellipse(ctx, -r * 0.3, -r * 0.9, r * 0.45, r * 0.25, -0.5 + flap);
-        ctx.fill();
-        ellipse(ctx, r * 0.3, -r * 0.9, r * 0.45, r * 0.25, 0.5 - flap);
-        ctx.fill();
-        ctx.fillStyle = '#FFD23F';
-        circle(ctx, 0, 0, r);
-        ctx.fill();
-        ctx.save();
-        circle(ctx, 0, 0, r);
-        ctx.clip();
-        ctx.fillStyle = ink;
-        ctx.fillRect(-r * 0.15, -r, r * 0.28, r * 2);
-        ctx.fillRect(r * 0.45, -r, r * 0.28, r * 2);
-        ctx.restore();
-        break;
-      }
-      case 'comet': {
-        for (let i = 1; i <= 4; i++) drawGlow(ctx, '#FF9E5E', i * r * 0.5, -i * r * 0.12, r * (1.2 - i * 0.2), 0.5);
-        drawGlow(ctx, '#FFE14F', 0, 0, r * 2.2, 0.7);
-        ctx.fillStyle = vGradient(ctx, -r, r, [
-          [0, '#FFD08A'],
-          [1, '#FF7A45'],
-        ]);
-        circle(ctx, 0, 0, r);
-        ctx.fill();
-        break;
-      }
-      case 'gumball': {
-        ctx.fillStyle = ['#FF4F9A', '#55D6BE', '#9B7BFF'][Math.floor(beat) % 3];
-        circle(ctx, 0, 0, r);
-        ctx.fill();
-        break;
-      }
-    }
-    // Sleepy friendly face
-    ctx.fillStyle = ink;
-    const ey = theme.bobber === 'jelly' ? -r * 0.15 : -r * 0.05;
-    circle(ctx, -r * 0.3, ey, r * 0.11);
-    ctx.fill();
-    circle(ctx, r * 0.3, ey, r * 0.11);
-    ctx.fill();
-    ctx.strokeStyle = ink;
-    ctx.lineWidth = r * 0.08;
-    ctx.beginPath();
-    ctx.arc(0, ey + r * 0.15, r * 0.14, 0.2, Math.PI - 0.2);
-    ctx.stroke();
-    ctx.restore();
   }
 
   private drawSign(ctx: Ctx, theme: Theme, x: number, groundY: number, text: string) {
@@ -767,56 +1332,6 @@ export class Renderer {
     if (reached) drawGlow(ctx, '#2BD67B', x + u * 0.3, groundY - u * 1.35, u * 0.8, 0.5);
   }
 
-  private drawFinish(ctx: Ctx, theme: Theme, x: number, groundY: number, pulse: number, time: number) {
-    const u = this.unit;
-    const h = u * 4.2;
-    const w = u * 2.6;
-    drawGlow(ctx, theme.glow, x, groundY - h * 0.5, u * (3 + pulse * 0.6), 0.6);
-    // Pillars
-    const colors = ['#FF4F7E', '#FFC23D', '#3DD9C9', '#9B7BFF'];
-    for (const side of [-1, 1]) {
-      const px = x + side * w * 0.5;
-      for (let i = 0; i < 6; i++) {
-        ctx.fillStyle = colors[(i + (side > 0 ? 2 : 0)) % 4];
-        roundRect(ctx, px - u * 0.18, groundY - (i + 1) * (h / 6), u * 0.36, h / 6 + 1, u * 0.08);
-        ctx.fill();
-      }
-      // Balloons
-      for (let k = 0; k < 2; k++) {
-        const bx = px + side * u * (0.3 + k * 0.35);
-        const by = groundY - h - u * (0.5 + k * 0.4) + Math.sin(time * 2 + k + side) * u * 0.1;
-        ctx.strokeStyle = 'rgba(255,255,255,0.8)';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(px, groundY - h);
-        ctx.lineTo(bx, by + u * 0.3);
-        ctx.stroke();
-        ctx.fillStyle = colors[(k * 2 + (side > 0 ? 1 : 0)) % 4];
-        ellipse(ctx, bx, by, u * 0.26, u * 0.32);
-        ctx.fill();
-        ctx.fillStyle = 'rgba(255,255,255,0.5)';
-        ellipse(ctx, bx - u * 0.08, by - u * 0.1, u * 0.06, u * 0.1);
-        ctx.fill();
-      }
-    }
-    // Banner with checkers
-    const bannerY = groundY - h - u * 0.1;
-    roundRect(ctx, x - w * 0.62, bannerY, w * 1.24, u * 0.75, u * 0.2);
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fill();
-    ctx.lineWidth = Math.max(1.5, u * 0.06);
-    ctx.strokeStyle = '#2B1E5C';
-    ctx.stroke();
-    ctx.fillStyle = '#2B1E5C';
-    ctx.font = `700 ${Math.round(u * 0.45)}px ${FONT}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('FINISH', x, bannerY + u * 0.4);
-    // Shimmer curtain
-    ctx.fillStyle = withAlpha(theme.glow, 0.15 + pulse * 0.15);
-    ctx.fillRect(x - w * 0.5 + u * 0.18, bannerY + u * 0.75, w - u * 0.36, groundY - bannerY - u * 0.75);
-  }
-
   // ---- HUD ----------------------------------------------------------------------
 
   private drawHud(ctx: Ctx, f: Frame, theme: Theme) {
@@ -824,6 +1339,11 @@ export class Renderer {
     const s = this.safe;
     const top = s.top + 14;
     const scale = Math.max(0.8, Math.min(1.3, this.h / 420));
+    if (hud.distance !== undefined) {
+      this.drawDistance(ctx, hud, scale, top);
+      this.drawTitle(ctx, f, scale);
+      return;
+    }
     // Progress bar (centred, clear of the hub's pause button in the top-left)
     const barW = Math.min(this.w * 0.36, 340 * scale);
     const barH = 14 * scale;
@@ -869,9 +1389,37 @@ export class Renderer {
       if (got && popT < 0.5) drawGlow(ctx, '#FFE14F', cx, cy, size * 3, 1 - popT * 2);
     }
 
-    // Level title banner for the first moments of a run
+    this.drawTitle(ctx, f, scale);
+  }
+
+  /** Endless Hop: how far so far, and the distance to beat. */
+  private drawDistance(ctx: Ctx, hud: HudState, scale: number, top: number) {
+    const beaten = !!hud.best && (hud.distance ?? 0) > hud.best;
+    const x = this.w / 2;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#2B1E5C';
+    ctx.lineWidth = 6 * scale;
+    ctx.font = `700 ${Math.round(32 * scale)}px ${FONT}`;
+    const text = `${hud.distance} m`;
+    ctx.strokeText(text, x, top + 14 * scale);
+    ctx.fillStyle = beaten ? '#FFD23F' : '#FFFFFF';
+    ctx.fillText(text, x, top + 14 * scale);
+    const note = beaten ? 'New best!' : hud.best ? `Best ${hud.best} m` : '';
+    if (!note) return;
+    ctx.font = `600 ${Math.round(14 * scale)}px ${FONT}`;
+    ctx.lineWidth = 4 * scale;
+    ctx.strokeText(note, x, top + 38 * scale);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillText(note, x, top + 38 * scale);
+  }
+
+  /** World name banner for the first moments of a run (and of each world in Endless Hop). */
+  private drawTitle(ctx: Ctx, f: Frame, scale: number) {
+    const hud = f.hud!;
     const t = hud.runTime;
-    if (t < 2.4 && hud.attempt <= 1) {
+    if (t >= 0 && t < 2.4 && (hud.attempt <= 1 || hud.distance !== undefined)) {
       const a = Math.min(1, t * 4) * Math.min(1, (2.4 - t) * 2);
       ctx.globalAlpha = a;
       ctx.font = `700 ${Math.round(34 * scale)}px ${FONT}`;
@@ -887,17 +1435,78 @@ export class Renderer {
   }
 }
 
-function drawGlowLine(ctx: Ctx, x0: number, x1: number, y: number, color: string, u: number, alpha: number) {
-  ctx.save();
-  ctx.globalAlpha = alpha * 0.5;
-  ctx.fillStyle = color;
-  roundRect(ctx, x0, y - u * 0.09, x1 - x0, u * 0.18, u * 0.09);
-  ctx.fill();
-  ctx.globalAlpha = Math.min(1, alpha);
-  ctx.fillStyle = '#FFFFFF';
-  roundRect(ctx, x0, y - u * 0.025, x1 - x0, u * 0.05, u * 0.025);
-  ctx.fill();
-  ctx.restore();
+function bury(c: Ctx, kind: BuriedStyle, x: number, y: number, u: number, r: number, g: Theme['ground']) {
+  const pebble = (q = g.speck) => {
+    c.fillStyle = withAlpha(mix(g.bodyDark, '#000000', 0.2), 0.5);
+    ellipse(c, x, y + u * 0.02, u * (0.08 + r * 0.07), u * (0.06 + r * 0.04));
+    c.fill();
+    c.fillStyle = q;
+    ellipse(c, x + u * 0.01, y, u * (0.07 + r * 0.06), u * (0.05 + r * 0.035));
+    c.fill();
+  };
+  if (r < 0.62 || kind === 'circuit' || kind === 'none') {
+    if (kind !== 'none') pebble();
+    return;
+  }
+  c.save();
+  c.translate(x, y);
+  c.rotate((r - 0.8) * 3);
+  c.lineCap = 'round';
+  const s = u * 0.2;
+  if (kind === 'bones' || kind === 'fossils') {
+    if (kind === 'fossils' && r > 0.84) {
+      c.strokeStyle = '#FFE3C4';
+      c.lineWidth = u * 0.06;
+      c.beginPath();
+      for (let a = 0; a < 11; a += 0.3) {
+        const q = a * u * 0.023;
+        a ? c.lineTo(Math.cos(a) * q, Math.sin(a) * q) : c.moveTo(0, 0);
+      }
+      c.stroke();
+    } else {
+      c.fillStyle = '#F5E6CC';
+      c.fillRect(-s, -s * 0.22, s * 2, s * 0.44);
+      for (const d of [-1, 1])
+        for (const e of [-1, 1]) {
+          circle(c, d * s, e * s * 0.28, s * 0.32);
+          c.fill();
+        }
+    }
+  } else if (kind === 'cake') {
+    c.fillStyle = r > 0.8 ? '#FF6FAE' : '#FFF1D8';
+    c.beginPath();
+    c.moveTo(0, s * 0.9);
+    c.bezierCurveTo(-s * 1.5, 0, -s * 0.8, -s, 0, -s * 0.3);
+    c.bezierCurveTo(s * 0.8, -s, s * 1.5, 0, 0, s * 0.9);
+    c.fill();
+  } else if (kind === 'shells') {
+    c.strokeStyle = '#FFF8E6';
+    c.lineWidth = u * 0.05;
+    c.beginPath();
+    for (let a = 0; a < 9; a += 0.3) {
+      const q = a * u * 0.024;
+      a ? c.lineTo(Math.cos(a) * q, Math.sin(a) * q) : c.moveTo(0, 0);
+    }
+    c.stroke();
+  } else if (kind === 'ice') {
+    c.fillStyle = 'rgba(255,255,255,.5)';
+    c.beginPath();
+    c.moveTo(-s, 0);
+    c.lineTo(-s * 0.2, -s * 0.8);
+    c.lineTo(s, -s * 0.2);
+    c.lineTo(s * 0.3, s * 0.7);
+    c.fill();
+  } else {
+    c.strokeStyle = '#E8C08A';
+    c.lineWidth = u * 0.045;
+    c.beginPath();
+    c.moveTo(0, -s * 1.4);
+    c.quadraticCurveTo(s * 0.4, 0, -s * 0.2, s * 1.2);
+    c.moveTo(s * 0.1, -s * 0.2);
+    c.quadraticCurveTo(s * 0.8, 0.2 * s, s, s * 0.9);
+    c.stroke();
+  }
+  c.restore();
 }
 
 /** Renders a small preview picture of a level, for the level select cards. */
@@ -937,6 +1546,9 @@ export function renderThumbnail(
       orbHits: new Map(),
       checkpointReached: -1,
       hud: null,
+      sparkHits: new Set(),
+      hat: '',
+      parasol: 0,
       flash: 0,
     });
     return canvas.toDataURL('image/png');

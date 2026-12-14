@@ -3,18 +3,21 @@ import { createMockSdk, type GameDefinition } from '@game-sdk';
 import { createGameSession } from '../../../game-system/createGameSession';
 import { createMemoryStore } from '../../../storage/keyValueStore';
 import { LEVELS } from '../levels';
-import { CHARACTERS } from '../render/character';
+import { CHARACTERS, HATS } from '../render/character';
 import {
   activeCharacter,
+  activeHat,
   characterForLevel,
   defaultSave,
   isCharacterUnlocked,
+  isEndlessUnlocked,
   isUnlocked,
   loadSave,
   nextLevelIndex,
   normalizeSave,
   recordAttempt,
   recordCompletion,
+  recordEndless,
   totalStars,
   writeSave,
 } from './progress';
@@ -22,7 +25,7 @@ import {
 describe('Hop Dash progress', () => {
   it('starts with only level 1 unlocked', () => {
     const save = defaultSave();
-    expect(LEVELS.map((_, i) => isUnlocked(save, LEVELS, i))).toEqual([true, false, false, false, false]);
+    expect(LEVELS.map((_, i) => isUnlocked(save, LEVELS, i))).toEqual(LEVELS.map((_, i) => i === 0));
     expect(nextLevelIndex(save, LEVELS)).toBe(0);
   });
 
@@ -111,5 +114,26 @@ describe('Hop Dash progress', () => {
     expect(activeCharacter({ ...earned, character: 'nobody' }, CHARACTERS).id).toBe('pip');
     expect(normalizeSave({ character: 42 }).character).toBe('pip');
     expect(normalizeSave({ character: 'clover' }).character).toBe('clover');
+  });
+
+  it('unlocks hats with stars, counting stars from before hats existed', () => {
+    expect(HATS.at(-1)!.stars).toBe(LEVELS.length * 3);
+    let save = normalizeSave({ version: 1, levels: { [LEVELS[0].id]: { completed: true, stars: 7 } }, hat: 'bow' });
+    expect(activeHat(save, LEVELS, HATS)).toBe('');
+    save = recordCompletion(save, LEVELS[1].id, 0b001).save;
+    expect(totalStars(save, LEVELS)).toBe(4);
+    expect(activeHat(save, LEVELS, HATS)).toBe('bow');
+    expect(activeHat({ ...save, hat: 'crown' }, LEVELS, HATS)).toBe('');
+    expect(normalizeSave({ hat: 7 }).hat).toBe('');
+  });
+
+  it('keeps the best Endless Hop distance, and opens it after the first finished level', () => {
+    expect(isEndlessUnlocked(recordAttempt(defaultSave(), LEVELS[0].id, 99))).toBe(false);
+    expect(isEndlessUnlocked(recordCompletion(defaultSave(), LEVELS[0].id, 0).save)).toBe(true);
+    const save = recordEndless(defaultSave(), 120);
+    expect(save.endlessBest).toBe(120);
+    expect(recordEndless(save, 80)).toBe(save);
+    expect(normalizeSave({ endlessBest: 'far' }).endlessBest).toBe(0);
+    expect(normalizeSave(save).endlessBest).toBe(120);
   });
 });

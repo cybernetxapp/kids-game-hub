@@ -12,6 +12,7 @@ b.spikes(10, 1, 0, 0.5);
 b.spikes(14);
 b.spikes(18).starOver(18); // ⭐ 1: just jump the spike
 b.spikes(22);
+b.bubble(24); // one free bump, to keep first runs going
 b.spikes(26);
 b.checkpoint(28.5);
 

@@ -1,6 +1,7 @@
 import { EASY_RULES, NORMAL_RULES, STRICT_RULES } from '../engine/constants';
 import { replay, solveLevel } from '../engine/solver';
 import { World } from '../engine/world';
+import type { LevelDef } from '../engine/types';
 import { LEVELS } from './index';
 
 /**
@@ -8,7 +9,10 @@ import { LEVELS } from './index';
  * The solver tries every tap timing on a coarse grid, so a pass also proves there is a
  * reasonable timing window (not a frame-perfect trick).
  */
-describe.each(LEVELS.map((l, i) => [i + 1, l.name, l] as const))('level %i: %s', (_n, _name, level) => {
+/** Bubbles forgive a bump, so the solver must prove each level without them. */
+const withoutBubbles = (level: LevelDef): LevelDef => ({ ...level, objects: level.objects.filter((o) => o.type !== 'bubble') });
+
+describe.each(LEVELS.map((l, i) => [i + 1, l.name, withoutBubbles(l)] as const))('level %i: %s', (_n, _name, level) => {
   it('has a sensible length (30–90 s at normal speed)', () => {
     const seconds = level.length / level.speed;
     expect(seconds).toBeGreaterThanOrEqual(30);
@@ -35,7 +39,7 @@ describe.each(LEVELS.map((l, i) => [i + 1, l.name, l] as const))('level %i: %s',
     const result = solveLevel(level, NORMAL_RULES, { granularity: 3, requireStars: 0b111 });
     expect({ ok: result.ok, reached: result.reached }).toEqual({ ok: true, reached: 1 });
     // The winning taps also work when replayed through a fresh world.
-    const end = replay(level, NORMAL_RULES, result.taps);
+    const end = replay(level, NORMAL_RULES, result);
     expect(end.finished).toBe(true);
     expect(end.stars).toBe(0b111);
   });

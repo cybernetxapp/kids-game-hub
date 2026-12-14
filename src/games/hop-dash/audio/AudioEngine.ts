@@ -353,6 +353,41 @@ export class AudioEngine {
     this.chime([659.3, 987.8], 0.09, 0.25, 0.1);
   }
 
+  /** Caught a bubble shield. */
+  bubble(): void {
+    if (!this.sfxOk()) return;
+    this.sweep('sine', 420, 980, 0.2, 0.14);
+    this.sweep('sine', 700, 1500, 0.18, 0.08, 0.06);
+  }
+
+  /** The bubble took a bump. */
+  pop(): void {
+    if (!this.sfxOk()) return;
+    this.sweep('sine', 1300, 320, 0.1, 0.22);
+    this.sweep('triangle', 500, 900, 0.14, 0.1, 0.08);
+  }
+
+  /** The parasol opens. */
+  glide(): void {
+    if (!this.sfxOk() || !this.ctx) return;
+    this.noiseHit(this.sfxBus!, this.ctx.currentTime, 'bandpass', 1400, 0.22, 0.1);
+    this.sweep('sine', 500, 760, 0.22, 0.07);
+  }
+
+  /** Hopping on or off the cloud. */
+  ride(): void {
+    if (!this.sfxOk()) return;
+    this.chime([523.3, 784, 1046.5], 0.06, 0.25, 0.1, 'sine');
+  }
+
+  /** Sparkles climb a scale as they are collected one after another. */
+  spark(streak: number): void {
+    if (!this.sfxOk()) return;
+    const note = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24][Math.min(10, streak)];
+    const f = 784 * Math.pow(2, note / 12);
+    this.sweep('sine', f, f * 1.01, 0.14, 0.07);
+  }
+
   /** A soft, silly "bwoop" — never scary. */
   oops(): void {
     if (!this.sfxOk()) return;

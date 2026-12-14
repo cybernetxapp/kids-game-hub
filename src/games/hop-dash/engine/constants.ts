@@ -14,6 +14,21 @@ export const MAX_FALL_SPEED = 28;
 /** Time in the air for a normal jump from flat ground. */
 export const JUMP_AIR_TIME = (2 * JUMP_VELOCITY) / GRAVITY;
 
+/** Parasol: the fastest Pip can fall while it is open. */
+export const GLIDE_FALL_SPEED = 2.2;
+
+/** Cloud ride: how quickly it answers, its top climbing speed, and the height band it stays in. */
+export const RIDE_ACCEL = 24;
+export const RIDE_SPEED = 5;
+export const RIDE_MIN = 0.5;
+export const RIDE_MAX = 5.6;
+
+/** Seconds nothing can hurt Pip after a bubble pops. */
+export const SAFE_TIME = 1.1;
+/** A bubble also rescues Pip from a gap, with a bounce this strong. */
+export const RESCUE_VELOCITY = 20;
+export const PICKUP_RADIUS = 0.75;
+
 /** Pip's solid box, relative to its bottom-left corner (x, y). */
 export const SOLID_LEFT = 0.08;
 export const SOLID_RIGHT = 0.92;

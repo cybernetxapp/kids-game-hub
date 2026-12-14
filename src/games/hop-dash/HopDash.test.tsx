@@ -54,7 +54,7 @@ describe('Hop Dash', () => {
     render(<HopDash sdk={mock.sdk} />);
     fireEvent.click(screen.getByRole('button', { name: /Levels/ }));
     expect(screen.getByRole('button', { name: /Level 1, Sunny Start, Very easy/ })).toBeInTheDocument();
-    for (let i = 2; i <= 5; i++) expect(screen.getByRole('button', { name: new RegExp(`Level ${i}, .*locked`) })).toBeInTheDocument();
+    for (let i = 2; i <= LEVELS.length; i++) expect(screen.getByRole('button', { name: new RegExp(`Level ${i}, .*locked`) })).toBeInTheDocument();
   });
 
   it('opens levels the player has unlocked and shows their stars', () => {
@@ -122,6 +122,37 @@ describe('Hop Dash', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Back/ }));
     expect(screen.getByRole('button', { name: new RegExp(`Friends. Playing as ${second.name}`) })).toBeInTheDocument();
+    expect(mock.errors).toEqual([]);
+  });
+
+  it('lets a child wear hats they have earned', () => {
+    const mock = createMockSdk({ gameId: 'hop-dash' });
+    let save = defaultSave();
+    for (const l of LEVELS.slice(0, 2)) save = recordCompletion(save, l.id, 0b011).save;
+    mock.sdk.progress.save<HopDashSave>(save);
+    render(<HopDash sdk={mock.sdk} />);
+    fireEvent.click(screen.getByRole('button', { name: /Friends. Playing as/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /Hats 1 \/ 6/ }));
+    expect(screen.getByRole('button', { name: /No hat, chosen/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Party hat, locked. Collect 8 stars/ }));
+    expect(mock.sdk.progress.load<HopDashSave>()?.hat ?? '').toBe('');
+    fireEvent.click(screen.getByRole('button', { name: 'Big bow' }));
+    expect(mock.sdk.progress.load<HopDashSave>()?.hat).toBe('bow');
+    expect(screen.getByRole('button', { name: 'Big bow, wearing' })).toBeInTheDocument();
+    expect(mock.errors).toEqual([]);
+  });
+
+  it('opens Endless Hop after the first finished level', () => {
+    const mock = createMockSdk({ gameId: 'hop-dash' });
+    const { unmount } = render(<HopDash sdk={mock.sdk} />);
+    fireEvent.click(screen.getByRole('button', { name: /Levels/ }));
+    expect(screen.getByRole('button', { name: /Endless Hop, locked/ })).toBeDisabled();
+    unmount();
+    mock.sdk.progress.save<HopDashSave>({ ...recordCompletion(defaultSave(), LEVELS[0].id, 0).save, endlessBest: 77 });
+    render(<HopDash sdk={mock.sdk} />);
+    fireEvent.click(screen.getByRole('button', { name: /Levels/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Endless Hop. Best 77 metres/ }));
+    expect(screen.getByRole('application', { name: /Endless Hop/ })).toBeInTheDocument();
     expect(mock.errors).toEqual([]);
   });
 });

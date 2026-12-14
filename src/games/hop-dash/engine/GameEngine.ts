@@ -5,6 +5,7 @@ import { Particles } from '../render/particles';
 import { renderThumbnail, Renderer, type HudState, type SafeArea } from '../render/Renderer';
 import { THEMES } from '../render/themes';
 import { EASY_RULES, NORMAL_RULES, STEP } from './constants';
+import { inputPlayer, type Inputs } from './inputs';
 import type { LevelDef, ThemeId } from './types';
 import { World, type DeathCause } from './world';
 
@@ -13,10 +14,13 @@ export interface DeathInfo {
   cause: DeathCause;
   /** True when Easy Mode saved a checkpoint this run. */
   hasCheckpoint: boolean;
+  /** Whole tiles (shown as metres) run so far. */
+  distance: number;
 }
 
 export interface CompleteInfo {
   stars: number;
+  distance: number;
 }
 
 export interface EngineCallbacks {
@@ -28,6 +32,8 @@ export interface StartOptions {
   easy: boolean;
   /** Stars earned in earlier runs, drawn as ghosts. */
   ghostStars: number;
+  /** Endless Hop: the distance to beat. */
+  best?: number;
 }
 
 type Mode = 'menu' | 'play' | 'dead' | 'finished';
@@ -44,6 +50,8 @@ export class GameEngine {
   private readonly particles = new Particles();
   private readonly pip = new PipAnimator();
   private skin: Skin = DEFAULT_CHARACTER;
+  private hat = '';
+  private best = 0;
   private mode: Mode = 'menu';
   private themeId: ThemeId = 'sunny';
   private world: World | null = null;
@@ -77,6 +85,14 @@ export class GameEngine {
   private keyHeld = false;
   private readonly padHits = new Map<number, number>();
   private readonly orbHits = new Map<number, number>();
+  private readonly sparkHits = new Set<number>();
+  private sparkStreak = 0;
+  private sparkTimer = 0;
+  /** How far the parasol is open, 0..1 (eased). */
+  private parasol = 0;
+  private zone = 0;
+  private zoneStart = 0;
+  private prepareTimer = 0;
   private checkpointReached = -1;
   private hud: HudState = { progress: 0, stars: 0, starPopAt: [0, 0, 0], easy: false, levelName: '', runTime: 0, attempt: 0 };
   private deathInfo: DeathInfo | null = null;
@@ -171,12 +187,20 @@ export class GameEngine {
     }
   }
 
+  setHat(hat: string, celebrate = false): void {
+    this.hat = hat;
+    if (celebrate && !this.destroyed) {
+      this.pip.cheer();
+      this.audio.starReveal(1);
+    }
+  }
+
   setMenuTheme(theme: ThemeId): void {
     this.themeId = theme;
   }
 
   startLevel(level: LevelDef, options: StartOptions): void {
-
+    this.best = options.best ?? 0;
     this.easy = options.easy;
     this.ghostStars = options.ghostStars;
     this.themeId = level.theme;
@@ -213,6 +237,12 @@ export class GameEngine {
     this.releaseAll();
     this.padHits.clear();
     this.orbHits.clear();
+    this.sparkHits.clear();
+    this.sparkStreak = 0;
+    this.parasol = 0;
+    this.zone = 0;
+    this.zoneStart = 0;
+    this.themeId = world.level.theme;
     this.particles.clear();
     this.pip.reset();
     this.pip.running = true;
@@ -221,9 +251,10 @@ export class GameEngine {
       stars: world.state.stars,
       starPopAt: [-9, -9, -9],
       easy: this.easy,
-      levelName: world.level.name,
+      levelName: world.level.zones?.[0].name ?? world.level.name,
       runTime: 0,
       attempt: this.attempt,
+      ...(world.level.zones ? { distance: 0, best: this.best } : {}),
     };
     // A little pop of sparkles where Pip appears.
     this.particles.emit(world.x + 0.5, world.state.y + 0.5, {
@@ -242,7 +273,7 @@ export class GameEngine {
     if (this.mode === 'menu') this.audio.startMusic(SONGS.menu, MENU_BPM, this.menuClock, 1);
     else if (this.mode === 'play' && this.world) {
       const w = this.world;
-      this.audio.startMusic(SONGS[w.level.song] ?? SONGS.sunny, w.level.bpm, w.state.time, w.rules.timeScale);
+      this.audio.startMusic(SONGS[w.level.zones?.[this.zone].song ?? w.level.song] ?? SONGS.sunny, w.level.bpm, w.state.time, w.rules.timeScale);
     }
   }
 
@@ -283,12 +314,12 @@ export class GameEngine {
   }
 
   /**
-   * Development aid: taps at these simulation steps (from the level solver), so a level can be
+   * Development aid: plays these inputs (from the level solver), so a level can be
    * watched start to finish in the real renderer. Not reachable in production builds.
    */
-  private autopilot: Set<number> | null = null;
-  setAutopilot(taps: number[] | null): void {
-    this.autopilot = taps ? new Set(taps) : null;
+  private autopilot: ReturnType<typeof inputPlayer> | null = null;
+  setAutopilot(inputs: Inputs | null): void {
+    this.autopilot = inputs ? inputPlayer(inputs) : null;
   }
 
   // ---- Loop ----------------------------------------------------------------------------
@@ -347,22 +378,31 @@ export class GameEngine {
         this.prevY = world.state.y;
         let pressed = this.pendingPress;
         this.pendingPress = false;
-        if (this.autopilot) pressed = this.autopilot.has(Math.round(world.state.time / STEP));
-        world.step(pressed, this.held);
+        let held = this.held;
+        if (this.autopilot) ({ tap: pressed, held } = this.autopilot(Math.round(world.state.time / STEP)));
+        world.step(pressed, held);
         this.acc -= STEP;
         this.handleEvents(world);
         if (this.mode !== 'play') break;
       }
       if (this.mode === 'play') {
         const s = world.state;
-        this.pip.grounded = s.grounded;
+        // Standing still on the cloud, running everywhere else.
+        const riding = s.riding >= 0;
+        this.pip.running = !riding;
+        this.pip.grounded = s.grounded || riding;
+        this.parasol += ((s.gliding ? 1 : 0) - this.parasol) * Math.min(1, dt * 14);
+        if (this.parasol < 0.02) this.parasol = 0;
+        this.sparkTimer -= dt;
+        if (world.level.zones) this.updateZone(dt, world);
         this.pip.update(dt, s.vy, world.level.speed, reduced);
         this.audio.updateMusic(s.time + this.acc);
         this.emitTrail(dt, world);
       }
       this.hud.progress = world.progress;
       this.hud.stars = world.state.stars;
-      this.hud.runTime = this.runTime;
+      this.hud.runTime = this.runTime - this.zoneStart;
+      if (this.hud.distance !== undefined) this.hud.distance = Math.floor(world.x);
     } else if (this.mode === 'dead') {
       this.modeTimer -= dt;
       if (this.modeTimer <= 0 && this.callbackDue) {
@@ -386,14 +426,34 @@ export class GameEngine {
       if (!reduced && Math.random() < dt * 14) this.confetti(6);
       if (this.modeTimer <= -0.2 && this.callbackDue) {
         this.callbackDue = false;
-        this.callbacks.onComplete({ stars: world.state.stars });
+        this.callbacks.onComplete({ stars: world.state.stars, distance: Math.floor(world.x) });
       }
     }
   }
 
+  /** Endless Hop: move on to the next world, and paint its scenery ahead of time. */
+  private updateZone(dt: number, world: World) {
+    const zones = world.level.zones!;
+    const next = zones[this.zone + 1];
+    if (!next) return;
+    this.prepareTimer -= dt;
+    if (next.from - world.x < 90 && this.prepareTimer <= 0) {
+      this.prepareTimer = 0.4;
+      this.renderer.prepare(THEMES[next.theme]);
+    }
+    if (world.x < next.from) return;
+    this.zone++;
+    this.themeId = next.theme;
+    this.zoneStart = this.runTime;
+    this.hud.levelName = next.name;
+    if (!this.reducedMotion) this.flash = 0.8;
+    this.audio.checkpoint();
+    this.restartMusic();
+  }
+
   private handleEvents(world: World) {
     const reduced = this.reducedMotion;
-    const theme = THEMES[world.level.theme];
+    const theme = THEMES[this.themeId];
     const x = world.x;
     const y = world.state.y;
     for (const e of world.events) {
@@ -432,6 +492,38 @@ export class GameEngine {
           this.audio.checkpoint();
           this.particles.emit(e.x + 0.3, 1.4, { count: 12, colors: ['#2BD67B', '#FFFFFF'], shape: 'star', speed: [2, 5], life: [0.4, 0.8] });
           break;
+        case 'bubble':
+          this.pip.cheer();
+          this.audio.bubble();
+          this.particles.emit(e.x, e.y, { count: 10, colors: ['#BFF2FF', '#FFFFFF'], shape: 'ring', speed: [1, 3], life: [0.3, 0.6], size: [0.06, 0.14] });
+          break;
+        case 'pop':
+          this.pip.cheer();
+          this.audio.pop();
+          this.particles.emit(e.x, e.y, { count: 1, colors: ['#FFFFFF'], shape: 'ring', speed: [0, 0], life: [0.35, 0.35], size: [0.7, 0.7], grow: 3 });
+          this.particles.emit(e.x, e.y, { count: 14, colors: ['#BFF2FF', '#FFFFFF', '#FFC6EC'], shape: 'ring', speed: [2, 6], life: [0.3, 0.7], size: [0.08, 0.2] });
+          break;
+        case 'parasol':
+          this.pip.cheer();
+          this.audio.orb();
+          this.particles.emit(e.x, e.y, { count: 10, colors: ['#FF6F91', '#FFC93D', '#5CC8F2'], shape: 'star', speed: [2, 5], life: [0.3, 0.6] });
+          break;
+        case 'glide':
+          this.audio.glide();
+          break;
+        case 'ride':
+        case 'rideEnd':
+          this.pip.cheer();
+          this.audio.ride();
+          this.particles.emit(x + 0.5, y, { count: 10, colors: ['#FFFFFF', '#E3D3F7'], shape: 'puff', speed: [1.5, 4], life: [0.3, 0.6], size: [0.14, 0.26], grow: 0.4 });
+          break;
+        case 'spark':
+          this.sparkStreak = this.sparkTimer > 0 ? this.sparkStreak + 1 : 0;
+          this.sparkTimer = 1;
+          this.sparkHits.add(e.index);
+          this.audio.spark(this.sparkStreak);
+          this.particles.emit(e.x, e.y, { count: 5, colors: ['#FFF3A8', '#FFFFFF'], shape: 'star', speed: [1, 4], life: [0.2, 0.45], size: [0.06, 0.12] });
+          break;
         case 'death':
           this.die(world, e.cause);
           break;
@@ -447,7 +539,7 @@ export class GameEngine {
     this.mode = 'dead';
     this.modeTimer = 0.75;
     this.callbackDue = true;
-    this.deathInfo = { progress: world.progress, cause, hasCheckpoint: !!world.state.checkpoint };
+    this.deathInfo = { progress: world.progress, cause, hasCheckpoint: !!world.state.checkpoint, distance: Math.floor(world.x) };
     this.audio.stopMusic(0.25);
     this.audio.oops();
     this.pip.visible = false;
@@ -472,7 +564,7 @@ export class GameEngine {
     this.pip.cheer();
     if (!this.reducedMotion) this.flash = 0.6;
     this.confetti(40);
-    this.particles.emit(world.level.length, 2, { count: 30, colors: THEMES[world.level.theme].particles, shape: 'star', speed: [4, 10], life: [0.6, 1.2], gravity: 6, glow: !this.reducedMotion });
+    this.particles.emit(world.level.length, 2, { count: 30, colors: THEMES[this.themeId].particles, shape: 'star', speed: [4, 10], life: [0.6, 1.2], gravity: 6, glow: !this.reducedMotion });
   }
 
   private confetti(count: number) {
@@ -499,7 +591,10 @@ export class GameEngine {
     if (this.trailTimer > 0) return;
     const s = world.state;
     const x = world.x;
-    if (s.grounded) {
+    if (s.riding >= 0) {
+      this.trailTimer = this.reducedMotion ? 0.3 : 0.08;
+      this.particles.emit(x - 0.1, s.y - 0.05, { count: 1, colors: ['rgba(255,255,255,0.9)'], shape: 'puff', speed: [0.5, 1.5], angle: Math.PI, spread: 0.8, life: [0.3, 0.55], size: [0.1, 0.18], grow: 0.2 });
+    } else if (s.grounded) {
       this.trailTimer = this.reducedMotion ? 0.3 : 0.09;
       this.particles.emit(x + 0.15, s.y + 0.05, { count: 1, colors: ['rgba(255,255,255,0.8)'], shape: 'puff', speed: [0.5, 1.5], angle: Math.PI * 0.8, spread: 0.6, life: [0.25, 0.4], size: [0.06, 0.11], grow: 0.25 });
     } else {
@@ -528,6 +623,9 @@ export class GameEngine {
       shakeY,
       padHits: this.padHits,
       orbHits: this.orbHits,
+      sparkHits: this.sparkHits,
+      hat: this.hat,
+      parasol: this.mode === 'play' ? this.parasol : 0,
       checkpointReached: this.checkpointReached,
       flash: this.flash,
     };

@@ -41,6 +41,7 @@ b.orbAt(b.x(51) + 5, 1.7);
 b.orbAt(b.x(51) + 10, 2.4);
 b.starAt(b.x(51) + 12.5, 5.0); // ⭐ 2: chain both rings
 b.spikes(57, 2);
+b.bubble(59);
 b.checkpoint(59.5);
 b.mover(b.apex(61), 0.9, 0.35, 2, 'low');
 b.mover(b.apex(63), 2.3, 0.9, 2, 'high');

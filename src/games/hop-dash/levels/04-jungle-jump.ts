@@ -32,6 +32,7 @@ b.blockAt(b.x(36) + 0.6 + b.jumpLength * 0.35 + 4, 0, 4, 2);
 b.blockAt(b.x(36) + 0.6 + b.jumpLength * 0.35 + 8, 0, 6, 3);
 b.starAt(b.x(36) + 0.6 + b.jumpLength * 0.35 + 11, 5.6); // ⭐ 2: jump at the very top
 b.gap(42.5, 3);
+b.bubble(44.6);
 b.checkpoint(45);
 b.spikes(47);
 b.spikes(49, 2);
