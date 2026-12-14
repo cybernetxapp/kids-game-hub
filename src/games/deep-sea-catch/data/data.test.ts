@@ -1,7 +1,10 @@
 import { CATEGORIES, ITEMS, STARTER_KIT, itemById, itemsIn } from './equipment';
 import { FISH } from './fish';
 import { RARITIES, RARITY, rarityRank } from './rarity';
-import { MAX_DEPTH_M, ZONES, metresToUnits, unitsToMetres, zoneIndexAtMetres } from './zones';
+import { ALL_ZONES, placeOfZone } from './places';
+import { OCEAN, ZONES } from './zones';
+
+const MAX_DEPTH_M = OCEAN.maxM;
 
 describe('fish data', () => {
   it('has plenty of unique species', () => {
@@ -17,10 +20,11 @@ describe('fish data', () => {
 
   it('keeps each species in (or next to) its home zone', () => {
     for (const f of FISH) {
-      const z = ZONES.find((x) => x.id === f.zone)!;
+      const z = ALL_ZONES.find((x) => x.id === f.zone)!;
       expect(f.min).toBeLessThan(f.max);
       expect(f.min).toBeGreaterThanOrEqual(z.top - 120);
-      expect(f.max).toBeLessThanOrEqual(z.bottom + 150);
+      const place = placeOfZone(f.zone);
+      expect(f.max).toBeLessThanOrEqual(place.id === 'ocean' ? z.bottom + 150 : place.world.maxM);
       expect(f.value).toBeGreaterThan(0);
       expect(f.length).toBeGreaterThan(0.5);
       expect([1, 2, 3, 4]).toContain(f.size);
@@ -29,7 +33,7 @@ describe('fish data', () => {
 
   it('never leaves the sea empty: common fish swim at every depth', () => {
     for (let m = 0; m <= MAX_DEPTH_M; m += 5) {
-      const commons = FISH.filter((f) => f.rarity === 'common' && m >= f.min && m <= f.max);
+      const commons = FISH.filter((f) => ZONES.some((z) => z.id === f.zone) && f.rarity === 'common' && m >= f.min && m <= f.max);
       expect(commons.length, `no common fish at ${m} m`).toBeGreaterThan(0);
     }
   });
@@ -66,9 +70,9 @@ describe('zones', () => {
   });
 
   it('converts depths both ways', () => {
-    for (const m of [0, 50, 100, 250, 999, 3000, 7777, 10000]) expect(unitsToMetres(metresToUnits(m))).toBeCloseTo(m, 5);
-    expect(zoneIndexAtMetres(99.9)).toBe(0);
-    expect(zoneIndexAtMetres(100)).toBe(1);
+    for (const m of [0, 50, 100, 250, 999, 3000, 7777, 10000]) expect(OCEAN.unitsToMetres(OCEAN.metresToUnits(m))).toBeCloseTo(m, 5);
+    expect(OCEAN.zoneIndexAtMetres(99.9)).toBe(0);
+    expect(OCEAN.zoneIndexAtMetres(100)).toBe(1);
   });
 });
 

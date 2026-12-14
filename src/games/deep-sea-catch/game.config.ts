@@ -4,11 +4,11 @@ import thumbnail from './thumbnail.webp';
 export default defineGame({
   id: 'deep-sea-catch',
   title: 'Deep Sea Catch',
-  description: 'Drop your line, dive deep and catch rare and glowing fish!',
+  description: 'Dive for rare and glowing fish, find treasure and fill your own aquarium!',
   thumbnail,
   category: 'adventure',
   ageRange: { min: 4, max: 10 },
-  version: '1.0.0',
+  version: '1.1.0',
   status: 'available',
   orientation: 'landscape',
   theme: { background: '#1477BF', accent: '#4FE0F0' },

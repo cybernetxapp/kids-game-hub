@@ -1,12 +1,14 @@
 import { RARITY, rarityRank } from '../data/rarity';
-import { WORLD_BOTTOM_U, WORLD_W, ZONES, ZONE_TOPS_U, formatDepth, metresToUnits, unitsToMetres, zoneIndexAtUnits, type DecorKind, type ZoneDef } from '../data/zones';
-import { BOAT_X, ROD_TIP, type Dive, type FishInst, type ObstacleInst } from '../engine/Dive';
+import { OCEAN, WORLD_W, formatDepth, type DecorKind, type World, type ZoneDef } from '../data/zones';
+import { BOAT_X, ROD_TIP, clamOpen, type Dive, type FishInst, type ObstacleInst, type TreasureInst } from '../engine/Dive';
 import type { Loadout } from '../engine/loadout';
 import { hash2, mulberry32, pick } from '../engine/rng';
 import { ROD_TIP_OFFSET, drawBoat, type BoatLook } from './boat';
-import { hsl, mix, rgba, shade } from './color';
-import { drawFishAt } from './fishArt';
+import { hsl, hslHex, mix, rgba, shade } from './color';
+import { drawFishAt, isUpright } from './fishArt';
 import type { Particles } from './particles';
+import { citySky, fallenColumn, frozenSky, iceberg, icicles, lamp, ruin, snowLedge, tower, urn } from './placeArt';
+import { bottle, chest, clam, coralGarden, mapPiece, rock } from './props';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -71,25 +73,25 @@ const FAR_PAR = 0.45;
 export const ART = 1.3;
 
 /** Water colour at world y (units). */
-export function waterColorAt(y: number): string {
-  if (y <= 0) return ZONES[0].water[0];
-  if (y >= WORLD_BOTTOM_U) return ZONES[ZONES.length - 1].water[1];
-  const i = zoneIndexAtUnits(y);
-  const z = ZONES[i];
-  const top = ZONE_TOPS_U[i];
+function waterAt(world: World, y: number): string {
+  if (y <= 0) return world.zones[0].water[0];
+  if (y >= world.bottomU) return world.zones[world.zones.length - 1].water[1];
+  const i = world.zoneIndexAtUnits(y);
+  const z = world.zones[i];
+  const top = world.tops[i];
   const u = (y - top) / z.height;
   if (u < 0.82) return mix(z.water[0], z.water[1], u / 0.82);
-  const next = ZONES[i + 1];
+  const next = world.zones[i + 1];
   return next ? mix(z.water[1], next.water[0], (u - 0.82) / 0.18) : z.water[1];
 }
 
 /** Smoothly varying per-depth number from the zones (e.g. darkness). */
-function zoneValueAt(y: number, get: (z: ZoneDef) => number): number {
-  if (y <= 0) return get(ZONES[0]);
-  const i = zoneIndexAtUnits(y);
-  const z = ZONES[i];
-  const u = (y - ZONE_TOPS_U[i]) / z.height;
-  const next = ZONES[i + 1];
+function valueAt(world: World, y: number, get: (z: ZoneDef) => number): number {
+  if (y <= 0) return get(world.zones[0]);
+  const i = world.zoneIndexAtUnits(y);
+  const z = world.zones[i];
+  const u = (y - world.tops[i]) / z.height;
+  const next = world.zones[i + 1];
   if (!next || u < 0.75) return get(z);
   return get(z) + (get(next) - get(z)) * ((u - 0.75) / 0.25);
 }
@@ -108,6 +110,7 @@ export class Renderer {
   private readonly decor = new Map<number, DecorItem[]>();
   private readonly far = new Map<number, FarItem[]>();
   private readonly halos = new Map<string, HTMLCanvasElement>();
+  private world: World = OCEAN;
   private camX = 0;
   private camY = 0;
 
@@ -156,6 +159,11 @@ export class Renderer {
     const top = this.camY;
     const bottom = this.camY + this.viewH;
     const dive = f.dive;
+    if (dive.world !== this.world) {
+      this.world = dive.world;
+      this.decor.clear();
+      this.far.clear();
+    }
 
     this.drawWater(top, bottom);
     if (top < 0) this.drawSky(f.t);
@@ -163,10 +171,12 @@ export class Renderer {
     this.drawLightRays(top, bottom, f.t);
     this.drawWalls(top, bottom, f.t);
     this.drawDecor(top, bottom, f.t);
-    if (bottom > WORLD_BOTTOM_U - 3) this.drawTrenchFloor(f.t);
+    if (bottom > this.world.bottomU - 3) this.drawFloor(f.t);
 
     // Obstacles (and soft ones behind fish)
     for (const o of dive.allObstacles()) if (o.y > top - 4 && o.y < bottom + 4) this.drawObstacle(o, f.t);
+
+    for (const q of dive.allTreasures()) if (q.y > top - 3 && q.y < bottom + 3) this.drawTreasure(q, dive, f.t);
 
     // Fish
     const glowFish: FishInst[] = [];
@@ -189,7 +199,7 @@ export class Renderer {
     this.drawAmbient(top, bottom, f.t);
 
     // Darkness with a lantern circle around the hook
-    const darkness = zoneValueAt((top + bottom) / 2, (z) => z.darkness);
+    const darkness = valueAt(this.world, (top + bottom) / 2, (z) => z.darkness);
     const hx = this.sx(dive.hook.x);
     const hy = this.sy(dive.hook.y);
     if (darkness > 0.01) {
@@ -239,7 +249,7 @@ export class Renderer {
     const n = 5;
     for (let i = 0; i <= n; i++) {
       const y = top + (i / n) * (bottom - top);
-      g.addColorStop(i / n, waterColorAt(Math.max(0.01, y)));
+      g.addColorStop(i / n, waterAt(this.world, Math.max(0.01, y)));
     }
     ctx.fillStyle = g;
     ctx.fillRect(-10, -10, this.w + 20, this.h + 20);
@@ -248,6 +258,8 @@ export class Renderer {
   private drawSky(t: number) {
     const ctx = this.ctx;
     const y0 = this.sy(0);
+    if (this.world.id === 'frozen') return frozenSky(ctx, this.w, y0, this.scale * 1.6, t);
+    if (this.world.id === 'city') return citySky(ctx, this.w, y0, this.scale * 1.6, t);
     const g = ctx.createLinearGradient(0, Math.min(0, y0 - this.h), 0, y0);
     g.addColorStop(0, '#5EC2FF');
     g.addColorStop(0.7, '#A8E2FF');
@@ -351,7 +363,7 @@ export class Renderer {
   }
 
   private drawLightRays(top: number, bottom: number, t: number) {
-    const light = zoneValueAt(Math.max(0, top + 2), (z) => z.light);
+    const light = valueAt(this.world, Math.max(0, top + 2), (z) => z.light);
     if (light <= 0.02) return;
     const ctx = this.ctx;
     const s = this.scale;
@@ -417,8 +429,8 @@ export class Renderer {
     const b0 = Math.floor((ftop - 1) / FAR_BAND);
     const b1 = Math.floor((fbot + 1) / FAR_BAND);
     const mid = (top + bottom) / 2;
-    const zi = zoneIndexAtUnits(Math.max(0, mid));
-    const color = mix(waterColorAt(Math.max(0, mid)), ZONES[zi].far, 0.55);
+    const zi = this.world.zoneIndexAtUnits(Math.max(0, mid));
+    const color = mix(waterAt(this.world, Math.max(0, mid)), this.world.zones[zi].far, 0.55);
     ctx.fillStyle = color;
     // Far y = 0 sits on the surface; below it the layer scrolls slower (parallax).
     const toY = (fy: number) => (fy - Math.max(0, top) * FAR_PAR - Math.min(0, top)) * s;
@@ -426,6 +438,22 @@ export class Renderer {
     ctx.beginPath();
     ctx.rect(-10, Math.max(-10, this.sy(0.3)), this.w + 20, this.h + 20);
     ctx.clip();
+    if (this.world.id === 'city') {
+      // the drowned skyline, one street above another
+      for (let b = b0; b <= b1 + 2; b++) {
+        if (b < 0) continue;
+        const rng = mulberry32(hash2(515, b));
+        for (let i = 0; i < 4; i++) {
+          const k = 1.5 + rng() * 1.2;
+          const x = (i + 0.2 + rng() * 0.6) * (WORLD_W / 4);
+          const h = 3 + rng() * 3.4;
+          const near = i % 2 === b % 2;
+          tower(ctx, this.sx(x), toY((b + 2) * FAR_BAND), k * s, (h + FAR_BAND) * s, near ? mix(color, '#02141E', 0.22) : mix(color, waterAt(this.world, Math.max(0, mid)), 0.4), t, near ? 0.8 : 0);
+        }
+      }
+      ctx.restore();
+      return;
+    }
     for (let b = b0; b <= b1; b++) {
       if (b * FAR_BAND < -1) continue;
       for (const item of this.farBand(b)) {
@@ -456,8 +484,8 @@ export class Renderer {
     if (bottom < 0.5) return;
     const ctx = this.ctx;
     const mid = Math.max(0, (top + bottom) / 2);
-    const zi = zoneIndexAtUnits(mid);
-    const col = mix(ZONES[zi].far, '#000000', 0.15);
+    const zi = this.world.zoneIndexAtUnits(mid);
+    const col = mix(this.world.zones[zi].far, '#000000', 0.15);
     ctx.fillStyle = col;
     for (const side of [-1, 1] as const) {
       ctx.beginPath();
@@ -482,9 +510,9 @@ export class Renderer {
     if (items) return items;
     items = [];
     const y0 = b * DECOR_BAND;
-    if (y0 + DECOR_BAND > 1.5 && y0 < WORLD_BOTTOM_U) {
+    if (y0 + DECOR_BAND > 1.5 && y0 < this.world.bottomU) {
       const rng = mulberry32(hash2(4242, b));
-      const zone = ZONES[zoneIndexAtUnits(Math.max(0, y0 + DECOR_BAND / 2))];
+      const zone = this.world.zones[this.world.zoneIndexAtUnits(Math.max(0, y0 + DECOR_BAND / 2))];
       for (const side of [-1, 1] as const) {
         const n = 1 + (rng() < 0.5 ? 1 : 0);
         for (let i = 0; i < n; i++) {
@@ -521,11 +549,11 @@ export class Renderer {
     const k = d.size * s;
     const rng = mulberry32(d.seed);
     const dir = -d.side; // grows towards the middle
-    const zi = zoneIndexAtUnits(Math.max(0, d.y));
-    const dim = ZONES[zi].darkness > 0.2 ? 0.25 : 0.1;
-    const col = (c: string) => mix(c, waterColorAt(d.y), dim);
+    const zi = this.world.zoneIndexAtUnits(Math.max(0, d.y));
+    const dim = this.world.zones[zi].darkness > 0.2 ? 0.25 : 0.1;
+    const col = (c: string) => mix(c, waterAt(this.world, d.y), dim);
     // a ledge rock to grow from
-    ctx.fillStyle = mix(ZONES[zi].far, '#000000', 0.05);
+    ctx.fillStyle = mix(this.world.zones[zi].far, '#000000', 0.05);
     ctx.beginPath();
     ctx.ellipse(x, y + 0.1 * k, 0.75 * k, 0.28 * k, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -577,6 +605,22 @@ export class Renderer {
         }
         break;
       }
+      case 'icicles':
+        this.prop((c) => icicles(c, t), x + dir * 0.12 * k, y, k * 0.85);
+        break;
+      case 'snowLedge':
+        this.prop((c) => snowLedge(c, t, d.seed % 4 === 0), x + dir * 0.15 * k, y - 0.06 * k, k);
+        break;
+      case 'ruin':
+        this.prop((c) => ruin(c, t), x + dir * 0.3 * k, y, k * 1.25);
+        break;
+      case 'urn':
+        this.prop((c) => urn(c, t), x + dir * 0.3 * k, y, k * 1.1, dir);
+        break;
+      case 'lamp':
+        this.halo(x + dir * 0.35 * k, y - 1.15 * k, 1.1 * k, '#FFD27A', 0.45 + 0.1 * Math.sin(t * 2.3 + d.seed));
+        this.prop((c) => lamp(c, t + (d.seed % 7)), x + dir * 0.35 * k, y, k);
+        break;
       case 'shells': {
         ctx.fillStyle = col(d.color);
         // starfish
@@ -611,7 +655,7 @@ export class Renderer {
         break;
       }
       case 'rocks': {
-        ctx.fillStyle = col(mix(ZONES[zi].far, '#7A8C99', 0.35));
+        ctx.fillStyle = col(mix(this.world.zones[zi].far, '#7A8C99', 0.35));
         ctx.beginPath();
         ctx.ellipse(x + dir * 0.2 * k, y - 0.15 * k, 0.45 * k, 0.32 * k, 0, 0, Math.PI * 2);
         ctx.ellipse(x - dir * 0.2 * k, y - 0.08 * k, 0.32 * k, 0.24 * k, 0, 0, Math.PI * 2);
@@ -623,11 +667,11 @@ export class Renderer {
         break;
       }
       case 'cave': {
-        ctx.fillStyle = mix(ZONES[zi].far, '#000000', 0.3);
+        ctx.fillStyle = mix(this.world.zones[zi].far, '#000000', 0.3);
         ctx.beginPath();
         ctx.ellipse(x, y - 0.4 * k, 0.9 * k, 0.75 * k, 0, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = '#05060c';
+        ctx.fillStyle = mix(this.world.zones[zi].far, '#000000', 0.72);
         ctx.beginPath();
         ctx.ellipse(x + dir * 0.15 * k, y - 0.3 * k, 0.5 * k, 0.4 * k, 0, 0, Math.PI * 2);
         ctx.fill();
@@ -738,10 +782,11 @@ export class Renderer {
     }
   }
 
-  private drawTrenchFloor(t: number) {
+  private drawFloor(t: number) {
     const ctx = this.ctx;
-    const y = this.sy(WORLD_BOTTOM_U);
-    ctx.fillStyle = '#0B0912';
+    const y = this.sy(this.world.bottomU);
+    const place = this.world.id;
+    ctx.fillStyle = place === 'frozen' ? '#A9D4EE' : place === 'city' ? '#8F8A63' : '#0B0912';
     ctx.beginPath();
     ctx.moveTo(-10, this.h + 10);
     for (let x = this.camX - 1; x <= this.camX + this.viewW + 1; x += 0.5) {
@@ -753,9 +798,52 @@ export class Renderer {
     for (let i = 0; i < 9; i++) {
       const x = 1 + i * 2;
       const py = y + Math.sin(x * 1.3) * 0.25 * this.scale + Math.sin(x * 0.4) * 0.4 * this.scale;
-      const c = ['#FF8A5C', '#5CFFE1', '#E07BFF', '#FFD15C'][i % 4];
+      const c = (place === 'frozen' ? ['#FFFFFF', '#BFF2FF'] : place === 'city' ? ['#FFE28A', '#FFC25C'] : ['#FF8A5C', '#5CFFE1', '#E07BFF', '#FFD15C'])[i % (place === 'ocean' ? 4 : 2)];
       this.halo(this.sx(x), py - 0.2 * this.scale, 0.8 * this.scale, c, 0.35 + 0.2 * Math.sin(t * 2 + i));
     }
+  }
+
+  /** Draws something made in "about 1 unit wide" space at a pixel position and size. */
+  private prop(draw: (c: Ctx) => void, x: number, y: number, size: number, dir = 1, rot = 0) {
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.translate(x, y);
+    if (rot) ctx.rotate(rot);
+    ctx.scale(size * dir, size);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    draw(ctx);
+    ctx.restore();
+  }
+
+  // ------------------------------------------------------------------------------- treasure
+
+  private drawTreasure(q: TreasureInst, dive: Dive, t: number) {
+    const s = this.scale;
+    const x = this.sx(q.x);
+    const bob = Math.sin(t * 1.4 + q.phase) * 0.08;
+    const y = this.sy(q.y + (q.kind === 'bottle' || q.kind === 'map' ? bob : 0));
+    this.halo(x, y, 1.7 * s, q.kind === 'clam' ? '#FFC6E6' : '#FFE08A', 0.5 + 0.15 * Math.sin(t * 3 + q.phase));
+    if (q.kind === 'chest' || q.kind === 'clam') {
+      // a little floating ledge to rest on
+      const far = this.world.zones[this.world.zoneIndexAtUnits(q.y)].far;
+      const ctx = this.ctx;
+      ctx.fillStyle = mix(far, '#0A1428', 0.35);
+      ctx.beginPath();
+      ctx.ellipse(x, y + 0.6 * s, 1.05 * s, 0.34 * s, 0, 0, Math.PI);
+      ctx.fill();
+      ctx.fillStyle = mix(far, '#E8D9A8', 0.5);
+      ctx.beginPath();
+      ctx.ellipse(x, y + 0.6 * s, 1.05 * s, 0.15 * s, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const tt = t + q.phase;
+    if (q.kind === 'chest') {
+      const d = Math.hypot(q.x - dive.hook.x, q.y - dive.hook.y);
+      this.prop((c) => chest(c, tt, Math.max(0.1, Math.min(1, (3.4 - d) / 2))), x, y + 0.14 * s, 1.35 * s);
+    } else if (q.kind === 'clam') this.prop((c) => clam(c, tt, clamOpen(dive.time, q.phase)), x, y + 0.3 * s, 1.5 * s);
+    else if (q.kind === 'bottle') this.prop((c) => bottle(c, tt), x, y, 1.4 * s);
+    else this.prop((c) => mapPiece(c, tt), x, y, 1.4 * s);
   }
 
   // ------------------------------------------------------------------------------- obstacles
@@ -772,72 +860,48 @@ export class Renderer {
     switch (o.kind) {
       case 'rock':
       case 'arch': {
-        const zi = zoneIndexAtUnits(o.y);
-        const base = mix(ZONES[zi].far, '#8A9AA8', zi < 3 ? 0.55 : 0.3);
+        const zi = this.world.zoneIndexAtUnits(o.y);
+        const zone = this.world.zones[zi];
+        const sunny = zone.light > 0.3;
+        const look = { hi: mix(zone.far, '#C3D2DE', sunny ? 0.75 : 0.45), lo: mix(zone.far, '#5B7187', sunny ? 0.7 : 0.4), mossy: sunny && this.world.id !== 'frozen' };
         if (o.kind === 'arch') {
           // the arch top, in the background
           const l = o.circles[0];
           const r = o.circles[1];
-          ctx.strokeStyle = shade(base, -0.25);
-          ctx.lineWidth = 0.9 * s;
-          ctx.beginPath();
-          ctx.moveTo(x + l.dx * s, y);
-          ctx.bezierCurveTo(x + l.dx * s, y - 3 * s, x + r.dx * s, y - 3 * s, x + r.dx * s, y);
-          ctx.stroke();
-        }
-        for (const c of o.circles) {
-          const cx = x + c.dx * s + wob;
-          const cy = y + c.dy * s;
-          const r = c.r * s;
-          ctx.fillStyle = base;
-          ctx.beginPath();
-          const n = 9;
-          for (let i = 0; i <= n; i++) {
-            const a = (i / n) * Math.PI * 2;
-            const rr = r * (0.92 + rng() * 0.16);
-            if (i === 0) ctx.moveTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr);
-            else ctx.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr);
-          }
-          ctx.closePath();
-          ctx.fill();
-          ctx.strokeStyle = shade(base, -0.35);
-          ctx.lineWidth = Math.max(1.5, 0.06 * s);
-          ctx.stroke();
-          ctx.fillStyle = 'rgba(255,255,255,0.18)';
-          ctx.beginPath();
-          ctx.ellipse(cx - r * 0.25, cy - r * 0.35, r * 0.45, r * 0.22, -0.3, 0, Math.PI * 2);
-          ctx.fill();
-          if (zi < 3) {
-            ctx.fillStyle = '#5DBB4A';
+          // edge, stone, sunlit middle, then the joins between blocks
+          ctx.lineCap = 'butt';
+          for (const [w, col, gap] of [[1.02, shade(look.lo, -0.5), 0], [0.9, shade(look.lo, -0.12), 0], [0.5, look.lo, 0], [0.9, shade(look.lo, -0.4), 0.72]] as const) {
+            ctx.strokeStyle = col;
+            ctx.lineWidth = w * s;
+            ctx.setLineDash(gap ? [0.06 * s, gap * s] : []);
             ctx.beginPath();
-            ctx.ellipse(cx, cy - r * 0.8, r * 0.55, r * 0.16, 0, 0, Math.PI * 2);
-            ctx.fill();
+            ctx.moveTo(x + l.dx * s, y);
+            ctx.bezierCurveTo(x + l.dx * s, y - 3 * s, x + r.dx * s, y - 3 * s, x + r.dx * s, y);
+            ctx.stroke();
           }
+          ctx.setLineDash([]);
+          ctx.lineCap = 'round';
+          for (const c of o.circles) {
+            const dir = c.dx > 0 ? -1 : 1;
+            const k = 2.6 * c.r * s;
+            this.prop((q) => rock(q, t, { ...look, single: true }), x + c.dx * s + wob + 0.13 * k * dir, y + c.dy * s, k, dir);
+          }
+          break;
         }
+        // The drawing's main boulder is 0.38 in radius and sits a little left of centre.
+        const k = (o.circles[0].r / 0.38) * s;
+        this.prop((q) => rock(q, t, look), x + 0.13 * k + wob, y, k);
         break;
       }
-      case 'coral': {
-        const c = o.circles[0];
-        const r = c.r * s;
-        const col = pick(rng, ['#FF7AA8', '#FF9A5C', '#B48CFF', '#FFC83A']);
-        ctx.fillStyle = col;
-        ctx.beginPath();
-        ctx.arc(x + wob, y, r, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = shade(col, -0.3);
-        ctx.lineWidth = Math.max(1.5, 0.05 * s);
-        ctx.stroke();
-        // brain-coral squiggles
-        ctx.lineWidth = Math.max(1, 0.04 * s);
-        for (let i = 0; i < 4; i++) {
-          ctx.beginPath();
-          const yy = y - r * 0.6 + i * r * 0.4;
-          ctx.moveTo(x + wob - r * 0.7, yy);
-          for (let k = 0; k <= 6; k++) ctx.lineTo(x + wob - r * 0.7 + (k / 6) * r * 1.4, yy + Math.sin(k * 2 + i) * r * 0.1);
-          ctx.stroke();
-        }
+      case 'coral':
+        this.prop((q) => coralGarden(q, t + o.phase), x + wob, y, o.circles[0].r * 2.25 * s, o.dir);
         break;
-      }
+      case 'iceberg':
+        this.prop((q) => iceberg(q, t + o.phase), x + wob, y + Math.sin(t * 0.8 + o.phase) * 0.04 * s, o.circles[0].r * 2 * s, o.dir);
+        break;
+      case 'column':
+        this.prop((q) => fallenColumn(q, t), x + wob, y, s, 1, Math.atan(0.22) * o.dir);
+        break;
       case 'crystal': {
         const c = o.circles[0];
         const r = c.r * s;
@@ -1074,7 +1138,7 @@ export class Renderer {
     if (fish.def.art.glow) this.halo(x, y, L * 1.1, fish.def.art.glow, 0.18 + darkness * 0.45);
     if (r.glow > 0) {
       const pulse = 0.75 + 0.25 * Math.sin(t * 3 + fish.phase);
-      const col = fish.def.rarity === 'mythical' ? hsl(t * 90, 100, 70) : r.color;
+      const col = fish.def.rarity === 'mythical' ? hslHex(t * 90, 100, 70) : r.color;
       this.halo(x, y, L * (0.9 + r.glow * 0.6), col, r.glow * 0.55 * pulse);
     }
   }
@@ -1083,7 +1147,7 @@ export class Renderer {
     const s = this.scale;
     const x = this.sx(fish.x);
     const y = this.sy(fish.y);
-    const upright = ['jelly', 'octopus', 'seahorse', 'kraken'].includes(fish.def.art.form);
+    const upright = isUpright(fish.def);
     const ctx = this.ctx;
     ctx.save();
     ctx.translate(x, y);
@@ -1107,7 +1171,7 @@ export class Renderer {
     ctx.globalCompositeOperation = 'source-over';
     ctx.save();
     ctx.translate(x, y);
-    ctx.rotate(Math.sin(f.t * 10) * 0.2 * (1 - pop * 0.5) - Math.PI / 2 + (['jelly', 'octopus', 'seahorse', 'kraken'].includes(fish.def.art.form) ? Math.PI / 2 : 0));
+    ctx.rotate(Math.sin(f.t * 10) * 0.2 * (1 - pop * 0.5) - Math.PI / 2 + (isUpright(fish.def) ? Math.PI / 2 : 0));
     const sc = (0.6 + ease * 0.4) * ART;
     drawFishAt(ctx, fish.def, 0, 0, s * sc, 1, 0, { t: f.t * 2, effort: 1 });
     ctx.restore();
@@ -1410,7 +1474,7 @@ export class Renderer {
     if (bottom < 0) return;
     const ctx = this.ctx;
     const mid = Math.max(0, (top + bottom) / 2);
-    const z = ZONES[zoneIndexAtUnits(mid)];
+    const z = this.world.zones[this.world.zoneIndexAtUnits(mid)];
     const s = this.scale;
     const span = this.viewH + 2;
     const surfaceY = this.sy(0);
@@ -1490,7 +1554,7 @@ export class Renderer {
     const safe = this.safe;
     const depth = d.depthM;
     const zi = d.zoneIndex;
-    const zone = ZONES[zi];
+    const zone = this.world.zones[zi];
     const big = Math.max(26, Math.min(46, this.h * 0.085));
     const cx = this.w / 2;
     const y = safe.top + 10 + big * 0.6;
@@ -1537,7 +1601,7 @@ export class Renderer {
 
     // depth scanner
     if (f.loadout.scanner && d.active) {
-      const next = ZONES[zi + 1];
+      const next = this.world.zones[zi + 1];
       const lines: string[] = [];
       if (next && next.top <= f.loadout.maxDepthM) lines.push(`${next.name} in ${Math.max(0, Math.round(next.top - depth))} m`);
       else if (next) lines.push('Need a longer line for the next zone');
@@ -1567,18 +1631,18 @@ export class Renderer {
     if (h < 80) return;
     const w = Math.max(10, fs * 0.75);
     const x = right - w;
-    const total = metresToUnits(ZONES[ZONES.length - 1].bottom);
+    const total = this.world.metresToUnits(this.world.zones[this.world.zones.length - 1].bottom);
     const yOf = (u: number) => top + (u / total) * h;
     const lineU = f.loadout.maxDepthU;
     ctx.save();
     ctx.beginPath();
     ctx.roundRect(x, top, w, h, w / 2);
     ctx.clip();
-    for (let i = 0; i < ZONES.length; i++) {
-      const z = ZONES[i];
-      const a = yOf(ZONE_TOPS_U[i]);
-      const b = yOf(ZONE_TOPS_U[i] + z.height);
-      ctx.fillStyle = ZONE_TOPS_U[i] < lineU - 0.01 ? z.accent : 'rgba(40,50,80,0.75)';
+    for (let i = 0; i < this.world.zones.length; i++) {
+      const z = this.world.zones[i];
+      const a = yOf(this.world.tops[i]);
+      const b = yOf(this.world.tops[i] + z.height);
+      ctx.fillStyle = this.world.tops[i] < lineU - 0.01 ? z.accent : 'rgba(40,50,80,0.75)';
       ctx.fillRect(x, a, w, b - a + 1);
     }
     ctx.fillStyle = 'rgba(0,0,0,0.25)';
@@ -1598,7 +1662,7 @@ export class Renderer {
     ctx.lineTo(x + w + 2, ly);
     ctx.stroke();
     // best depth flag
-    const by = yOf(metresToUnits(f.bestDepth));
+    const by = yOf(this.world.metresToUnits(f.bestDepth));
     if (f.bestDepth > 1) {
       ctx.fillStyle = '#FFE680';
       ctx.beginPath();
@@ -1617,7 +1681,6 @@ export class Renderer {
     ctx.arc(x + w / 2, hy, w * 0.8, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    void unitsToMetres;
   }
 
   private drawBanner(b: Banner) {

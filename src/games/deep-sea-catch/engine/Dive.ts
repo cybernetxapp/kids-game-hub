@@ -1,5 +1,5 @@
 import type { FishDef } from '../data/fish';
-import { WORLD_BOTTOM_U, WORLD_W, ZONES, unitsToMetres, zoneIndexAtUnits, type ObstacleKind } from '../data/zones';
+import { WORLD_W, type ObstacleKind, type World } from '../data/zones';
 import type { Loadout } from './loadout';
 import { hash2, mulberry32, pick } from './rng';
 import { pickSpecies } from './spawn';
@@ -63,16 +63,40 @@ export interface ObstacleInst {
   wobble: number;
 }
 
+export type TreasureKind = 'chest' | 'clam' | 'bottle' | 'map';
+
+/** Something to pick up by steering the hook into it. */
+export interface TreasureInst {
+  uid: number;
+  kind: TreasureKind;
+  x: number;
+  y: number;
+  phase: number;
+}
+
+/** What was picked up on this dive. */
+export interface Finds {
+  /** Depth in metres of each chest opened. */
+  chests: number[];
+  pearls: number;
+  bottles: number;
+  maps: number;
+}
+
+/** How far a clam is open, 0..1. It opens and closes slowly, and stays open most of the time. */
+export const clamOpen = (time: number, phase: number) => Math.max(0, Math.min(1, 0.75 + Math.sin(time * 1.1 + phase)));
+
 export type DiveEvent =
   | { type: 'splash' }
   | { type: 'zone'; index: number }
-  | { type: 'bump'; x: number; y: number }
+  | { type: 'bump'; x: number; y: number; ice: boolean }
   | { type: 'shield'; x: number; y: number }
   | { type: 'rustle' }
   | { type: 'target'; fish: FishInst | null; tooBig: boolean }
   | { type: 'bottom' }
   | { type: 'hooked'; fish: FishInst }
   | { type: 'landed'; fish: FishInst | null }
+  | { type: 'treasure'; kind: TreasureKind; x: number; y: number }
   | { type: 'sonar' };
 
 export interface SteerInput {
@@ -85,6 +109,7 @@ export interface SteerInput {
 interface Band {
   fish: FishInst[];
   obstacles: ObstacleInst[];
+  treasures: TreasureInst[];
 }
 
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
@@ -103,6 +128,10 @@ export class Dive {
   target: FishInst | null = null;
   targetTooBig = false;
   hooked: FishInst | null = null;
+  readonly world: World;
+  readonly finds: Finds = { chests: [], pearls: 0, bottles: 0, maps: 0 };
+  /** Depth band hiding this dive's map piece, or -1. */
+  private readonly mapBand: number;
   shieldLeft: number;
   sonarLeft: number;
   /** Seconds the sonar picture stays up. */
@@ -118,6 +147,9 @@ export class Dive {
   reelDur = 1;
   private reelFrom = { x: 0, y: 0 };
   private bumpCool = 0;
+  /** Seconds without getting any deeper, and bumps in that time. */
+  private stallT = 0;
+  private stallBumps = 0;
   private rustleCool = 0;
   private readonly bands = new Map<number, Band>();
   private readonly takenUids = new Set<number>();
@@ -129,21 +161,24 @@ export class Dive {
   constructor(loadout: Loadout, seed: number) {
     this.loadout = loadout;
     this.seed = seed >>> 0;
+    this.world = loadout.world;
+    const rng = mulberry32(hash2(this.seed, 0x3a9));
+    this.mapBand = rng() < loadout.mapChance ? Math.max(3, Math.floor(((0.35 + rng() * 0.55) * loadout.maxDepthU) / BAND)) : -1;
     this.shieldLeft = loadout.shieldHits;
     this.sonarLeft = loadout.sonarUses;
     this.updateBands();
   }
 
   get depthM(): number {
-    return unitsToMetres(Math.max(0, this.hook.y));
+    return this.world.unitsToMetres(Math.max(0, this.hook.y));
   }
 
   get maxDepthM(): number {
-    return unitsToMetres(this.maxY);
+    return this.world.unitsToMetres(this.maxY);
   }
 
   get zoneIndex(): number {
-    return zoneIndexAtUnits(Math.max(0, this.hook.y));
+    return this.world.zoneIndexAtUnits(Math.max(0, this.hook.y));
   }
 
   get active(): boolean {
@@ -157,6 +192,10 @@ export class Dive {
 
   *allObstacles(): Iterable<ObstacleInst> {
     for (const b of this.bands.values()) yield* b.obstacles;
+  }
+
+  *allTreasures(): Iterable<TreasureInst> {
+    for (const b of this.bands.values()) yield* b.treasures;
   }
 
   // ---- Player actions --------------------------------------------------------------------
@@ -258,7 +297,10 @@ export class Dive {
 
     this.updateBands();
     this.updateFish(dt);
-    if (this.active) this.findTarget();
+    if (this.active) {
+      this.findTarget();
+      this.collectTreasure(dt);
+    }
   }
 
   private moveHook(dt: number, input: SteerInput) {
@@ -310,7 +352,7 @@ export class Dive {
     if (wasAbove && h.y >= 0) this.events.push({ type: 'splash' });
 
     // Stop just short of the next zone's edge, so the end of a line never counts as a new zone.
-    const limit = Math.min(L.maxDepthU - 0.05, WORLD_BOTTOM_U - 0.6);
+    const limit = Math.min(L.maxDepthU - 0.05, this.world.bottomU - 0.6);
     if (this.mode === 'falling' && h.y >= limit) {
       h.y = limit;
       h.vy = 0;
@@ -322,6 +364,20 @@ export class Dive {
     this.collide();
     // A bump must never push the hook past the end of the line.
     if (h.y > limit) h.y = limit;
+
+    // Never let the hook sit on an obstacle for long: after a few seconds it slips past.
+    if (h.y > this.maxY + 0.002 || this.mode !== 'falling') {
+      this.stallT = 0;
+      this.stallBumps = 0;
+    } else {
+      this.stallT += dt;
+      if (this.stallT > 2.4 && this.stallBumps >= 2) {
+        this.ghostT = 1.3;
+        this.slowT = 0;
+        this.stallT = 0;
+        this.stallBumps = 0;
+      }
+    }
 
     if (h.y > this.maxY) this.maxY = h.y;
     const z = this.zoneIndex;
@@ -356,7 +412,9 @@ export class Dive {
         let ny = d > 1e-4 ? dy / d : 0;
         // Landing on top of something: tilt the push sideways so the hook slides off instead of resting.
         if (ny < -0.6) {
-          nx += nx >= 0 ? 0.6 : -0.6;
+          // A column is a row of bumps: always slide towards its nearer end, never into a dip.
+          const side = o.kind === 'column' ? (h.x >= o.x ? 1 : -1) : nx >= 0 ? 1 : -1;
+          nx = o.kind === 'column' ? side * Math.max(0.6, Math.abs(nx) + 0.3) : nx + side * 0.6;
           const n = Math.hypot(nx, ny);
           nx /= n;
           ny /= n;
@@ -369,13 +427,44 @@ export class Dive {
           h.y = cy + (ny >= 0 ? 1 : -1) * Math.sqrt(Math.max(0, rr * rr - ox * ox)) * 1.01;
         }
         if (this.bumpCool <= 0) {
-          h.vx = Math.sign(nx || 1) * 5;
-          h.vy = Math.min(h.vy, 0.3);
-          this.slowT = 0.7;
+          // Ice is slippery: the hook skids off sideways and hardly slows down.
+          const ice = o.kind === 'iceberg';
+          h.vx = Math.sign(nx || 1) * (ice ? 6.5 : 5);
+          if (!ice) h.vy = Math.min(h.vy, 0.3);
+          this.slowT = ice ? 0.15 : 0.7;
           this.bumpCool = 0.6;
+          this.stallBumps++;
           o.wobble = 1;
-          this.events.push({ type: 'bump', x: h.x, y: h.y });
+          this.events.push({ type: 'bump', x: h.x, y: h.y, ice });
         }
+      }
+    }
+  }
+
+  private collectTreasure(dt: number) {
+    const reach = this.loadout.easy ? 1.35 : 1.05;
+    for (const b of this.bands.values()) {
+      for (let i = b.treasures.length - 1; i >= 0; i--) {
+        const q = b.treasures[i];
+        if (q.kind === 'map') {
+          // Map pieces are kind: they drift to a hook that comes anywhere near.
+          const dx = this.hook.x - q.x;
+          const dy = this.hook.y - q.y;
+          const d = Math.hypot(dx, dy);
+          if (d < 6 && d > 0.01) {
+            q.x += (dx / d) * 2.6 * dt;
+            q.y += (dy / d) * 1.4 * dt;
+          }
+        }
+        if (Math.hypot(q.x - this.hook.x, q.y - this.hook.y) > reach) continue;
+        if (q.kind === 'clam' && clamOpen(this.time, q.phase) < 0.35) continue;
+        b.treasures.splice(i, 1);
+        this.takenUids.add(q.uid);
+        if (q.kind === 'chest') this.finds.chests.push(Math.round(this.world.unitsToMetres(q.y)));
+        else if (q.kind === 'clam') this.finds.pearls++;
+        else if (q.kind === 'bottle') this.finds.bottles++;
+        else this.finds.maps++;
+        this.events.push({ type: 'treasure', kind: q.kind, x: q.x, y: q.y });
       }
     }
   }
@@ -508,7 +597,7 @@ export class Dive {
     const top = Math.min(this.viewTop, this.hook.y - 6) - 3;
     const bottom = Math.max(this.viewBottom, this.hook.y + 8) + 4;
     const b0 = Math.max(1, Math.floor(top / BAND));
-    const b1 = Math.min(Math.ceil(WORLD_BOTTOM_U / BAND), Math.floor(bottom / BAND));
+    const b1 = Math.min(Math.ceil(this.world.bottomU / BAND), Math.floor(bottom / BAND));
     for (const key of this.bands.keys()) if (key < b0 - 3 || key > b1 + 3) this.bands.delete(key);
     for (let b = b0; b <= b1; b++) if (!this.bands.has(b)) this.bands.set(b, this.makeBand(b));
   }
@@ -518,17 +607,16 @@ export class Dive {
     const y0 = b * BAND;
     const fish: FishInst[] = [];
     const obstacles: ObstacleInst[] = [];
-    if (y0 >= WORLD_BOTTOM_U) return { fish, obstacles };
-    const zi = zoneIndexAtUnits(y0 + BAND / 2);
-    const zone = ZONES[zi];
+    if (y0 >= this.world.bottomU) return { fish, obstacles, treasures: [] };
+    const zone = this.world.zones[this.world.zoneIndexAtUnits(y0 + BAND / 2)];
     const L = this.loadout;
     let uidN = 0;
     const uid = () => b * 64 + uidN++;
 
     const count = Math.max(1, Math.floor(zone.fishDensity + (L.easy ? 0.15 : 0) + rng()));
     for (let i = 0; i < count; i++) {
-      const y = Math.min(WORLD_BOTTOM_U - 0.8, y0 + 0.3 + rng() * (BAND - 0.6));
-      const def = pickSpecies(unitsToMetres(y), zi, rng, L.bait);
+      const y = Math.min(this.world.bottomU - 0.8, y0 + 0.3 + rng() * (BAND - 0.6));
+      const def = pickSpecies(this.world.unitsToMetres(y), rng, L.bait, this.world.id, L.clue);
       const n = def.school ? def.school[0] + Math.floor(rng() * (def.school[1] - def.school[0] + 1)) : 1;
       const x = rng() * WORLD_W;
       const dir: 1 | -1 = rng() < 0.5 ? 1 : -1;
@@ -562,7 +650,33 @@ export class Dive {
       const o = this.makeObstacle(kind, uid(), y0 + BAND * 0.5, rng);
       if (o) obstacles.push(o);
     }
-    return { fish, obstacles };
+    return { fish, obstacles, treasures: this.makeTreasures(b, y0, obstacles) };
+  }
+
+  /** Treasure has its own random stream, so it never changes which fish appear. */
+  private makeTreasures(b: number, y0: number, obstacles: readonly ObstacleInst[]): TreasureInst[] {
+    const L = this.loadout;
+    const y = y0 + BAND * 0.5;
+    if (b < 2 || y > L.maxDepthU - 0.2) return [];
+    const rng = mulberry32(hash2(this.seed ^ 0x5eed, b));
+    // About 1.5 finds on a short line, rising to 5 or so on the longest.
+    const chance = 0.11 * Math.pow(14 / Math.max(14, L.maxDepthU / BAND), 0.55);
+    const roll = rng();
+    let kind: TreasureKind | null = null;
+    if (b === this.mapBand) kind = 'map';
+    else if (roll < chance * 0.4) kind = 'chest';
+    else if (roll < chance * 0.8) kind = 'clam';
+    else if (roll < chance) kind = 'bottle';
+    const uid = b * 64 + 63;
+    if (!kind || this.takenUids.has(uid)) return [];
+    // Keep clear of anything solid in the same band.
+    let x = 0;
+    for (let i = 0; i < 8; i++) {
+      const tryX = 2.2 + rng() * (WORLD_W - 4.4);
+      x = tryX;
+      if (!obstacles.some((o) => o.circles.some((c) => Math.abs(o.x + c.dx - tryX) < c.r + 1.3))) break;
+    }
+    return [{ uid, kind, x, y, phase: rng() * 6 }];
   }
 
   private makeObstacle(kind: ObstacleKind, uid: number, y: number, rng: () => number): ObstacleInst | null {
@@ -574,6 +688,16 @@ export class Dive {
         const r = 0.8 + rng() * 0.7;
         const x = 2.9 + rng() * (WORLD_W - 6.3);
         return { ...base, x, circles: [{ dx: 0, dy: 0, r }, { dx: r * 0.9, dy: r * 0.3, r: r * 0.6 }] };
+      }
+      case 'iceberg': {
+        // One smooth lump of ice. Slippery: see collide().
+        const r = 0.9 + rng() * 0.55;
+        return { ...base, x: 2.9 + rng() * (WORLD_W - 5.8), circles: [{ dx: 0, dy: 0, r }] };
+      }
+      case 'column': {
+        // A fallen column lying on a slope.
+        const x = 3.2 + rng() * (WORLD_W - 6.4);
+        return { ...base, x, circles: [-0.85, -0.425, 0, 0.425, 0.85].map((dx) => ({ dx, dy: dx * 0.22 * base.dir, r: 0.5 })) };
       }
       case 'coral':
       case 'crystal': {

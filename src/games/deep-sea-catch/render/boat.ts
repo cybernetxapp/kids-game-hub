@@ -14,6 +14,8 @@ export interface BoatLook {
   hat: string;
   rod: string;
   rod2?: string;
+  /** Pearls found so far, strung along the side of the boat. */
+  pearls?: number;
 }
 
 /** Rod tip relative to the boat origin, in world units. */
@@ -151,9 +153,34 @@ export function drawBoat(ctx: Ctx, look: BoatLook, t: number, cheer: number, wav
     ctx.arc(x, -0.05, 0.1, 0, Math.PI * 2);
     ctx.fill();
   }
-  // name plate
-  ctx.fillStyle = look.trim;
-  ctx.font = 'bold 0.2px sans-serif';
+
+  const pearls = Math.min(12, look.pearls ?? 0);
+  if (pearls) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+    ctx.lineWidth = 0.025;
+    const at = (i: number): [number, number] => {
+      const u = i / 11;
+      return [-1.95 + u * 3.5, -0.36 + Math.abs(Math.sin(u * Math.PI * 3)) * 0.14];
+    };
+    ctx.beginPath();
+    for (let i = 0; i < pearls; i++) ctx.lineTo(...at(i));
+    ctx.stroke();
+    for (let i = 0; i < pearls; i++) {
+      const [x, y] = at(i);
+      ctx.fillStyle = '#B9A8E0';
+      ctx.beginPath();
+      ctx.arc(x, y, 0.085, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#F8F1FF';
+      ctx.beginPath();
+      ctx.arc(x - 0.012, y - 0.012, 0.067, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(x - 0.03, y - 0.03, 0.022, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
 
   // ---- Front decorations ----
   if (look.deco === 'deco-flowers') {

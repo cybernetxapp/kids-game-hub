@@ -1,6 +1,7 @@
 import { ITEMS_BY_ID, type ItemDef } from '../data/equipment';
 import type { Rarity } from '../data/rarity';
-import { metresToUnits } from '../data/zones';
+import { MAX_PIECES, placeById } from '../data/places';
+import type { World } from '../data/zones';
 import type { DeepSeaSave } from '../progress/save';
 
 /**
@@ -8,6 +9,8 @@ import type { DeepSeaSave } from '../progress/save';
  * The dive itself never looks at item ids, only at this.
  */
 export interface Loadout {
+  /** Where this dive happens. */
+  world: World;
   /** Deepest the line reaches, metres / world units. */
   maxDepthM: number;
   maxDepthU: number;
@@ -28,6 +31,10 @@ export interface Loadout {
   scanner: boolean;
   /** Bait multiplier for a rarity in a zone. */
   bait: (rarity: Rarity, zoneIndex: number) => number;
+  /** Species a message in a bottle pointed to: it turns up more often until it is caught. */
+  clue: string | null;
+  /** Chance that this dive hides a map piece. */
+  mapChance: number;
   /** Obstacle frequency multiplier. */
   obstacleMult: number;
   /** Descent multiplier while a catchable fish is in range (gives time to tap). */
@@ -69,10 +76,12 @@ export function computeLoadout(save: DeepSeaSave): Loadout {
   const control = Math.pow(sink, -0.35) * fins * (easy ? 1.2 : 1);
 
   const boost = bait.boost;
-  const maxDepthM = line.depth ?? 100;
+  const world = placeById(save.place).world;
+  const maxDepthM = Math.min(line.depth ?? 100, world.maxM);
   return {
+    world,
     maxDepthM,
-    maxDepthU: metresToUnits(maxDepthM),
+    maxDepthU: world.metresToUnits(maxDepthM),
     descent: BASE_DESCENT * sink * (easy ? 0.82 : 1),
     steerSpeed: 7.5 * control,
     steerAccel: 9 * control,
@@ -85,6 +94,9 @@ export function computeLoadout(save: DeepSeaSave): Loadout {
     sonarUses: [0, 1, 3][lvl('gadget-sonar')] ?? 0,
     scanner: lvl('gadget-scanner') > 0,
     bait: (rarity, zoneIndex) => (boost && boost.zones.includes(zoneIndex) ? (boost.mult[rarity] ?? 1) : 1),
+    clue: save.clue,
+    // Every dive without a piece makes the next one likelier, so it never takes long.
+    mapChance: save.mapPieces >= MAX_PIECES ? 0 : Math.min(1, 0.25 + save.mapDry * 0.25),
     obstacleMult: easy ? 0.45 : 1,
     nearSlow: easy ? 0.22 : 0.4,
     easy,

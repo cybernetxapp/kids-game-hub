@@ -38,7 +38,7 @@ describe('progression balance', () => {
   it('discovers plenty of species along the way, leaving more to collect afterwards', () => {
     for (const r of runs) {
       const found = Object.keys(r.save.fish).length;
-      expect(found).toBeGreaterThanOrEqual(Math.round(FISH.length * 0.2));
+      expect(found).toBeGreaterThanOrEqual(Math.round(FISH.length * 0.16));
       expect(found).toBeLessThan(FISH.length);
     }
   });

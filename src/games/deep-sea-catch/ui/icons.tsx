@@ -176,3 +176,43 @@ export function HomeIcon({ size = 22 }: { size?: number }) {
     </Svg>
   );
 }
+
+export function PearlIcon({ size = 20 }: { size?: number }) {
+  return (
+    <Svg size={size}>
+      <circle cx="12" cy="12" r="9.5" fill="#EFE6FF" stroke="#9C8ACB" strokeWidth="1.6" />
+      <path d="M19.5 14.5a8 8 0 01-11 4.6 9 9 0 0011-4.6z" fill="#C9B8EE" />
+      <ellipse cx="8.8" cy="8.2" rx="3.2" ry="2.1" fill="#fff" transform="rotate(-35 8.8 8.2)" />
+    </Svg>
+  );
+}
+
+export function MapIcon({ size = 24 }: { size?: number }) {
+  return (
+    <Svg size={size}>
+      <path d="M3 6.5l6-2.5 6 2.5 6-2.5v13.5l-6 2.5-6-2.5-6 2.5z" fill="currentColor" />
+      <path d="M9 4v13.5M15 6.5V20" stroke="#fff" strokeWidth="1.4" opacity=".55" />
+      <path d="M10.8 10.5l2.6 2.6m0-2.6l-2.6 2.6" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" />
+    </Svg>
+  );
+}
+
+export function ListIcon({ size = 24 }: { size?: number }) {
+  return (
+    <Svg size={size}>
+      <rect x="4" y="3" width="16" height="18" rx="3" fill="currentColor" />
+      <path d="M7.5 8.5l1.2 1.2 2-2.2M7.5 14.5l1.2 1.2 2-2.2M13 8.8h4M13 14.8h4" stroke="#fff" strokeWidth="1.7" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
+export function TankIcon({ size = 24 }: { size?: number }) {
+  return (
+    <Svg size={size}>
+      <path d="M3 5h18v13a2 2 0 01-2 2H5a2 2 0 01-2-2z" fill="currentColor" />
+      <path d="M7 12.5c1.8-2.6 4.8-3 7-1.4l2.4-1.6v6l-2.4-1.6c-2.2 1.6-5.2 1.2-7-1.4z" fill="#fff" />
+      <circle cx="9.6" cy="12" r=".8" fill="currentColor" />
+      <path d="M2.5 4.2h19" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+    </Svg>
+  );
+}

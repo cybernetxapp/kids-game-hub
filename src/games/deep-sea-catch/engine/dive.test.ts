@@ -1,5 +1,5 @@
 import { FISH } from '../data/fish';
-import { WORLD_W, ZONES, ZONE_TOPS_U, metresToUnits } from '../data/zones';
+import { OCEAN, WORLD_W, ZONES } from '../data/zones';
 import { defaultSave, type DeepSeaSave } from '../progress/save';
 import { Dive, ROD_TIP } from './Dive';
 import { computeLoadout } from './loadout';
@@ -61,6 +61,24 @@ describe('the dive', () => {
     }
   });
 
+  it('never gets stuck on an obstacle, even when steering straight into it', () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      for (const x of [3, 9, 15]) {
+        const d = new Dive(computeLoadout(withGear({ line: 'line-reinforced' })), seed * 71);
+        d.drop();
+        let t = 0;
+        while (d.mode === 'falling' && t < 260) {
+          d.viewTop = d.hook.y - 4;
+          d.viewBottom = d.hook.y + 6;
+          d.step(1 / 30, { steer: 0, dragX: x });
+          t += 1 / 30;
+        }
+        expect(d.mode, `seed ${seed}, x ${x}`).toBe('bottom');
+        expect(t).toBeLessThan(200);
+      }
+    }
+  });
+
   it('keeps the hook inside the ocean when steering hard', () => {
     const d = new Dive(computeLoadout(deepKit()), 9);
     d.drop();
@@ -73,7 +91,7 @@ describe('the dive', () => {
   it('always has fish nearby, all the way down', () => {
     const d = new Dive(computeLoadout(deepKit()), 77);
     for (let i = 0; i < ZONES.length; i++) {
-      const y = ZONE_TOPS_U[i] + ZONES[i].height / 2;
+      const y = OCEAN.tops[i] + ZONES[i].height / 2;
       d.hook.y = y;
       d.viewTop = y - 5;
       d.viewBottom = y + 5;
@@ -158,7 +176,7 @@ describe('the dive', () => {
   });
 
   it('limits each line to its depth', () => {
-    expect(computeLoadout(defaultSave()).maxDepthU).toBeCloseTo(metresToUnits(100));
+    expect(computeLoadout(defaultSave()).maxDepthU).toBeCloseTo(OCEAN.metresToUnits(100));
     expect(computeLoadout(withGear({ line: 'line-abyss' })).maxDepthM).toBe(3000);
   });
 });
@@ -168,8 +186,7 @@ describe('spawning', () => {
     const rng = mulberry32(4);
     const bait = computeLoadout(defaultSave()).bait;
     for (let m = 5; m < 10000; m += 97) {
-      const zi = ZONES.findIndex((z) => m >= z.top && m < z.bottom);
-      const f = pickSpecies(m, zi, rng, bait);
+      const f = pickSpecies(m, rng, bait);
       expect(m).toBeGreaterThanOrEqual(f.min);
       expect(m).toBeLessThanOrEqual(f.max);
     }
@@ -182,7 +199,7 @@ describe('spawning', () => {
       let rare = 0;
       let common = 0;
       for (let i = 0; i < 4000; i++) {
-        const f = pickSpecies(70, 0, rng, bait);
+        const f = pickSpecies(70, rng, bait);
         if (f.rarity === 'common') common++;
         if (f.rarity === 'rare' || f.rarity === 'epic') rare++;
       }

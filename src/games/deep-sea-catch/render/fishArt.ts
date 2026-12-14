@@ -1,6 +1,9 @@
 import type { BodyShape, DorsalShape, Extra, FishDef, Pattern, TailShape } from '../data/fish';
 import { mulberry32 } from '../engine/rng';
 import { rgba, shade, strHash } from './color';
+import { LW, blinkAmount, bodyShade, cheeks, eye, finShade, outline, palette, smile, tubePath, type Ctx, type EyeStyle, type FishDrawOptions, type Pal } from './fishKit';
+import { drawSeaLife } from './seaLife';
+import { drawCapeSquid, drawGulper, drawOarfish, drawRay, drawWyrm, lionFan, moonPattern, sideFan } from './showpieces';
 
 /**
  * Original, procedurally drawn sea creatures. Every species is drawn from its `art` data:
@@ -11,56 +14,16 @@ import { rgba, shade, strHash } from './color';
  * facing +x. The caller positions, flips and scales it (see `drawFishAt`).
  */
 
-type Ctx = CanvasRenderingContext2D;
-
-export interface FishDrawOptions {
-  /** Animation time in seconds. */
-  t: number;
-  /** Puffers: 0..1 puffed up. */
-  inflate?: number;
-  /** Draw as a single-colour silhouette (undiscovered fish in the book). */
-  silhouette?: string;
-  /** Swim intensity 0..1 (faster tail wag). */
-  effort?: number;
-  /** Skip the blink (book pictures). */
-  still?: boolean;
-}
-
-interface Pal {
-  body: string;
-  belly: string;
-  fin: string;
-  accent: string;
-  line: string;
-  eyeWhite: string;
-  pupil: string;
-  glow: string;
-  sil: boolean;
-}
-
-function palette(def: FishDef, sil?: string): Pal {
-  const c = def.art.colors;
-  if (sil) return { body: sil, belly: sil, fin: sil, accent: sil, line: sil, eyeWhite: sil, pupil: sil, glow: sil, sil: true };
-  return {
-    body: c.body,
-    belly: c.belly,
-    fin: c.fin,
-    accent: c.accent,
-    line: shade(c.body, -0.38),
-    eyeWhite: '#FFFFFF',
-    pupil: '#1B1530',
-    glow: def.art.glow ?? c.accent,
-    sil: false,
-  };
-}
+/** Creatures that always stay head-up instead of tilting along their path. */
+export const isUpright = (def: FishDef): boolean =>
+  def.art.form === 'jelly' || def.art.form === 'octopus' || def.art.form === 'seahorse' || def.art.form === 'kraken' || def.art.variant === 'yeti-crab';
 
 /** Draws a fish at (x, y) in pixels, `px` pixels per world unit, facing `dir`. */
 export function drawFishAt(ctx: Ctx, def: FishDef, x: number, y: number, px: number, dir: 1 | -1, tilt: number, opts: FishDrawOptions): void {
   const size = def.length * px;
   ctx.save();
   ctx.translate(x, y);
-  const upright = def.art.form === 'jelly' || def.art.form === 'octopus' || def.art.form === 'seahorse' || def.art.form === 'kraken';
-  if (!upright) ctx.rotate(tilt * dir);
+  if (!isUpright(def)) ctx.rotate(tilt * dir);
   ctx.scale(size * dir, size);
   drawFish(ctx, def, opts);
   ctx.restore();
@@ -77,6 +40,9 @@ export function drawFish(ctx: Ctx, def: FishDef, opts: FishDrawOptions): void {
     case 'fish':
       drawGeneric(ctx, def, p, opts, translucent);
       break;
+    case 'custom':
+      drawSeaLife(ctx, def.art.variant ?? '', opts.still ? 1 : opts.t);
+      break;
     case 'puffer':
       drawPuffer(ctx, def, p, opts);
       break;
@@ -90,7 +56,10 @@ export function drawFish(ctx: Ctx, def: FishDef, opts: FishDrawOptions): void {
       drawRay(ctx, def, p, opts, translucent);
       break;
     case 'eel':
-      drawEel(ctx, def, p, opts);
+      if (def.art.variant === 'dragon' || def.art.variant === 'serpent') drawWyrm(ctx, def, p, opts);
+      else if (def.art.variant === 'oarfish') drawOarfish(ctx, p, opts);
+      else if (def.art.variant === 'gulper') drawGulper(ctx, p, opts);
+      else drawEel(ctx, def, p, opts);
       break;
     case 'jelly':
       drawJelly(ctx, def, p, opts);
@@ -99,7 +68,8 @@ export function drawFish(ctx: Ctx, def: FishDef, opts: FishDrawOptions): void {
       drawSquid(ctx, p, opts);
       break;
     case 'octopus':
-      drawOctopus(ctx, def, p, opts);
+      if (def.art.variant === 'cape') drawCapeSquid(ctx, p, opts);
+      else drawOctopus(ctx, def, p, opts);
       break;
     case 'turtle':
       drawTurtle(ctx, p, opts);
@@ -115,146 +85,6 @@ export function drawFish(ctx: Ctx, def: FishDef, opts: FishDrawOptions): void {
       break;
   }
   ctx.globalAlpha = prevAlpha;
-}
-
-// ---------------------------------------------------------------------------------------
-// Shared bits
-// ---------------------------------------------------------------------------------------
-
-const LW = 0.024;
-
-function outline(ctx: Ctx, p: Pal, w = LW) {
-  if (p.sil) return;
-  ctx.strokeStyle = p.line;
-  ctx.lineWidth = w;
-  ctx.stroke();
-}
-
-function blinkAmount(t: number, seed: number, still?: boolean): number {
-  if (still) return 0;
-  const period = 3.6 + (seed % 7) * 0.4;
-  const ph = (t + (seed % 13) * 0.37) % period;
-  return ph < 0.14 ? 1 - Math.abs(ph - 0.07) / 0.07 : 0;
-}
-
-type EyeStyle = 'cute' | 'big' | 'sleepy' | 'glow' | 'tiny';
-
-function eye(ctx: Ctx, p: Pal, x: number, y: number, r: number, style: EyeStyle, blink: number, lookUp = 0) {
-  if (p.sil) return;
-  if (style === 'glow') {
-    ctx.fillStyle = rgba(p.glow, 0.35);
-    ctx.beginPath();
-    ctx.arc(x, y, r * 1.6, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = p.glow;
-    ctx.beginPath();
-    ctx.ellipse(x, y, r, r * (1 - blink * 0.9), 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(x + r * 0.3, y - r * 0.35, r * 0.32, 0, Math.PI * 2);
-    ctx.fill();
-    return;
-  }
-  if (style === 'tiny') {
-    ctx.fillStyle = p.pupil;
-    ctx.beginPath();
-    ctx.arc(x, y, r * 0.55, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#fff';
-    ctx.beginPath();
-    ctx.arc(x + r * 0.2, y - r * 0.2, r * 0.2, 0, Math.PI * 2);
-    ctx.fill();
-    return;
-  }
-  ctx.fillStyle = p.eyeWhite;
-  ctx.beginPath();
-  ctx.ellipse(x, y, r, r * (1 - blink * 0.92), 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = rgba('#1B1530', 0.35);
-  ctx.lineWidth = r * 0.14;
-  ctx.stroke();
-  if (blink > 0.6) return;
-  const pr = r * (style === 'big' ? 0.66 : 0.58);
-  ctx.fillStyle = p.pupil;
-  ctx.beginPath();
-  ctx.arc(x + r * 0.18, y - lookUp * r * 0.3, pr, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#ffffff';
-  ctx.beginPath();
-  ctx.arc(x + r * 0.36, y - r * 0.3 - lookUp * r * 0.3, pr * 0.42, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(x + r * 0.02, y + r * 0.22, pr * 0.18, 0, Math.PI * 2);
-  ctx.fill();
-  if (style === 'sleepy') {
-    ctx.fillStyle = shade(p.body, -0.08);
-    ctx.beginPath();
-    ctx.ellipse(x, y - r * 0.2, r * 1.08, r * 0.62, 0, Math.PI, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = p.line;
-    ctx.lineWidth = r * 0.16;
-    ctx.beginPath();
-    ctx.moveTo(x - r * 1.02, y - r * 0.2);
-    ctx.lineTo(x + r * 1.02, y - r * 0.2);
-    ctx.stroke();
-  }
-}
-
-function smile(ctx: Ctx, p: Pal, x: number, y: number, w: number) {
-  if (p.sil) return;
-  ctx.strokeStyle = shade(p.body, -0.5);
-  ctx.lineWidth = w * 0.28;
-  ctx.beginPath();
-  ctx.arc(x - w * 0.6, y - w * 0.5, w, Math.PI * 0.15, Math.PI * 0.55);
-  ctx.stroke();
-}
-
-function cheeks(ctx: Ctx, p: Pal, x: number, y: number, r: number) {
-  if (p.sil) return;
-  ctx.fillStyle = 'rgba(255,110,150,0.35)';
-  ctx.beginPath();
-  ctx.ellipse(x, y, r, r * 0.65, 0, 0, Math.PI * 2);
-  ctx.fill();
-}
-
-/** A thick tapered tube along a spine (eels, seahorses, tentacles). */
-function tubePath(ctx: Ctx, pts: readonly (readonly [number, number])[], radii: readonly number[]) {
-  const n = pts.length;
-  const left: [number, number][] = [];
-  const right: [number, number][] = [];
-  for (let i = 0; i < n; i++) {
-    const a = pts[Math.max(0, i - 1)];
-    const b = pts[Math.min(n - 1, i + 1)];
-    let tx = b[0] - a[0];
-    let ty = b[1] - a[1];
-    const l = Math.hypot(tx, ty) || 1;
-    tx /= l;
-    ty /= l;
-    const r = radii[i];
-    left.push([pts[i][0] - ty * r, pts[i][1] + tx * r]);
-    right.push([pts[i][0] + ty * r, pts[i][1] - tx * r]);
-  }
-  ctx.beginPath();
-  ctx.moveTo(left[0][0], left[0][1]);
-  for (let i = 1; i < n; i++) {
-    const m0 = left[i - 1];
-    const m1 = left[i];
-    ctx.quadraticCurveTo(m0[0], m0[1], (m0[0] + m1[0]) / 2, (m0[1] + m1[1]) / 2);
-  }
-  ctx.lineTo(left[n - 1][0], left[n - 1][1]);
-  // rounded end
-  const e = pts[n - 1];
-  ctx.quadraticCurveTo(e[0] + (e[0] - pts[n - 2][0]) * 0.6, e[1] + (e[1] - pts[n - 2][1]) * 0.6, right[n - 1][0], right[n - 1][1]);
-  for (let i = n - 2; i >= 0; i--) {
-    const m0 = right[i + 1];
-    const m1 = right[i];
-    ctx.quadraticCurveTo(m0[0], m0[1], (m0[0] + m1[0]) / 2, (m0[1] + m1[1]) / 2);
-  }
-  ctx.lineTo(right[0][0], right[0][1]);
-  const s = pts[0];
-  ctx.quadraticCurveTo(s[0] + (s[0] - pts[1][0]) * 0.8, s[1] + (s[1] - pts[1][1]) * 0.8, left[0][0], left[0][1]);
-  ctx.closePath();
 }
 
 // ---------------------------------------------------------------------------------------
@@ -378,7 +208,7 @@ function tail(ctx: Ctx, kind: TailShape, s: Shape, p: Pal, wag: number, t: numbe
       break;
   }
   ctx.closePath();
-  ctx.fillStyle = p.fin;
+  ctx.fillStyle = p.sil ? p.fin : finShade(ctx, p, 0, 0, -0.4, 0);
   ctx.fill();
   if (!p.sil) {
     // fin rays
@@ -446,9 +276,22 @@ function dorsal(ctx: Ctx, kind: DorsalShape, s: Shape, p: Pal, t: number) {
       break;
   }
   ctx.closePath();
-  ctx.fillStyle = p.fin;
+  ctx.fillStyle = p.sil ? p.fin : finShade(ctx, p, 0, -s.h * 0.8, 0, -s.h - 0.3);
   ctx.fill();
   outline(ctx, p, LW * 0.8);
+  if (!p.sil) {
+    ctx.save();
+    ctx.clip();
+    ctx.strokeStyle = rgba(shade(p.fin, -0.4), 0.45);
+    ctx.lineWidth = 0.011;
+    ctx.beginPath();
+    for (let x = 0.16; x > -0.36; x -= 0.065) {
+      ctx.moveTo(x, topAt(s, x) + 0.03);
+      ctx.lineTo(x - 0.11, topAt(s, x) - 0.4);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
   // Matching fin underneath for tall and sail fins.
   if (kind === 'tall' || kind === 'sail') {
     const yb = (x: number) => botAt(s, x) - 0.03;
@@ -578,17 +421,21 @@ function patternFill(ctx: Ctx, pattern: Pattern, s: Shape, p: Pal, seed: number,
       return;
     }
     case 'swirl': {
-      ctx.strokeStyle = p.accent;
-      ctx.lineWidth = 0.028;
       for (let i = 0; i < 4; i++) {
-        const x = 0.2 - i * 0.16;
-        const y = (i % 2 ? 0.08 : -0.08) * H * 3;
-        ctx.beginPath();
-        ctx.arc(x, y, 0.06, 0, Math.PI * 1.5);
+        const y = -H * 0.72 + i * H * 0.48;
+        const path = () => {
+          ctx.beginPath();
+          ctx.moveTo(0.17 - (i % 2) * 0.03, y);
+          ctx.bezierCurveTo(0.06, y - 0.12, 0.02, y + 0.13, -0.09, y + 0.02);
+          ctx.bezierCurveTo(-0.17, y - 0.07, -0.22, y + 0.1, -0.4, y * 0.4);
+        };
+        ctx.strokeStyle = shade(p.accent, -0.45);
+        ctx.lineWidth = 0.062;
+        path();
         ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(x - 0.08, y + 0.1);
-        ctx.quadraticCurveTo(x, y + 0.2, x + 0.08, y + 0.12);
+        ctx.strokeStyle = i % 2 ? '#35C8E8' : p.accent;
+        ctx.lineWidth = 0.036;
+        path();
         ctx.stroke();
       }
       return;
@@ -654,17 +501,7 @@ function drawGeneric(ctx: Ctx, def: FishDef, p: Pal, opts: FishDrawOptions, tran
 
   if (translucent) ctx.globalAlpha *= 0.62;
 
-  if (extras.has('spines') && !p.sil) {
-    ctx.strokeStyle = p.fin;
-    ctx.lineWidth = 0.02;
-    for (let i = 0; i < 7; i++) {
-      const a = -0.4 - i * 0.28 + Math.sin(t * 2 + i) * 0.05;
-      ctx.beginPath();
-      ctx.moveTo(0.08, 0.04);
-      ctx.lineTo(0.08 + Math.cos(a + Math.PI) * 0.45, 0.04 - Math.sin(a + Math.PI) * 0.4);
-      ctx.stroke();
-    }
-  }
+  if (extras.has('spines')) lionFan(ctx, p, t);
   if (extras.has('leafy')) {
     ctx.fillStyle = p.sil ? p.fin : '#5DBB4A';
     for (let i = 0; i < 5; i++) {
@@ -684,22 +521,31 @@ function drawGeneric(ctx: Ctx, def: FishDef, p: Pal, opts: FishDrawOptions, tran
 
   // Body
   bodyPath(ctx, body, s);
-  ctx.fillStyle = p.body;
+  ctx.fillStyle = p.sil ? p.body : bodyShade(ctx, p, -s.h, s.b);
   ctx.fill();
   if (!p.sil) {
     ctx.save();
     bodyPath(ctx, body, s);
     ctx.clip();
-    // belly
-    ctx.fillStyle = p.belly;
+    if (def.id === 'moonfin') moonPattern(ctx, p, t);
+    else patternFill(ctx, art.pattern ?? 'none', s, p, seed, t);
+    // shadow under the belly, gill line and a wet shine along the back
+    const lo = ctx.createLinearGradient(0, s.b * 0.35, 0, s.b);
+    lo.addColorStop(0, rgba(p.line, 0));
+    lo.addColorStop(1, rgba(p.line, 0.34));
+    ctx.fillStyle = lo;
+    ctx.fillRect(-0.6, 0, 1.2, 0.6);
+    ctx.strokeStyle = rgba(p.line, 0.35);
+    ctx.lineWidth = 0.016;
     ctx.beginPath();
-    ctx.ellipse(0.05, s.b * 0.95, 0.55, s.b * 0.62, 0, 0, Math.PI * 2);
+    ctx.ellipse(0.13, 0.02, 0.05, Math.min(s.h, s.b) * 0.5, 0, -Math.PI * 0.42, Math.PI * 0.42);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.34)';
+    ctx.beginPath();
+    ctx.ellipse(0.08, -s.h * 0.74, 0.21, s.h * 0.1, -0.06, 0, Math.PI * 2);
     ctx.fill();
-    patternFill(ctx, art.pattern ?? 'none', s, p, seed, t);
-    // top highlight
-    ctx.fillStyle = 'rgba(255,255,255,0.22)';
     ctx.beginPath();
-    ctx.ellipse(0.08, -s.h * 0.55, 0.3, s.h * 0.28, -0.05, 0, Math.PI * 2);
+    ctx.ellipse(-0.17, -s.h * 0.6, 0.03, s.h * 0.07, -0.3, 0, Math.PI * 2);
     ctx.fill();
     if (translucent) {
       // little skeleton
@@ -737,12 +583,14 @@ function drawGeneric(ctx: Ctx, def: FishDef, p: Pal, opts: FishDrawOptions, tran
 
   pectoral(ctx, s, p, t, effort);
 
+  if (extras.has('spines')) sideFan(ctx, p, t);
+
   // Head features
   const blink = blinkAmount(t, seed, opts.still);
   const ex = body === 'tadpole' ? 0.3 : body === 'box' ? 0.3 : 0.29;
   const eyY = -Math.min(s.h, 0.3) * 0.3 - 0.01;
   const style = art.eye ?? 'cute';
-  const er = style === 'big' ? 0.078 : style === 'tiny' ? 0.05 : 0.064;
+  const er = style === 'big' ? 0.088 : style === 'tiny' ? 0.07 : 0.074;
 
   if (extras.has('glassHead') && !p.sil) {
     ctx.fillStyle = 'rgba(200,255,230,0.25)';
@@ -778,15 +626,27 @@ function drawGeneric(ctx: Ctx, def: FishDef, p: Pal, opts: FishDrawOptions, tran
   if (extras.has('bigMouth') && !p.sil) {
     ctx.fillStyle = '#1B1530';
     ctx.beginPath();
-    ctx.moveTo(0.5, -0.02);
-    ctx.quadraticCurveTo(0.34, 0.06, 0.3, 0.1);
-    ctx.quadraticCurveTo(0.42, 0.16, 0.5, 0.1);
+    const k = Math.min(1, s.b / 0.28);
+    ctx.moveTo(0.497, 0.01);
+    ctx.quadraticCurveTo(0.36, 0.1 * k, 0.17, 0.05 * k);
+    ctx.quadraticCurveTo(0.26, 0.27 * k, 0.46, 0.15 * k);
     ctx.closePath();
     ctx.fill();
   }
   if (extras.has('fangs') && !p.sil) {
     ctx.fillStyle = '#ffffff';
-    for (const [x, up] of [
+    if (extras.has('bigMouth')) {
+      for (let i = 0; i < 5; i++) {
+        const x = 0.225 + i * 0.056;
+        const y = 0.072 - Math.max(0, i - 1) * 0.012;
+        ctx.beginPath();
+        ctx.moveTo(x - 0.017, y);
+        ctx.lineTo(x + 0.017, y - 0.004);
+        ctx.lineTo(x + 0.004, y + 0.058);
+        ctx.closePath();
+        ctx.fill();
+      }
+    } else for (const [x, up] of [
       [0.47, 1],
       [0.41, 1],
       [0.44, -1],
@@ -806,7 +666,15 @@ function drawGeneric(ctx: Ctx, def: FishDef, p: Pal, opts: FishDrawOptions, tran
     ctx.fill();
     outline(ctx, p, LW * 0.6);
   } else if (!extras.has('bigMouth') && !extras.has('beak')) {
-    smile(ctx, p, 0.47, 0.04, 0.045);
+    if (!p.sil) {
+      const k = Math.min(1, s.b / 0.22);
+      ctx.strokeStyle = shade(p.body, -0.6);
+      ctx.lineWidth = 0.018;
+      ctx.beginPath();
+      ctx.moveTo(0.485, 0.035 * k);
+      ctx.quadraticCurveTo(0.43, 0.12 * k, 0.365, 0.07 * k);
+      ctx.stroke();
+    }
   }
   if (extras.has('whiskers') && !p.sil) {
     ctx.strokeStyle = shade(p.fin, -0.2);
@@ -930,7 +798,7 @@ function drawGeneric(ctx: Ctx, def: FishDef, p: Pal, opts: FishDrawOptions, tran
 function drawPuffer(ctx: Ctx, def: FishDef, p: Pal, opts: FishDrawOptions) {
   const t = opts.t;
   const inf = opts.inflate ?? 0;
-  const r = 0.3 + inf * 0.14;
+  const r = 0.35 + inf * 0.12;
   const geode = def.art.variant === 'geode';
   const seed = strHash(def.id);
   // tail
@@ -970,15 +838,11 @@ function drawPuffer(ctx: Ctx, def: FishDef, p: Pal, opts: FishDrawOptions) {
   }
   ctx.beginPath();
   ctx.ellipse(0, 0, r, r * (0.92 + inf * 0.08), 0, 0, Math.PI * 2);
-  ctx.fillStyle = p.body;
+  ctx.fillStyle = p.sil ? p.body : bodyShade(ctx, p, -r, r);
   ctx.fill();
   if (!p.sil) {
     ctx.save();
     ctx.clip();
-    ctx.fillStyle = p.belly;
-    ctx.beginPath();
-    ctx.ellipse(0, r * 0.75, r * 1.1, r * 0.6, 0, 0, Math.PI * 2);
-    ctx.fill();
     const rng = mulberry32(seed);
     ctx.fillStyle = rgba(p.accent, geode ? 0.5 : 0.7);
     for (let i = 0; i < 10; i++) {
@@ -1151,61 +1015,6 @@ function drawSeadragon(ctx: Ctx, p: Pal, opts: FishDrawOptions) {
   eye(ctx, p, 0.27, -0.02, 0.045, 'cute', blinkAmount(t, 5, opts.still));
 }
 
-function drawRay(ctx: Ctx, def: FishDef, p: Pal, opts: FishDrawOptions, translucent?: boolean) {
-  const t = opts.t;
-  const flap = Math.sin(t * 2.4);
-  const wy = 0.46 + flap * 0.07;
-  const tipX = -0.06 + flap * 0.03;
-  // tail
-  ctx.strokeStyle = p.sil ? p.body : shade(p.body, -0.2);
-  ctx.lineWidth = 0.025;
-  ctx.beginPath();
-  ctx.moveTo(-0.3, 0);
-  ctx.bezierCurveTo(-0.5, Math.sin(t * 3) * 0.05, -0.65, -Math.sin(t * 3 + 1) * 0.06, -0.85, Math.sin(t * 3 + 2) * 0.04);
-  ctx.stroke();
-  if (translucent) ctx.globalAlpha *= 0.7;
-  const path = () => {
-    ctx.beginPath();
-    ctx.moveTo(0.42, 0);
-    ctx.bezierCurveTo(0.35, -0.12, 0.15, -wy * 0.7, tipX, -wy);
-    ctx.bezierCurveTo(-0.12, -wy * 0.6, -0.24, -0.14, -0.32, 0);
-    ctx.bezierCurveTo(-0.24, 0.14, -0.12, wy * 0.6, tipX, wy);
-    ctx.bezierCurveTo(0.15, wy * 0.7, 0.35, 0.12, 0.42, 0);
-    ctx.closePath();
-  };
-  path();
-  ctx.fillStyle = p.body;
-  ctx.fill();
-  if (!p.sil) {
-    ctx.save();
-    path();
-    ctx.clip();
-    if (def.art.variant === 'prism') {
-      const cols = ['#FF9BE6', '#FFE07A', '#7FE7FF', '#9C7BFF'];
-      for (let i = 0; i < 4; i++) {
-        ctx.fillStyle = rgba(cols[i], 0.35);
-        ctx.beginPath();
-        ctx.moveTo(0.42, 0);
-        ctx.lineTo(tipX - 0.1 + i * 0.1, -wy);
-        ctx.lineTo(tipX + i * 0.1, wy);
-        ctx.closePath();
-        ctx.fill();
-      }
-    }
-    patternFill(ctx, def.art.pattern ?? 'spots', { h: 0.4, b: 0.4, nose: 0.5, peak: 0, tb: 0.05 }, p, strHash(def.id), t);
-    ctx.fillStyle = 'rgba(255,255,255,0.18)';
-    ctx.beginPath();
-    ctx.ellipse(0.05, 0, 0.22, 0.12, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
-  path();
-  outline(ctx, p);
-  const b = blinkAmount(t, 9, opts.still);
-  eye(ctx, p, 0.22, -0.09, 0.045, 'cute', b);
-  eye(ctx, p, 0.22, 0.09, 0.045, 'cute', b);
-  smile(ctx, p, 0.38, 0.03, 0.035);
-}
 
 function drawEel(ctx: Ctx, def: FishDef, p: Pal, opts: FishDrawOptions) {
   const t = opts.t;
@@ -1905,6 +1714,12 @@ export function fishPicture(def: FishDef, size: number, silhouette = false): str
       ctx.translate(size / 2 + s * 0.06, size * 0.375 + (def.art.form === 'jelly' ? s * 0.08 : 0));
       ctx.scale(s, s);
       drawFish(ctx, def, { t: 0.6, silhouette: silhouette ? '#1E3557' : undefined, still: true });
+      if (silhouette) {
+        // Creatures with their own full-colour drawings become a flat shape here.
+        ctx.globalCompositeOperation = 'source-in';
+        ctx.fillStyle = '#1E3557';
+        ctx.fillRect(-9, -9, 18, 18);
+      }
       url = canvas.toDataURL('image/png');
     }
   } catch {

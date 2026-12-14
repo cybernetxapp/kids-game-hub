@@ -52,3 +52,14 @@ export function strHash(s: string): number {
 export function hsl(h: number, s: number, l: number, a = 1): string {
   return `hsla(${Math.round(((h % 360) + 360) % 360)},${s}%,${l}%,${a})`;
 }
+
+/** Like hsl(), but as hex so it can go through rgba() and the cached glow sprites. Hue snaps to 12 degrees. */
+export function hslHex(h: number, s: number, l: number): string {
+  const H = ((Math.round(h / 12) * 12) % 360 + 360) % 360;
+  const a = (s / 100) * Math.min(l / 100, 1 - l / 100);
+  const f = (n: number) => {
+    const k = (n + H / 30) % 12;
+    return 255 * (l / 100 - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)));
+  };
+  return rgbToHex(f(0), f(8), f(4));
+}

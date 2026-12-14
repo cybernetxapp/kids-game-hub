@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
-import { CATEGORIES, ITEMS, isCosmetic, maxLevel, type Category, type ItemDef } from '../data/equipment';
+import { CATEGORIES, ITEMS, isCosmetic, itemById, maxLevel, type Category, type ItemDef } from '../data/equipment';
 import { FISH, type FishDef } from '../data/fish';
 import { RARITY, type Rarity } from '../data/rarity';
-import { ZONES, formatDepth, type ZoneDef } from '../data/zones';
+import { ALL_ZONES, PLACES, placeById, placeOfZone } from '../data/places';
+import { describeWish } from '../data/wishes';
+import { formatDepth, inZone, type ZoneDef } from '../data/zones';
 import type { PromptState } from '../engine/GameEngine';
 import type { Loadout } from '../engine/loadout';
 import { discoveredCount, nextPrice, ownedLevel, type DeepSeaSave, type Reward } from '../progress/save';
@@ -19,15 +21,19 @@ import {
   GearIcon,
   HomeIcon,
   HookIcon,
+  ListIcon,
   LockIcon,
+  MapIcon,
   PlayIcon,
   ReelIcon,
   ShopIcon,
   SonarIcon,
   StarIcon,
   TackleIcon,
+  TankIcon,
 } from './icons';
 import { ItemArt } from './ItemArt';
+import { PROPS, PropPicture } from './voyage';
 
 const fmt = (n: number) => Math.round(n).toLocaleString('en-GB');
 
@@ -80,6 +86,7 @@ export function MainMenu(props: {
   onShop(): void;
   onBook(): void;
   onGear(): void;
+  onTank(): void;
   onSettings(): void;
 }) {
   const { save } = props;
@@ -111,6 +118,9 @@ export function MainMenu(props: {
           <button type="button" className="dsc-btn dsc-btn--light" onClick={props.onBook}>
             <BookIcon /> Fish Book
           </button>
+          <button type="button" className="dsc-btn dsc-btn--light" onClick={props.onTank}>
+            <TankIcon /> Aquarium
+          </button>
           <button type="button" className="dsc-btn dsc-btn--light" onClick={props.onGear}>
             <TackleIcon /> Gear
           </button>
@@ -128,10 +138,26 @@ export function MainMenu(props: {
 // At the boat, ready to drop the line
 // ---------------------------------------------------------------------------------------
 
-export function BoatScreen(props: { save: DeepSeaSave; loadout: Loadout; onDrop(): void; onMenu(): void; onShop(): void; onBook(): void; onGear(): void }) {
+export function BoatScreen(props: {
+  save: DeepSeaSave;
+  loadout: Loadout;
+  onDrop(): void;
+  onMenu(): void;
+  onShop(): void;
+  onBook(): void;
+  onGear(): void;
+  onMap(): void;
+  onWishes(): void;
+  onTank(): void;
+  onClue(id: string): void;
+}) {
   const { save, loadout } = props;
-  const zones = ZONES.filter((z) => z.top < loadout.maxDepthM);
-  const nextLine = ITEMS.find((i) => i.category === 'line' && (i.depth ?? 0) > loadout.maxDepthM);
+  const place = placeById(save.place);
+  const zones = place.world.zones.filter((z) => z.top < loadout.maxDepthM);
+  const lineDepth = itemById(save.equipped.line)?.depth ?? 100;
+  const nextLine = ITEMS.find((i) => i.category === 'line' && (i.depth ?? 0) > lineDepth);
+  const clue = save.clue ? FISH.find((f) => f.id === save.clue) : undefined;
+  const placesOpen = PLACES.filter((p) => save.mapPieces >= p.pieces).length;
   const canAffordNext = nextLine && save.coins >= nextLine.price && !save.owned[nextLine.id];
   return (
     <div className="dsc-screen dsc-boat">
@@ -143,10 +169,10 @@ export function BoatScreen(props: { save: DeepSeaSave; loadout: Loadout; onDrop(
       </div>
       <div className="dsc-boat__info" aria-live="polite">
         <span className="dsc-chip">
-          <DepthIcon size={18} /> Line reaches {formatDepth(loadout.maxDepthM)}
+          <DepthIcon size={18} /> {place.name}, down to {formatDepth(loadout.maxDepthM)}
         </span>
         <span className="dsc-boat__zones" aria-label={`Zones you can reach: ${zones.map((z) => z.name).join(', ')}`}>
-          {ZONES.map((z) => (
+          {place.world.zones.map((z) => (
             <i key={z.id} className={z.top < loadout.maxDepthM ? 'on' : ''} style={{ '--zc': z.accent } as CSSProperties} title={z.name} />
           ))}
         </span>
@@ -156,10 +182,42 @@ export function BoatScreen(props: { save: DeepSeaSave; loadout: Loadout; onDrop(
           </button>
         )}
       </div>
-      <div className="dsc-boat__bottom">
-        <button type="button" className="dsc-btn dsc-btn--light dsc-btn--side" onClick={props.onShop}>
-          <ShopIcon /> Shop
+      <div className="dsc-boat__left">
+        <button type="button" className="dsc-btn dsc-btn--light dsc-btn--small" onClick={props.onWishes} aria-label="Captain Pip's wish list">
+          <ListIcon /> Wishes
+          <span className="dsc-minidots" aria-hidden="true">
+            {save.wishes.map((w, i) => (
+              <i key={i} style={{ '--p': w.have / (describeWish(w.key)?.goal ?? 1) } as CSSProperties} />
+            ))}
+          </span>
         </button>
+        <button type="button" className="dsc-btn dsc-btn--light dsc-btn--small" onClick={props.onMap} aria-label="Map of places to sail">
+          <MapIcon /> Map
+          <small>
+            {placesOpen}/{PLACES.length}
+          </small>
+        </button>
+        {clue && (
+          <button type="button" className="dsc-clue" onClick={() => props.onClue(clue.id)} aria-label={`Clue: a mystery fish around ${formatDepth(clue.min)} to ${formatDepth(clue.max)}`}>
+            <img src={fishPicture(clue, 110, true)} alt="" draggable={false} />
+            <span>
+              Clue!
+              <small>
+                {formatDepth(clue.min)}–{formatDepth(clue.max)}
+              </small>
+            </span>
+          </button>
+        )}
+      </div>
+      <div className="dsc-boat__bottom">
+        <div className="dsc-boat__side">
+          <button type="button" className="dsc-btn dsc-btn--light dsc-btn--side" onClick={props.onShop}>
+            <ShopIcon /> Shop
+          </button>
+          <button type="button" className="dsc-btn dsc-btn--light dsc-btn--icon" onClick={props.onTank} aria-label="My Aquarium">
+            <TankIcon />
+          </button>
+        </div>
         <button type="button" className="dsc-btn dsc-btn--drop" onClick={props.onDrop}>
           <HookIcon size={34} /> Drop Line
         </button>
@@ -268,7 +326,7 @@ export function DiveControls(props: {
 // Catch result
 // ---------------------------------------------------------------------------------------
 
-export function ResultOverlay(props: { reward: Reward; coins: number; reducedMotion: boolean; onContinue(): void; onBook(): void; onCoins(): void; onDiscover(): void }) {
+export function ResultOverlay(props: { reward: Reward; coins: number; reducedMotion: boolean; onContinue(): void; onBook(): void; onMap(): void; onCoins(): void; onDiscover(): void }) {
   const { reward } = props;
   const fish = reward.fish;
   const r = fish ? RARITY[fish.rarity] : null;
@@ -351,6 +409,31 @@ export function ResultOverlay(props: { reward: Reward; coins: number; reducedMot
           ))}
         </ul>
         {reward.newRecord && <p className="dsc-result__record">★ New depth record: {formatDepth(Math.max(reward.depth, reward.previousBest))}!</p>}
+        {(reward.pearls > 0 || reward.maps > 0 || reward.clue) && (
+          <div className="dsc-finds">
+            {reward.pearls > 0 && (
+              <span>
+                <PropPicture draw={PROPS.clam} size={46} /> {reward.pearls === 1 ? 'A pearl!' : `${reward.pearls} pearls!`}
+              </span>
+            )}
+            {reward.maps > 0 && (
+              <span>
+                <PropPicture draw={PROPS.mapPiece} size={46} /> A map piece!
+              </span>
+            )}
+            {reward.clue && (
+              <span>
+                <img src={fishPicture(reward.clue, 110, true)} alt="" draggable={false} />
+                Clue: look around {formatDepth(reward.clue.min)}–{formatDepth(reward.clue.max)} in {inZone(ALL_ZONES.find((z) => z.id === reward.clue!.zone)!)}
+              </span>
+            )}
+          </div>
+        )}
+        {reward.newPlace && (
+          <button type="button" className="dsc-hint" onClick={props.onMap}>
+            The map is finished! Sail to {reward.newPlace.name}
+          </button>
+        )}
         {reward.newZones.length > 0 && (
           <p className="dsc-result__zone">
             🌊 New zone: {reward.newZones.map((z: ZoneDef) => z.name).join(', ')}
@@ -527,11 +610,21 @@ function ItemCard(props: { item: ItemDef; save: DeepSeaSave; mode: 'shop' | 'gea
 // Fish book
 // ---------------------------------------------------------------------------------------
 
+/** Pages of the fish book: one per ocean zone, then one per extra place. */
+const BOOK_PAGES = [
+  ...PLACES[0].world.zones.map((z) => ({ id: z.id as string, name: z.name, accent: z.accent, open: (s: DeepSeaSave) => s.zones.includes(z.id), zones: [z.id as string] })),
+  ...PLACES.slice(1).map((p) => ({ id: p.id as string, name: p.name, accent: p.world.zones[0].accent, open: (s: DeepSeaSave) => s.mapPieces >= p.pieces, zones: p.world.zones.map((z) => z.id as string) })),
+];
+const pageOf = (fishId: string | null | undefined) => {
+  const f = FISH.find((x) => x.id === fishId);
+  return (f && BOOK_PAGES.find((p) => p.zones.includes(f.zone))?.id) ?? 'all';
+};
+
 export function BookPanel(props: { save: DeepSeaSave; onClose(): void; focus?: string | null }) {
   const { save } = props;
-  const [zone, setZone] = useState<string>(() => (props.focus ? (FISH.find((f) => f.id === props.focus)?.zone ?? 'all') : 'all'));
+  const [zone, setZone] = useState<string>(() => pageOf(props.focus));
   const [open, setOpen] = useState<FishDef | null>(() => (props.focus ? (FISH.find((f) => f.id === props.focus) ?? null) : null));
-  const list = FISH.filter((f) => zone === 'all' || f.zone === zone);
+  const list = FISH.filter((f) => zone === 'all' || BOOK_PAGES.find((p) => p.id === zone)?.zones.includes(f.zone));
   const found = discoveredCount(save);
   return (
     <div className="dsc-overlay dsc-panel dsc-book" role="dialog" aria-modal="true" aria-label="Fish Book">
@@ -547,8 +640,8 @@ export function BookPanel(props: { save: DeepSeaSave; onClose(): void; focus?: s
         <button type="button" className={`dsc-tab${zone === 'all' ? ' is-on' : ''}`} aria-pressed={zone === 'all'} onClick={() => setZone('all')}>
           All
         </button>
-        {ZONES.map((z) => {
-          const n = FISH.filter((f) => f.zone === z.id);
+        {BOOK_PAGES.map((z) => {
+          const n = FISH.filter((f) => z.zones.includes(f.zone));
           const got = n.filter((f) => save.fish[f.id]).length;
           return (
             <button
@@ -559,7 +652,7 @@ export function BookPanel(props: { save: DeepSeaSave; onClose(): void; focus?: s
               style={{ '--zc': z.accent } as CSSProperties}
               onClick={() => setZone(z.id)}
             >
-              {!save.zones.includes(z.id) && <LockIcon size={14} />} {z.name} <small>{got}/{n.length}</small>
+              {!z.open(save) && <LockIcon size={14} />} {z.name} <small>{got}/{n.length}</small>
             </button>
           );
         })}
@@ -597,7 +690,7 @@ function FishCard({ fish, save, onOpen }: { fish: FishDef; save: DeepSeaSave; on
 function FishDetail({ fish, save, onClose }: { fish: FishDef; save: DeepSeaSave; onClose(): void }) {
   const rec = save.fish[fish.id];
   const pic = useMemo(() => fishPicture(fish, 320, !rec), [fish, rec]);
-  const zone = ZONES.find((z) => z.id === fish.zone)!;
+  const zone = ALL_ZONES.find((z) => z.id === fish.zone)!;
   const sizeLabel = ['', 'Small', 'Medium', 'Large', 'Huge'][fish.size];
   return (
     <div className="dsc-overlay dsc-detail" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -640,7 +733,8 @@ function FishDetail({ fish, save, onClose }: { fish: FishDef; save: DeepSeaSave;
           </>
         ) : (
           <p className="dsc-detail__fact">
-            Not found yet! Look for it around <b>{formatDepth(fish.min)}–{formatDepth(fish.max)}</b> in the <b>{zone.name}</b>.
+            Not found yet! Look for it around <b>{formatDepth(fish.min)}–{formatDepth(fish.max)}</b> in <b>{inZone(zone)}</b>
+            {placeOfZone(zone.id).id !== 'ocean' && `, ${placeOfZone(zone.id).name}`}.
             {fish.size >= 3 && ` It's ${sizeLabel.toLowerCase()}, so you'll need a strong rod.`}
           </p>
         )}
@@ -743,6 +837,14 @@ export function TipsCard({ onClose }: { onClose(): void }) {
             </span>
             <span>
               Fish near the top are common. <b>Go deeper</b> for rare fish worth lots of Shell Coins!
+            </span>
+          </li>
+          <li>
+            <span className="dsc-tips__icon">
+              <MapIcon size={24} />
+            </span>
+            <span>
+              Steer into <b>treasure</b> on the way down. Map pieces open new places!
             </span>
           </li>
           <li>

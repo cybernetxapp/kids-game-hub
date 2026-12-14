@@ -40,7 +40,7 @@ export function simulateDive(save: DeepSeaSave, seed: number, opts: { dt?: numbe
   }
   const fish = d.hooked;
   return {
-    result: { id: `sim-${seed}`, maxDepth: d.maxDepthM, catch: fish ? { speciesId: fish.def.id, depth: Math.max(1, Math.round(catchDepth)) } : null },
+    result: { id: `sim-${seed}`, maxDepth: d.maxDepthM, place: d.world.id, finds: d.finds, catch: fish ? { speciesId: fish.def.id, depth: Math.max(1, Math.round(catchDepth)) } : null },
     seconds: t,
     bumps,
     events,

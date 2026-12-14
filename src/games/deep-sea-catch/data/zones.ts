@@ -7,9 +7,26 @@
  * conversion is piecewise linear per zone, so deep zones feel huge without taking forever.
  */
 
-export type ZoneId = 'shallows' | 'coral' | 'kelp' | 'twilight' | 'midnight' | 'crystal' | 'trench';
+export type ZoneId =
+  | 'shallows'
+  | 'coral'
+  | 'kelp'
+  | 'twilight'
+  | 'midnight'
+  | 'crystal'
+  | 'trench'
+  // Frozen Bay
+  | 'snowy'
+  | 'icecaves'
+  | 'midnightice'
+  // Sunken City
+  | 'gardens'
+  | 'streets'
+  | 'palace';
 
-export type ObstacleKind = 'rock' | 'coral' | 'kelp' | 'debris' | 'jelly' | 'current' | 'crystal' | 'vent' | 'arch';
+export type PlaceId = 'ocean' | 'frozen' | 'city';
+
+export type ObstacleKind = 'rock' | 'coral' | 'kelp' | 'debris' | 'jelly' | 'current' | 'crystal' | 'vent' | 'arch' | 'iceberg' | 'column';
 
 export type DecorKind =
   | 'coral'
@@ -23,7 +40,12 @@ export type DecorKind =
   | 'tubeWorms'
   | 'crystals'
   | 'vents'
-  | 'glowMoss';
+  | 'glowMoss'
+  | 'icicles'
+  | 'snowLedge'
+  | 'ruin'
+  | 'urn'
+  | 'lamp';
 
 export interface ZoneDef {
   id: ZoneId;
@@ -213,44 +235,62 @@ export const ZONES: readonly ZoneDef[] = [
 /** Horizontal size of the ocean in world units. */
 export const WORLD_W = 18;
 
-/** World-unit y of the top of each zone. */
-export const ZONE_TOPS_U: readonly number[] = ZONES.reduce<number[]>((acc, _z, i) => {
-  acc.push(i === 0 ? 0 : acc[i - 1] + ZONES[i - 1].height);
-  return acc;
-}, []);
+/**
+ * One place to fish: its zones stacked from the surface down, and the conversion between
+ * metres and world units. The ocean is the first; see places.ts for the others.
+ */
+export class World {
+  /** World-unit y of the top of each zone. */
+  readonly tops: readonly number[];
+  readonly bottomU: number;
+  readonly maxM: number;
 
-export const WORLD_BOTTOM_U = ZONE_TOPS_U[ZONES.length - 1] + ZONES[ZONES.length - 1].height;
-export const MAX_DEPTH_M = ZONES[ZONES.length - 1].bottom;
+  constructor(
+    readonly id: PlaceId,
+    readonly zones: readonly ZoneDef[],
+  ) {
+    const tops: number[] = [];
+    let y = 0;
+    for (const z of zones) {
+      tops.push(y);
+      y += z.height;
+    }
+    this.tops = tops;
+    this.bottomU = y;
+    this.maxM = zones[zones.length - 1].bottom;
+  }
 
-export function zoneIndexAtUnits(y: number): number {
-  for (let i = ZONES.length - 1; i >= 0; i--) if (y >= ZONE_TOPS_U[i]) return i;
-  return 0;
+  zoneIndexAtUnits(y: number): number {
+    for (let i = this.zones.length - 1; i >= 0; i--) if (y >= this.tops[i]) return i;
+    return 0;
+  }
+
+  zoneIndexAtMetres(m: number): number {
+    for (let i = this.zones.length - 1; i >= 0; i--) if (m >= this.zones[i].top) return i;
+    return 0;
+  }
+
+  unitsToMetres(y: number): number {
+    if (y <= 0) return 0;
+    const i = this.zoneIndexAtUnits(y);
+    const z = this.zones[i];
+    return z.top + Math.min(1, (y - this.tops[i]) / z.height) * (z.bottom - z.top);
+  }
+
+  metresToUnits(m: number): number {
+    if (m <= 0) return 0;
+    const i = this.zoneIndexAtMetres(m);
+    const z = this.zones[i];
+    return this.tops[i] + Math.min(1, (m - z.top) / (z.bottom - z.top)) * z.height;
+  }
 }
 
-export function zoneIndexAtMetres(m: number): number {
-  for (let i = ZONES.length - 1; i >= 0; i--) if (m >= ZONES[i].top) return i;
-  return 0;
-}
-
-export function unitsToMetres(y: number): number {
-  if (y <= 0) return 0;
-  const i = zoneIndexAtUnits(y);
-  const z = ZONES[i];
-  const t = Math.min(1, (y - ZONE_TOPS_U[i]) / z.height);
-  return z.top + t * (z.bottom - z.top);
-}
-
-export function metresToUnits(m: number): number {
-  if (m <= 0) return 0;
-  const i = zoneIndexAtMetres(m);
-  const z = ZONES[i];
-  const t = Math.min(1, (m - z.top) / (z.bottom - z.top));
-  return ZONE_TOPS_U[i] + t * z.height;
-}
-
-export const zoneById = (id: string): ZoneDef | undefined => ZONES.find((z) => z.id === id);
+export const OCEAN = new World('ocean', ZONES);
 
 /** Friendly depth text: "85 m", "1,250 m". */
 export function formatDepth(m: number): string {
   return `${Math.round(m).toLocaleString('en-GB')} m`;
 }
+
+/** Zone name inside a sentence: "the Kelp Forest", "the Deep Trench". */
+export const inZone = (z: ZoneDef): string => `the ${z.name.replace(/^The /, '')}`;

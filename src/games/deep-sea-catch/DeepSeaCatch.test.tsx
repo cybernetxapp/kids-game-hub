@@ -130,4 +130,29 @@ describe('Deep Sea Catch', () => {
     expect(after.dives).toBe(1);
     expect(after.coins).toBeGreaterThan(0);
   });
+
+  it('opens the wish list, map and aquarium from the boat', () => {
+    const { saved, mock } = setup({ tutorialDone: true, coins: 400, mapPieces: 4, fish: { clownfish: { count: 1, bestValue: 9, bestDepth: 40 } } });
+    fireEvent.click(screen.getByRole('button', { name: /^Play$/ }));
+
+    fireEvent.click(screen.getByRole('button', { name: /wish list/ }));
+    expect(screen.getByText('Catch a Clownfish')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /OK/ }));
+
+    fireEvent.click(screen.getByRole('button', { name: /My Aquarium/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Clownfish' }));
+    expect(saved().tank.fish).toEqual(['clownfish']);
+    fireEvent.click(screen.getByRole('button', { name: 'Decorate' }));
+    fireEvent.click(screen.getByRole('button', { name: /Buy Pink Castle for 350/ }));
+    expect(saved().coins).toBe(50);
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+
+    fireEvent.click(screen.getByRole('button', { name: /Map of places/ }));
+    expect(screen.getByLabelText('0 of 4 map pieces')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Sail here' }).length).toBe(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Sail here' }));
+    expect(saved().place).toBe('frozen');
+    expect(screen.getByText(/Frozen Bay, down to 100 m/)).toBeInTheDocument();
+    expect(mock.errors).toEqual([]);
+  });
 });

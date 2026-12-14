@@ -2,7 +2,12 @@ import type { GameSDK } from '@game-sdk';
 import { ITEMS_BY_ID, SLOTS, STARTER_KIT, itemById, maxLevel, priceForLevel, type Slot } from '../data/equipment';
 import { FISH_BY_ID, fishById, type FishDef } from '../data/fish';
 import { RARITIES, RARITY, type Rarity } from '../data/rarity';
-import { ZONES, zoneIndexAtMetres, type ZoneDef } from '../data/zones';
+import { TANK_ITEMS, TANK_SIZE, tankItem } from '../data/aquarium';
+import { ALL_ZONES, MAX_PIECES, PLACES, placeById, placesOpen, residents, type PlaceDef } from '../data/places';
+import { advanceWish, describeWish, makeWish, wishCoins, type WishState } from '../data/wishes';
+import type { PlaceId, ZoneDef } from '../data/zones';
+import type { Finds } from '../engine/Dive';
+import { hash2, mulberry32 } from '../engine/rng';
 
 /**
  * Deep Sea Catch save data. Stored through `sdk.progress`, which the hub keeps separately
@@ -45,6 +50,23 @@ export interface DeepSeaSave {
   lastDive: string;
   /** The biggest single catch: species and coins. */
   bestCatch: { id: string; value: number } | null;
+  /** Where the boat is. */
+  place: PlaceId;
+  /** Map pieces found so far; every 4 open a new place. */
+  mapPieces: number;
+  /** Dives since the last map piece (makes the next one likelier). */
+  mapDry: number;
+  /** Pearls to spend on the aquarium. */
+  pearls: number;
+  /** Pearls ever found, shown as a string of pearls on the boat. */
+  pearlsFound: number;
+  /** Species the last message in a bottle pointed to. */
+  clue: string | null;
+  /** Captain Pip's three wishes. */
+  wishes: WishState[];
+  wishesDone: number;
+  /** My Aquarium: the fish living there, decorations owned, and those on show. */
+  tank: { fish: string[]; owned: string[]; shown: string[] };
   easyMode: boolean;
   musicOn: boolean;
   soundOn: boolean;
@@ -59,6 +81,13 @@ export const DEPTH_MILESTONES: readonly number[] = [
 export function milestoneReward(m: number): number {
   return Math.round(m * 0.12 + 6);
 }
+
+/** Everyone's first wishes: easy to do on the very first trips. */
+const FIRST_WISHES: readonly WishState[] = [
+  { key: 'catch:clownfish:1', have: 0 },
+  { key: 'treasure:any:1', have: 0 },
+  { key: 'zone:coral:1', have: 0 },
+];
 
 export function defaultSave(): DeepSeaSave {
   const owned: Record<string, number> = {};
@@ -78,6 +107,15 @@ export function defaultSave(): DeepSeaSave {
     milestones: [],
     lastDive: '',
     bestCatch: null,
+    place: 'ocean',
+    mapPieces: 0,
+    mapDry: 0,
+    pearls: 0,
+    pearlsFound: 0,
+    clue: null,
+    wishes: FIRST_WISHES.map((w) => ({ ...w })),
+    wishesDone: 0,
+    tank: { fish: [], owned: ['tank-weed'], shown: ['tank-weed'] },
     easyMode: false,
     musicOn: true,
     soundOn: true,
@@ -100,8 +138,8 @@ export function normalizeSave(raw: unknown): DeepSeaSave {
   save.dives = int(r.dives);
   save.caught = int(r.caught);
   if (Array.isArray(r.zones)) {
-    const ids = new Set(['shallows', ...r.zones.filter((z): z is string => typeof z === 'string' && ZONES.some((d) => d.id === z))]);
-    save.zones = ZONES.filter((z) => ids.has(z.id)).map((z) => z.id);
+    const ids = new Set(['shallows', ...r.zones.filter((z): z is string => typeof z === 'string' && ALL_ZONES.some((d) => d.id === z))]);
+    save.zones = ALL_ZONES.filter((z) => ids.has(z.id)).map((z) => z.id);
   }
   if (r.owned && typeof r.owned === 'object') {
     for (const [id, lvl] of Object.entries(r.owned as Record<string, unknown>)) {
@@ -132,6 +170,26 @@ export function normalizeSave(raw: unknown): DeepSeaSave {
   if (r.bestCatch && typeof r.bestCatch === 'object') {
     const b = r.bestCatch as { id?: unknown; value?: unknown };
     if (typeof b.id === 'string' && FISH_BY_ID.has(b.id)) save.bestCatch = { id: b.id, value: int(b.value) };
+  }
+  save.mapPieces = int(r.mapPieces, MAX_PIECES);
+  save.mapDry = int(r.mapDry, 99);
+  save.pearls = int(r.pearls, 1e6);
+  save.pearlsFound = Math.max(int(r.pearlsFound, 1e6), save.pearls);
+  if (typeof r.clue === 'string' && FISH_BY_ID.has(r.clue) && !save.fish[r.clue]) save.clue = r.clue;
+  if (placesOpen(save.mapPieces).some((p) => p.id === r.place)) save.place = r.place as PlaceId;
+  save.wishesDone = int(r.wishesDone, 1e9);
+  if (Array.isArray(r.wishes)) {
+    const good = (r.wishes as unknown[]).filter(
+      (w): w is WishState => !!w && typeof w === 'object' && typeof (w as WishState).key === 'string' && !!describeWish((w as WishState).key),
+    );
+    if (good.length === 3) save.wishes = good.map((w) => ({ key: w.key, have: Math.min(describeWish(w.key)!.goal - 1, int(w.have, 99)) }));
+  }
+  if (r.tank && typeof r.tank === 'object') {
+    const q = r.tank as Record<string, unknown>;
+    const ids = (v: unknown) => [...new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])];
+    save.tank.fish = ids(q.fish).filter((id) => save.fish[id]).slice(0, TANK_SIZE);
+    save.tank.owned = TANK_ITEMS.map((i) => i.id).filter((id) => id === 'tank-weed' || ids(q.owned).includes(id));
+    if (Array.isArray(q.shown)) save.tank.shown = save.tank.owned.filter((id) => ids(q.shown).includes(id));
   }
   for (const k of ['easyMode', 'musicOn', 'soundOn', 'tutorialDone'] as const) if (typeof r[k] === 'boolean') save[k] = r[k] as boolean;
   return save;
@@ -164,12 +222,16 @@ export interface DiveResult {
   maxDepth: number;
   /** The fish brought up, if any. */
   catch: { speciesId: string; depth: number } | null;
+  /** Where the dive was. Defaults to the open ocean. */
+  place?: PlaceId;
+  /** Treasure picked up on the way down. */
+  finds?: Finds;
 }
 
 export interface RewardLine {
   label: string;
   coins: number;
-  kind: 'fish' | 'depth' | 'rod' | 'new' | 'rarity' | 'zone' | 'milestone' | 'explore';
+  kind: 'fish' | 'depth' | 'rod' | 'new' | 'rarity' | 'zone' | 'milestone' | 'explore' | 'treasure' | 'wish';
 }
 
 export interface Reward {
@@ -184,6 +246,12 @@ export interface Reward {
   previousBest: number;
   /** Coins earned for the fish itself (fish + depth + rod bonus). */
   catchValue: number;
+  pearls: number;
+  maps: number;
+  /** A fish a message in a bottle gave a clue about. */
+  clue: FishDef | null;
+  /** A place the map pieces have just opened. */
+  newPlace: PlaceDef | null;
 }
 
 /** Coins for a fish caught at `depth` metres with a rod giving `coinBonus` (0.2 = +20%). */
@@ -196,6 +264,20 @@ export function fishValue(fish: FishDef, depth: number, coinBonus: number): { ba
 
 export function exploreReward(depth: number): number {
   return Math.max(1, Math.round(depth * 0.05 + 2));
+}
+
+export const chestReward = (depth: number): number => Math.round(12 + depth * 0.045);
+
+/** A bottle's clue: an uncaught fish you could reach now, somewhere you can already sail. Rarer ones first. */
+function pickClue(save: DeepSeaSave, rng: () => number): FishDef | null {
+  const reach = itemById(save.equipped.line)?.depth ?? 100;
+  const size = itemById(save.equipped.rod)?.maxSize ?? 2;
+  const list = placesOpen(save.mapPieces)
+    .flatMap((p) => residents(p.id))
+    .filter((r) => !save.fish[r.def.id] && r.min < reach * 0.9 && r.def.size <= size)
+    .map((r) => r.def)
+    .sort((a, b) => RARITIES.indexOf(b.rarity) - RARITIES.indexOf(a.rarity));
+  return list.length ? list[Math.floor(rng() * Math.min(3, list.length))] : null;
 }
 
 export function discoveryBonus(fish: FishDef): number {
@@ -252,11 +334,31 @@ export function applyDive(save: DeepSeaSave, result: DiveResult, coinBonus: numb
     lines.push({ label: `Explored to ${Math.round(maxDepth)} m`, coins: exploreReward(maxDepth), kind: 'explore' });
   }
 
+  // Treasure.
+  const finds = result.finds ?? { chests: [], pearls: 0, bottles: 0, maps: 0 };
+  if (finds.chests.length) {
+    const coins = finds.chests.reduce((n, depth) => n + chestReward(depth), 0);
+    lines.push({ label: finds.chests.length > 1 ? `${finds.chests.length} treasure chests` : 'Treasure chest', coins, kind: 'treasure' });
+  }
+  next.pearls = save.pearls + finds.pearls;
+  next.pearlsFound = save.pearlsFound + finds.pearls;
+  next.mapPieces = Math.min(MAX_PIECES, save.mapPieces + finds.maps);
+  next.mapDry = finds.maps ? 0 : save.mapDry + 1;
+  const newPlace = PLACES.find((p) => p.pieces > save.mapPieces && p.pieces <= next.mapPieces) ?? null;
+  if (next.clue && next.fish[next.clue]) next.clue = null;
+  let clue: FishDef | null = null;
+  if (finds.bottles) {
+    clue = pickClue(next, mulberry32(hash2(next.dives, 77)));
+    if (clue) next.clue = clue.id;
+    else lines.push({ label: 'Message in a bottle', coins: chestReward(maxDepth), kind: 'treasure' });
+  }
+
   // New zones reached on this dive.
-  const deepestZone = zoneIndexAtMetres(maxDepth);
+  const world = placeById(result.place ?? 'ocean').world;
+  const deepestZone = world.zoneIndexAtMetres(maxDepth);
   const newZones: ZoneDef[] = [];
   for (let i = 0; i <= deepestZone; i++) {
-    const z = ZONES[i];
+    const z = world.zones[i];
     if (!next.zones.includes(z.id)) {
       newZones.push(z);
       if (z.firstVisitBonus > 0) lines.push({ label: `Reached ${z.name}!`, coins: z.firstVisitBonus, kind: 'zone' });
@@ -264,7 +366,7 @@ export function applyDive(save: DeepSeaSave, result: DiveResult, coinBonus: numb
   }
   if (newZones.length) {
     const ids = new Set([...next.zones, ...newZones.map((z) => z.id)]);
-    next.zones = ZONES.filter((z) => ids.has(z.id)).map((z) => z.id);
+    next.zones = ALL_ZONES.filter((z) => ids.has(z.id)).map((z) => z.id);
   }
 
   // Depth milestones.
@@ -276,6 +378,29 @@ export function applyDive(save: DeepSeaSave, result: DiveResult, coinBonus: numb
   }
   next.milestones.sort((a, b) => a - b);
 
+  // Captain Pip's wishes.
+  const reach = itemById(save.equipped.line)?.depth ?? 100;
+  next.wishes = save.wishes.map((w) =>
+    advanceWish(w, {
+      fish,
+      zone: fish && result.catch ? world.zones[world.zoneIndexAtMetres(result.catch.depth)].id : null,
+      isNew: isNewSpecies,
+      maxDepth,
+      treasures: finds.chests.length + finds.pearls + finds.bottles + finds.maps,
+    }),
+  );
+  next.wishes.forEach((w, i) => {
+    const info = describeWish(w.key);
+    if (info && w.have < info.goal) return;
+    if (info) {
+      next.wishesDone++;
+      lines.push({ label: `Wish: ${info.text}`, coins: wishCoins(w.key, reach), kind: 'wish' });
+    }
+    const others = next.wishes.filter((_, k) => k !== i);
+    const ctx = { reach, maxFishSize: itemById(save.equipped.rod)?.maxSize ?? 2, found: new Set(Object.keys(next.fish)) };
+    next.wishes[i] = makeWish(ctx, others, mulberry32(hash2(next.wishesDone, next.dives * 31 + i)));
+  });
+
   const newRecord = maxDepth > save.bestDepth + 0.5;
   next.bestDepth = Math.max(save.bestDepth, maxDepth);
   const total = lines.reduce((n, l) => n + l.coins, 0);
@@ -283,7 +408,7 @@ export function applyDive(save: DeepSeaSave, result: DiveResult, coinBonus: numb
   next.lifetimeCoins = save.lifetimeCoins + total;
   return {
     save: next,
-    reward: { lines, total, fish, depth: result.catch?.depth ?? maxDepth, isNewSpecies, newRarity, newZones, newRecord, previousBest: save.bestDepth, catchValue },
+    reward: { lines, total, fish, depth: result.catch?.depth ?? maxDepth, isNewSpecies, newRarity, newZones, newRecord, previousBest: save.bestDepth, catchValue, pearls: finds.pearls, maps: next.mapPieces - save.mapPieces, clue, newPlace },
   };
 }
 
@@ -324,6 +449,34 @@ export function equip(save: DeepSeaSave, id: string): DeepSeaSave {
   const item = itemById(id);
   if (!item || item.category === 'gadget' || !save.owned[id] || save.equipped[item.category] === id) return save;
   return { ...save, equipped: { ...save.equipped, [item.category]: id } };
+}
+
+// ---------------------------------------------------------------------------------------
+// Places and the aquarium
+// ---------------------------------------------------------------------------------------
+
+export function sailTo(save: DeepSeaSave, place: PlaceId): DeepSeaSave {
+  if (save.place === place || !placesOpen(save.mapPieces).some((p) => p.id === place)) return save;
+  return { ...save, place };
+}
+
+/** Puts a caught fish in the tank, or lets it out again. A full tank stays as it is. */
+export function toggleTankFish(save: DeepSeaSave, id: string): DeepSeaSave {
+  if (!save.fish[id]) return save;
+  const has = save.tank.fish.includes(id);
+  if (!has && save.tank.fish.length >= TANK_SIZE) return save;
+  return { ...save, tank: { ...save.tank, fish: has ? save.tank.fish.filter((f) => f !== id) : [...save.tank.fish, id] } };
+}
+
+/** Buys a decoration and shows it, or hides/shows one already owned. Returns the same save if it can't. */
+export function tapTankItem(save: DeepSeaSave, id: string): DeepSeaSave {
+  const item = tankItem(id);
+  if (!item) return save;
+  const { owned, shown } = save.tank;
+  if (owned.includes(id)) return { ...save, tank: { ...save.tank, shown: shown.includes(id) ? shown.filter((x) => x !== id) : [...shown, id] } };
+  const pearls = item.pearls ?? 0;
+  if (save.coins < item.price || save.pearls < pearls) return save;
+  return { ...save, coins: save.coins - item.price, pearls: save.pearls - pearls, tank: { ...save.tank, owned: [...owned, id], shown: [...shown, id] } };
 }
 
 export const discoveredCount = (save: DeepSeaSave) => Object.keys(save.fish).length;

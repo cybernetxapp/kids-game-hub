@@ -33,6 +33,12 @@ export function botStep(dive: Dive, bot: BotState, dt: number): SteerInput {
   if (dive.mode === 'bottom' && bot.waited > 12) dive.reelIn();
   if (!dive.active) return { steer: 0, dragX: null };
 
+  // Treasure is worth a detour, if it can still be reached on the way down.
+  for (const q of dive.allTreasures()) {
+    const dy = q.y - dive.hook.y;
+    if (dy > -0.5 && dy < 6) return { steer: 0, dragX: q.x };
+  }
+
   let best: FishInst | null = null;
   let score = -Infinity;
   for (const f of dive.allFish()) {

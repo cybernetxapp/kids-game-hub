@@ -3,12 +3,15 @@ import type { GameProps } from '@game-sdk';
 import { itemById } from './data/equipment';
 import { GameEngine, type LandedInfo, type PromptState } from './engine/GameEngine';
 import { computeLoadout } from './engine/loadout';
-import { applyDive, buy, equip, loadSave, writeSave, type DeepSeaSave, type Reward } from './progress/save';
+import type { PlaceId } from './data/zones';
+import { applyDive, buy, equip, loadSave, sailTo, tapTankItem, toggleTankFish, writeSave, type DeepSeaSave, type Reward } from './progress/save';
 import type { BoatLook } from './render/boat';
+import { AquariumPanel } from './ui/Aquarium';
+import { MapPanel, WishPanel } from './ui/voyage';
 import { BookPanel, BoatScreen, DiveControls, MainMenu, ResultOverlay, SettingsPanel, ShopPanel, TipsCard } from './ui/screens';
 
 type Screen = 'menu' | 'boat' | 'dive';
-type Panel = null | 'shop' | 'gear' | 'book' | 'settings' | 'tips';
+type Panel = null | 'shop' | 'gear' | 'book' | 'settings' | 'tips' | 'map' | 'wishes' | 'tank';
 
 function readSafeArea(probe: HTMLElement | null) {
   if (!probe) return { top: 0, right: 0, bottom: 0, left: 0 };
@@ -27,6 +30,7 @@ function lookFor(save: DeepSeaSave): BoatLook {
     hat: save.equipped.hat,
     rod: rod?.color ?? '#D9A066',
     rod2: rod?.color2,
+    pearls: save.pearlsFound,
   };
 }
 
@@ -46,12 +50,17 @@ export function DeepSeaCatch({ sdk }: GameProps) {
   const [result, setResult] = useState<{ reward: Reward } | null>(null);
   const [flashId, setFlashId] = useState<string | null>(null);
   const [hub, setHub] = useState(sdk.settings.get);
+  const [paused, setPaused] = useState(sdk.lifecycle.isPaused());
   const loadout = useMemo(() => computeLoadout(save), [save]);
   const loadoutRef = useRef(loadout);
   loadoutRef.current = loadout;
   const look = useMemo(() => lookFor(save), [save]);
 
   useEffect(() => sdk.settings.subscribe(setHub), [sdk]);
+  useEffect(() => {
+    const off = [sdk.lifecycle.onPause(() => setPaused(true)), sdk.lifecycle.onResume(() => setPaused(false))];
+    return () => off.forEach((f) => f());
+  }, [sdk]);
 
   const commit = useCallback(
     (next: DeepSeaSave) => {
@@ -133,6 +142,7 @@ export function DeepSeaCatch({ sdk }: GameProps) {
   useEffect(() => engineRef.current?.setReducedMotion(hub.reducedMotion), [hub.reducedMotion]);
   useEffect(() => engineRef.current?.setLoadout(loadout), [loadout]);
   useEffect(() => engineRef.current?.setLook(look), [look]);
+  useEffect(() => engineRef.current?.setCovered(panel === 'tank'), [panel]);
 
   // ---- Actions ------------------------------------------------------------------------------------
   const sfx = (name: Parameters<GameEngine['sound']['play']>[0]) => engineRef.current?.sound.play(name);
@@ -196,6 +206,27 @@ export function DeepSeaCatch({ sdk }: GameProps) {
       commit(next);
       tap();
     }
+  };
+
+  const sail = (id: PlaceId) => {
+    const next = sailTo(saveRef.current, id);
+    if (next !== saveRef.current) {
+      commit(next);
+      engineRef.current?.sail(computeLoadout(next));
+      sfx('zone');
+    }
+    setPanel(null);
+    setResult(null);
+    setScreen('boat');
+    engineRef.current?.toBoat();
+  };
+
+  const onTankItem = (id: string) => {
+    const next = tapTankItem(saveRef.current, id);
+    if (next === saveRef.current) return sfx('nope');
+    const bought = next.tank.owned.length > saveRef.current.tank.owned.length;
+    commit(next);
+    sfx(bought ? 'buy' : 'tap');
   };
 
   const closeTips = () => {
@@ -269,6 +300,7 @@ export function DeepSeaCatch({ sdk }: GameProps) {
           onShop={() => openPanel('shop')}
           onBook={() => openPanel('book')}
           onGear={() => openPanel('gear')}
+          onTank={() => openPanel('tank')}
           onSettings={() => openPanel('settings')}
         />
       )}
@@ -282,6 +314,14 @@ export function DeepSeaCatch({ sdk }: GameProps) {
           onShop={() => openPanel('shop')}
           onBook={() => openPanel('book')}
           onGear={() => openPanel('gear')}
+          onMap={() => openPanel('map')}
+          onWishes={() => openPanel('wishes')}
+          onTank={() => openPanel('tank')}
+          onClue={(id) => {
+            tap();
+            setBookFocus(id);
+            setPanel('book');
+          }}
         />
       )}
 
@@ -307,6 +347,7 @@ export function DeepSeaCatch({ sdk }: GameProps) {
             setBookFocus(result.reward.fish?.id ?? null);
             setPanel('book');
           }}
+          onMap={() => openPanel('map')}
           onCoins={() => sfx('coins')}
           onDiscover={() => sfx('discover')}
         />
@@ -345,6 +386,42 @@ export function DeepSeaCatch({ sdk }: GameProps) {
           onMusic={(v) => commit({ ...saveRef.current, musicOn: v })}
           onSound={(v) => commit({ ...saveRef.current, soundOn: v })}
           onTips={() => openPanel('tips')}
+          onClose={() => {
+            tap();
+            setPanel(null);
+          }}
+        />
+      )}
+      {panel === 'map' && (
+        <MapPanel
+          save={save}
+          onSail={sail}
+          onClose={() => {
+            tap();
+            setPanel(null);
+          }}
+        />
+      )}
+      {panel === 'wishes' && (
+        <WishPanel
+          save={save}
+          onClose={() => {
+            tap();
+            setPanel(null);
+          }}
+        />
+      )}
+      {panel === 'tank' && (
+        <AquariumPanel
+          save={save}
+          paused={paused}
+          calm={hub.reducedMotion}
+          onFish={(id) => {
+            commit(toggleTankFish(saveRef.current, id));
+            sfx('bubble');
+          }}
+          onItem={onTankItem}
+          onTrick={() => sfx('trick')}
           onClose={() => {
             tap();
             setPanel(null);

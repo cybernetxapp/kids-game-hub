@@ -1,38 +1,34 @@
-import { FISH, type FishDef } from '../data/fish';
+import type { FishDef } from '../data/fish';
+import { residents, type Resident } from '../data/places';
 import { RARITY } from '../data/rarity';
+import { OCEAN, type PlaceId } from '../data/zones';
 import type { Loadout } from './loadout';
 import { weightedPick } from './rng';
 
-/** Species that can swim at `depth` metres. */
-export function speciesAt(depth: number): FishDef[] {
-  return FISH.filter((f) => depth >= f.min && depth <= f.max);
+/** Who can swim at `depth` metres in a place. */
+export function residentsAt(depth: number, place: PlaceId = 'ocean'): Resident[] {
+  return residents(place).filter((r) => depth >= r.min && depth <= r.max);
 }
+
+export const speciesAt = (depth: number, place: PlaceId = 'ocean'): FishDef[] => residentsAt(depth, place).map((r) => r.def);
 
 /**
- * Chance weight of a species at a depth: rarity weight × bait bonus. Fish are a little less
- * likely right at the edges of their range so zone changes feel gradual.
+ * Chance weight at a depth: rarity × bait bonus. Fish are a little less likely right at the
+ * edges of their range so zone changes feel gradual. Bait works by depth, so the same bait
+ * helps at the same depth in every place. A fish from a bottle's clue turns up more often.
  */
-export function speciesWeight(f: FishDef, depth: number, zoneIndex: number, bait: Loadout['bait']): number {
-  const span = f.max - f.min;
-  const edge = Math.min(depth - f.min, f.max - depth) / Math.max(1, span * 0.12);
+function weight(r: Resident, depth: number, bait: Loadout['bait'], clue: string | null): number {
+  const edge = Math.min(depth - r.min, r.max - depth) / Math.max(1, (r.max - r.min) * 0.12);
   const fade = 0.35 + 0.65 * Math.min(1, Math.max(0, edge));
-  return RARITY[f.rarity].weight * bait(f.rarity, zoneIndex) * fade;
+  return RARITY[r.def.rarity].weight * bait(r.def.rarity, OCEAN.zoneIndexAtMetres(depth)) * fade * (r.def.id === clue ? 5 : 1);
 }
 
-export function pickSpecies(depth: number, zoneIndex: number, rng: () => number, bait: Loadout['bait']): FishDef {
-  const list = speciesAt(depth);
+export function pickSpecies(depth: number, rng: () => number, bait: Loadout['bait'], place: PlaceId = 'ocean', clue: string | null = null): FishDef {
+  const list = residentsAt(depth, place);
   if (!list.length) {
     // Should never happen with the shipped data, but never leave the sea empty.
-    let best = FISH[0];
-    let bestD = Infinity;
-    for (const f of FISH) {
-      const d = Math.min(Math.abs(depth - f.min), Math.abs(depth - f.max));
-      if (d < bestD) {
-        bestD = d;
-        best = f;
-      }
-    }
-    return best;
+    const gap = (r: Resident) => Math.min(Math.abs(depth - r.min), Math.abs(depth - r.max));
+    return residents(place).reduce((a, b) => (gap(b) < gap(a) ? b : a)).def;
   }
-  return weightedPick(rng, list, (f) => speciesWeight(f, depth, zoneIndex, bait)) ?? list[0];
+  return (weightedPick(rng, list, (r) => weight(r, depth, bait, clue)) ?? list[0]).def;
 }

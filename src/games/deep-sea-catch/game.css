@@ -1413,3 +1413,423 @@
     font-size: 1.35rem;
   }
 }
+
+/* ---- Wishes, map, finds and aquarium ------------------------------------------------------ */
+.deep-sea-catch .dsc-boat__left {
+  position: absolute;
+  left: var(--pad-left);
+  top: calc(env(safe-area-inset-top, 0px) + 84px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 9px;
+}
+.deep-sea-catch .dsc-boat__left small {
+  opacity: 0.7;
+}
+.deep-sea-catch .dsc-minidots {
+  display: inline-flex;
+  gap: 3px;
+}
+.deep-sea-catch .dsc-minidots i {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: conic-gradient(var(--dsc-go) calc(var(--p) * 360deg), #d3dfee 0);
+}
+.deep-sea-catch .dsc-clue {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 46px;
+  padding: 2px 14px 2px 6px;
+  border: 0;
+  border-radius: 16px;
+  background: #fff3d2;
+  color: #5a3514;
+  font: inherit;
+  font-weight: 700;
+  line-height: 1.05;
+  text-align: left;
+  box-shadow: 0 4px 0 #dcb975;
+  cursor: pointer;
+}
+.deep-sea-catch .dsc-clue img {
+  width: 54px;
+}
+.deep-sea-catch .dsc-clue small {
+  display: block;
+  font-size: 0.78rem;
+}
+.deep-sea-catch .dsc-wishes ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+.deep-sea-catch .dsc-wishes {
+  background: linear-gradient(180deg, #fffaf0, #fff0cc);
+}
+.deep-sea-catch .dsc-wishes li {
+  display: grid;
+  grid-template-columns: 78px 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 14px 6px 6px;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 3px 0 #ecd9a8;
+}
+.deep-sea-catch .dsc-wishes__pic {
+  height: 62px;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #8de8f7, #3db7e0);
+  color: #fff;
+  overflow: hidden;
+}
+.deep-sea-catch .dsc-wishes__pic img {
+  width: 74px;
+}
+.deep-sea-catch .dsc-wishes__text b {
+  display: block;
+  line-height: 1.15;
+}
+.deep-sea-catch .dsc-wishes__dots {
+  display: flex;
+  gap: 5px;
+  margin-top: 5px;
+}
+.deep-sea-catch .dsc-wishes__dots i {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #f1e4c0;
+  color: #fff;
+  display: grid;
+  place-items: center;
+}
+.deep-sea-catch .dsc-wishes__dots i.on {
+  background: var(--dsc-go);
+}
+.deep-sea-catch .dsc-wishes__coins {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 700;
+  color: #8a5200;
+}
+.deep-sea-catch .dsc-wishes__done {
+  align-self: center;
+  font-weight: 600;
+  color: #8a5200;
+}
+.deep-sea-catch .dsc-places {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  touch-action: pan-y;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-content: center;
+  align-content: safe center;
+  gap: 14px;
+  padding: 6px var(--pad-right) calc(var(--pad-bottom) + 8px) var(--pad-left);
+}
+.deep-sea-catch .dsc-place {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 0 10px 14px;
+  border-radius: 22px;
+  overflow: hidden;
+  background: linear-gradient(180deg, #ffffff, #e6f4ff);
+  color: var(--dsc-ink);
+  text-align: center;
+  box-shadow: 0 5px 0 #a9c3e3;
+}
+.deep-sea-catch .dsc-place.is-here {
+  box-shadow: 0 0 0 4px var(--dsc-go), 0 5px 0 var(--dsc-go-dark);
+}
+.deep-sea-catch .dsc-place__pic {
+  position: relative;
+  align-self: stretch;
+  margin: 0 -10px 4px;
+}
+.deep-sea-catch .dsc-place__pic canvas {
+  display: block;
+  width: 100%;
+  height: clamp(104px, 34vh, 250px);
+  object-fit: cover;
+}
+.deep-sea-catch .dsc-place.is-locked .dsc-place__pic canvas {
+  filter: grayscale(0.6) brightness(0.62);
+}
+.deep-sea-catch .dsc-place__lock {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #fff;
+}
+.deep-sea-catch .dsc-place h3 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+.deep-sea-catch .dsc-place p {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.2;
+  flex: 1;
+}
+.deep-sea-catch .dsc-place__pieces {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.9rem;
+}
+.deep-sea-catch .dsc-place__pieces i {
+  width: 22px;
+  height: 18px;
+  border-radius: 4px;
+  border: 2px dashed #a9b8cc;
+}
+.deep-sea-catch .dsc-place__pieces i.on {
+  border: 2px solid #b98a3c;
+  background: #ffe3a0;
+}
+.deep-sea-catch .dsc-finds {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+.deep-sea-catch .dsc-finds span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 12px 2px 6px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #3f9fd4, #1b6e98);
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.92rem;
+  line-height: 1.15;
+  text-align: left;
+}
+.deep-sea-catch .dsc-finds img {
+  width: 56px;
+  filter: brightness(0) invert(1) opacity(0.85);
+}
+.deep-sea-catch .dsc-line--treasure,
+.deep-sea-catch .dsc-line--wish {
+  background: #ffe9b8;
+  font-weight: 700;
+}
+.deep-sea-catch .dsc-tank {
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(180deg, #d99a5e, #a9652f);
+}
+.deep-sea-catch .dsc-tank__head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: var(--pad-top) var(--pad-right) 8px var(--hub-clear);
+  min-height: 64px;
+}
+.deep-sea-catch .dsc-tank__head h2 {
+  flex: 1;
+  white-space: nowrap;
+  text-shadow: 0 2px 0 rgba(80, 40, 10, 0.5);
+}
+.deep-sea-catch .dsc-tank__glass {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  margin: 0 var(--pad-right) 0 var(--pad-left);
+  border: 6px solid #f2c25c;
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: 0 5px 0 #8a4f28;
+}
+.deep-sea-catch .dsc-tank__glass canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.deep-sea-catch .dsc-tank__empty {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  padding: 16px;
+  font-size: 1.3rem;
+  font-weight: 700;
+  text-shadow: 0 2px 6px rgba(10, 60, 100, 0.7);
+  pointer-events: none;
+}
+.deep-sea-catch .dsc-tank__tray {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px var(--pad-right) var(--pad-bottom) var(--pad-left);
+}
+.deep-sea-catch .dsc-tank__tabs {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.deep-sea-catch .dsc-tank__tabs .dsc-tab {
+  justify-content: center;
+  background: rgba(70, 35, 10, 0.4);
+}
+.deep-sea-catch .dsc-tank__tabs .dsc-tab.is-on {
+  background: #fff;
+}
+.deep-sea-catch .dsc-tank__row {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  touch-action: pan-x;
+  padding: 4px 4px 6px;
+}
+.deep-sea-catch .dsc-chipcard {
+  position: relative;
+  flex: none;
+  width: 106px;
+  height: 92px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3px 4px 5px;
+  border: 0;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #ffffff, #e6f4ff);
+  color: var(--dsc-ink);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.05;
+  cursor: pointer;
+}
+.deep-sea-catch .dsc-chipcard img,
+.deep-sea-catch .dsc-chipcard canvas {
+  height: 56px;
+  max-width: 100%;
+  object-fit: contain;
+}
+.deep-sea-catch .dsc-chipcard.is-on {
+  box-shadow: 0 0 0 4px var(--dsc-go);
+}
+.deep-sea-catch .dsc-chipcard:disabled {
+  opacity: 0.5;
+}
+.deep-sea-catch .dsc-chipcard.is-poor img,
+.deep-sea-catch .dsc-chipcard.is-poor canvas {
+  filter: grayscale(0.7) opacity(0.6);
+}
+.deep-sea-catch .dsc-chipcard i {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--dsc-go);
+  color: #fff;
+  display: grid;
+  place-items: center;
+}
+.deep-sea-catch .dsc-chipcard b {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px 1px 3px;
+  border-radius: 10px;
+  background: #fff3d2;
+  color: #8a5200;
+}
+.deep-sea-catch .dsc-chipcard:focus-visible,
+.deep-sea-catch .dsc-clue:focus-visible {
+  outline: 4px solid #fff;
+  outline-offset: 2px;
+}
+@media (max-width: 620px) {
+  .deep-sea-catch .dsc-places {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+  }
+  .deep-sea-catch .dsc-place__pic canvas {
+    height: 150px;
+  }
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  .deep-sea-catch .dsc-menu__row .dsc-btn {
+    padding: 6px 15px;
+    font-size: 1rem;
+  }
+  .deep-sea-catch .dsc-wishes li {
+    padding-block: 4px;
+  }
+  .deep-sea-catch .dsc-wishes__pic {
+    height: 52px;
+  }
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  .deep-sea-catch .dsc-tips {
+    width: min(760px, 100%);
+  }
+  .deep-sea-catch .dsc-tips ol {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px 18px;
+    padding-block: 6px;
+  }
+}
+.deep-sea-catch .dsc-tank__row {
+  scrollbar-width: none;
+}
+.deep-sea-catch .dsc-tank__row::-webkit-scrollbar {
+  display: none;
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  /* The reward list already names new zones, so save the space. */
+  .deep-sea-catch .dsc-result__info .dsc-result__zone {
+    display: none;
+  }
+  .deep-sea-catch .dsc-result__info {
+    gap: 5px;
+  }
+  .deep-sea-catch .dsc-result .dsc-btn--play {
+    min-height: 54px;
+    font-size: 1.3rem;
+  }
+  .deep-sea-catch .dsc-finds canvas {
+    width: 34px !important;
+    height: 34px !important;
+  }
+  .deep-sea-catch .dsc-finds img {
+    width: 44px;
+  }
+  .deep-sea-catch .dsc-finds span {
+    font-size: 0.84rem;
+  }
+}

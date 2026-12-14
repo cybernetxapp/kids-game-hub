@@ -1,4 +1,4 @@
-import { ZONES } from '../data/zones';
+import { ZONES, type ZoneDef } from '../data/zones';
 
 /**
  * Deep Sea Catch sound: everything is synthesized with Web Audio (no files, works offline).
@@ -52,7 +52,12 @@ export type Sfx =
   | 'zone'
   | 'sonar'
   | 'bottom'
-  | 'record';
+  | 'record'
+  | 'treasure'
+  | 'pearl'
+  | 'mapPiece'
+  | 'ice'
+  | 'trick';
 
 export class Sound {
   private ctx: AudioContext | null = null;
@@ -70,7 +75,9 @@ export class Sound {
   private timer: ReturnType<typeof setInterval> | null = null;
   private nextNoteTime = 0;
   private step = 0;
+  /** 0 (bright) to 6 (deepest): how muffled the sea sounds. */
   private zone = 0;
+  private zoneDef: ZoneDef = ZONES[0];
   private musicLevel = 0.5;
 
   unlock(): void {
@@ -154,9 +161,10 @@ export class Sound {
   }
 
   /** Follow the zone the hook is in: deeper = lower, slower, darker. */
-  setZone(index: number): void {
-    if (index === this.zone) return;
-    this.zone = Math.max(0, Math.min(ZONES.length - 1, index));
+  setZone(zone: ZoneDef, depth: number): void {
+    if (zone === this.zoneDef) return;
+    this.zoneDef = zone;
+    this.zone = Math.max(0, ZONES.filter((z) => z.top <= depth).length - 1);
     const ctx = this.ctx;
     if (ctx && this.ambFilter) this.ambFilter.frequency.setTargetAtTime(Math.max(120, 700 - this.zone * 85), ctx.currentTime, 1.5);
   }
@@ -218,7 +226,7 @@ export class Sound {
       this.stopTimer();
       return;
     }
-    const z = ZONES[this.zone].music;
+    const z = this.zoneDef.music;
     const eighth = 60 / z.tempo / 2;
     if (this.nextNoteTime < ctx.currentTime - 0.5) this.nextNoteTime = ctx.currentTime + 0.05;
     while (this.nextNoteTime < ctx.currentTime + 0.3) {
@@ -406,6 +414,26 @@ export class Sound {
       case 'sonar':
         this.tone(1500, t, 0.6, 'sine', 0.15, bus, 0.005);
         this.tone(1500, t + 0.45, 0.4, 'sine', 0.06, bus, 0.005);
+        break;
+      case 'treasure':
+        this.noiseBurst(t, 0.12, 0.2, 'bandpass', 500, 300);
+        for (let i = 0; i < 6; i++) this.tone(midiHz(86 + ((i * 5) % 12)), t + 0.08 + i * 0.055, 0.16, 'square', 0.03, bus);
+        break;
+      case 'pearl':
+        this.arp([88, 95, 100], t, 0.07, 'sine', 0.11, 0.6);
+        break;
+      case 'mapPiece':
+        this.noiseBurst(t, 0.2, 0.1, 'highpass', 2500, 5000);
+        this.arp([67, 72, 76, 79, 84], t + 0.08, 0.09, 'triangle', 0.15, 0.45);
+        break;
+      case 'ice':
+        this.tone(1900, t, 0.25, 'sine', 0.09, bus);
+        this.noiseBurst(t, 0.3, 0.1, 'highpass', 5000, 3000);
+        break;
+      case 'trick':
+        this.blip(t, 500, 0.12, bus);
+        this.blip(t + 0.09, 700, 0.12, bus);
+        this.blip(t + 0.18, 950, 0.12, bus);
         break;
       case 'bottom':
         this.tone(200, t, 0.3, 'triangle', 0.15, bus);

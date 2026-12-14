@@ -1,10 +1,9 @@
 import { Sound, type Sfx } from '../audio/Sound';
 import type { FishDef } from '../data/fish';
 import { RARITY, rarityRank, type Rarity } from '../data/rarity';
-import { ZONES } from '../data/zones';
 import type { DiveResult } from '../progress/save';
 import type { BoatLook } from '../render/boat';
-import { hsl } from '../render/color';
+import { hslHex } from '../render/color';
 import { Particles } from '../render/particles';
 import { Renderer, type Banner, type SafeArea } from '../render/Renderer';
 import { Dive, type DiveEvent, type FishInst } from './Dive';
@@ -75,6 +74,7 @@ export class GameEngine {
   private keyRight = false;
   private btnSteer = 0;
   private dragX: number | null = null;
+  private covered = false;
   private bot = false;
   private botState = createBot();
 
@@ -139,7 +139,7 @@ export class GameEngine {
     this.loadout = l;
     // Gear changes apply to the next dive; while waiting at the boat, rebuild it now.
     if (this.dive.mode === 'ready') this.dive = new Dive(l, this.dive.seed);
-    else this.dive.loadout = { ...l, maxDepthU: this.dive.loadout.maxDepthU, maxDepthM: this.dive.loadout.maxDepthM };
+    else this.dive.loadout = { ...l, maxDepthU: this.dive.loadout.maxDepthU, maxDepthM: this.dive.loadout.maxDepthM, world: this.dive.world };
   }
 
   setLook(look: BoatLook) {
@@ -152,6 +152,12 @@ export class GameEngine {
   }
 
   // ---- Modes -----------------------------------------------------------------------------
+
+  /** Sail somewhere else: the new loadout carries the place. */
+  sail(l: Loadout) {
+    this.loadout = l;
+    this.freshDive();
+  }
 
   showMenu() {
     this.mode = 'menu';
@@ -172,7 +178,7 @@ export class GameEngine {
     this.landedSent = false;
     this.cheer = 0;
     this.particles.clear();
-    this.sound.setZone(0);
+    this.sound.setZone(this.dive.world.zones[0], 0);
     this.botState = createBot();
   }
 
@@ -224,7 +230,7 @@ export class GameEngine {
     const d = this.dive;
     if (d.mode === 'ready') return null;
     const fish = d.hooked;
-    return { id: this.diveId, maxDepth: d.maxDepthM, catch: fish ? { speciesId: fish.def.id, depth: Math.max(1, Math.round(this.caughtDepth)) } : null };
+    return { id: this.diveId, maxDepth: d.maxDepthM, place: d.world.id, finds: d.finds, catch: fish ? { speciesId: fish.def.id, depth: Math.max(1, Math.round(this.caughtDepth)) } : null };
   }
 
   /** Dev helper: steer automatically towards the rarest fish below and hook it. */
@@ -347,7 +353,7 @@ export class GameEngine {
       const rate = RARITY[f.def.rarity].sparkles;
       if (rate <= 0 || f.y < this.camY - 1 || f.y > this.camY + r.viewH + 1) continue;
       if (Math.random() < rate * dt * (this.reducedMotion ? 0.4 : 1)) {
-        const col = f.def.rarity === 'mythical' ? hsl(this.time * 120 + Math.random() * 90, 100, 75) : RARITY[f.def.rarity].color;
+        const col = f.def.rarity === 'mythical' ? hslHex(this.time * 120 + Math.random() * 90, 100, 75) : RARITY[f.def.rarity].color;
         this.particles.sparkles(f.x + (Math.random() - 0.5) * f.def.length, f.y, 1, col, 0.3, 0.5);
       }
     }
@@ -374,6 +380,8 @@ export class GameEngine {
         const result: DiveResult = {
           id: this.diveId,
           maxDepth: d.maxDepthM,
+          place: d.world.id,
+          finds: d.finds,
           catch: fish && this.landedFish ? { speciesId: fish.id, depth: Math.max(1, Math.round(this.caughtDepth)) } : null,
         };
         this.emitPrompt(true);
@@ -381,7 +389,7 @@ export class GameEngine {
       }
     } else this.cheer = Math.max(0, this.cheer - dt);
 
-    this.sound.setZone(this.mode === 'dive' ? d.zoneIndex : 0);
+    this.sound.setZone(d.world.zones[this.mode === 'dive' ? d.zoneIndex : 0], this.mode === 'dive' ? d.depthM : 0);
     this.emitPrompt(false);
   }
 
@@ -395,14 +403,22 @@ export class GameEngine {
         this.particles.splash(d.hook.x, 0);
         break;
       case 'zone': {
-        const z = ZONES[ev.index];
+        const z = d.world.zones[ev.index];
         const first = !this.zonesSeen.has(z.id);
         this.banner = { title: z.name, sub: first ? '✨ New zone discovered! ✨' : z.tagline, color: z.accent, age: 0 };
         this.sound.play('zone');
         break;
       }
+      case 'treasure': {
+        const says = { chest: '★ Treasure chest!', clam: '★ You found a pearl!', bottle: '★ A message in a bottle!', map: '★ A piece of the map!' };
+        this.sound.play(ev.kind === 'chest' ? 'treasure' : ev.kind === 'map' ? 'mapPiece' : 'pearl');
+        this.toast = { text: says[ev.kind], age: 0 };
+        this.particles.sparkles(ev.x, ev.y, 22, ev.kind === 'clam' ? '#FFD6F0' : '#FFD25A', 0.9, 2);
+        this.particles.ring(ev.x, ev.y, 1.4, '#FFF6C2', 0.6);
+        break;
+      }
       case 'bump':
-        this.sound.play('bump');
+        this.sound.play(ev.ice ? 'ice' : 'bump');
         this.shake = 0.6;
         this.particles.puff(ev.x, ev.y, '#ffffff');
         this.particles.bubbles(ev.x, ev.y, 4);
@@ -471,7 +487,13 @@ export class GameEngine {
     });
   }
 
+  /** A full-screen panel is covering the sea: keep time going but don't draw. */
+  setCovered(covered: boolean) {
+    this.covered = covered;
+  }
+
   render() {
+    if (this.covered) return;
     const d = this.dive;
     this.renderer.draw({
       t: this.time,
