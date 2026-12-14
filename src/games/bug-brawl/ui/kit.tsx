@@ -88,30 +88,25 @@ export function ClassBadge({ cls, small }: { cls: ClassId; small?: boolean }) {
 }
 
 /** Stat bars, scaled against the strongest value any class has at the same level. */
-export function StatBars({ s, compare }: { s: Stats; compare?: Stats }) {
-  const rows: { label: string; v: number; max: number; color: string; cmp?: number }[] = [
-    { label: 'Health', v: s.hp, max: 1700 * (s.hp > 1700 ? s.hp / 1500 : 1), color: '#5CD65C', cmp: compare?.hp },
-    { label: 'Attack', v: s.atk, max: 30 * (s.atk > 30 ? s.atk / 25 : 1), color: '#FF7A5A', cmp: compare?.atk },
-    { label: 'Defence', v: s.def, max: 32 * (s.def > 32 ? s.def / 28 : 1), color: '#5AA8FF', cmp: compare?.def },
-    { label: 'Speed', v: s.speed, max: 7.5, color: '#FFC23A', cmp: compare?.speed },
-  ];
-  // keep the bars comparable: health/attack/defence share one scale per level
+export function StatBars({ s }: { s: Stats }) {
+  // health, attack and defence share one scale per level, so the bars can be compared
   const scale = Math.max(1, s.hp / 1700, s.atk / 30, s.def / 32);
+  const rows: [string, number, string][] = [
+    ['Health', s.hp / (1700 * scale), '#5CD65C'],
+    ['Attack', s.atk / (30 * scale), '#FF7A5A'],
+    ['Defence', s.def / (32 * scale), '#5AA8FF'],
+    ['Speed', s.speed / 7.5, '#FFC23A'],
+  ];
   return (
     <div className="bb-stats">
-      {rows.map((r) => {
-        const max = r.label === 'Speed' ? r.max : r.label === 'Health' ? 1700 * scale : r.label === 'Attack' ? 30 * scale : 32 * scale;
-        return (
-          <div className="bb-stat" key={r.label}>
-            <span className="bb-stat__label">{r.label}</span>
-            <div className="bb-stat__track">
-              <div className="bb-stat__fill" style={{ width: `${Math.min(100, (r.v / max) * 100)}%`, background: r.color }} />
-              {r.cmp !== undefined && r.cmp > r.v && <div className="bb-stat__gain" style={{ left: `${Math.min(100, (r.v / max) * 100)}%`, width: `${Math.min(100, ((r.cmp - r.v) / max) * 100)}%` }} />}
-            </div>
-            <span className="bb-stat__val">{r.label === 'Speed' ? r.v.toFixed(1) : Math.round(r.v)}</span>
+      {rows.map(([label, k, color]) => (
+        <div className="bb-stat" key={label}>
+          <span className="bb-stat__label">{label}</span>
+          <div className="bb-stat__track">
+            <div className="bb-stat__fill" style={{ width: `${Math.min(100, k * 100)}%`, background: color }} />
           </div>
-        );
-      })}
+        </div>
+      ))}
     </div>
   );
 }

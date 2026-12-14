@@ -101,6 +101,13 @@ export function BugBrawl({ sdk }: GameProps) {
     [tap],
   );
 
+  /** Where My Bugs goes back to: the menu, or the screen that asked to change bug. */
+  const [bugsFrom, setBugsFrom] = useState<ScreenId>('menu');
+  const openBugs = (from: ScreenId) => {
+    setBugsFrom(from);
+    go('bugs');
+  };
+
   // ---- Battles --------------------------------------------------------------------------------
 
   const startBattle = useCallback(
@@ -189,7 +196,6 @@ export function BugBrawl({ sdk }: GameProps) {
       const outcome: Outcome = {
         title: ['You win the derby!', 'Second place!', 'Third place!', 'Great rolling!'][place - 1],
         line: '',
-        mode: 'Dung Ball Derby',
         again: 'Race again',
         table: rows.map((r) => ({ name: r.racer.isPlayer ? 'You' : r.racer.name, you: r.racer.isPlayer, size: r.size, bonus: r.bonus, score: r.score })),
       };
@@ -277,7 +283,7 @@ export function BugBrawl({ sdk }: GameProps) {
             setModeOpen(null);
             go('modes');
           }}
-          onBugs={() => go('bugs')}
+          onBugs={() => openBugs('menu')}
           onTraining={() => go('training')}
           onWardrobe={() => {
             setWardrobeTab('wardrobe');
@@ -305,7 +311,7 @@ export function BugBrawl({ sdk }: GameProps) {
           }}
           onBack={() => go('menu')}
           onStart={startMode}
-          onChangeBug={() => go('bugs')}
+          onChangeBug={() => openBugs('modes')}
         />
       )}
       {screen === 'derby' && race && (
@@ -321,8 +327,18 @@ export function BugBrawl({ sdk }: GameProps) {
           onError={(e) => sdk.reportError(e)}
         />
       )}
-      {screen === 'map' && <MapScreen save={s} onBack={() => go('menu')} onFight={(b) => startBattle(b, null)} onChangeBug={() => go('bugs')} />}
-      {screen === 'bugs' && <BugsScreen save={s} onBack={() => go('menu')} onOpen={openBug} onChoose={chooseBug} />}
+      {screen === 'map' && <MapScreen save={s} onBack={() => go('menu')} onFight={(b) => startBattle(b, null)} onChangeBug={() => openBugs('map')} />}
+      {screen === 'bugs' && (
+        <BugsScreen
+          save={s}
+          onBack={() => go(bugsFrom)}
+          onOpen={openBug}
+          onChoose={(id) => {
+            chooseBug(id);
+            if (bugsFrom !== 'menu') setScreen(bugsFrom); // straight back to the fight they were setting up
+          }}
+        />
+      )}
       {screen === 'bug' && bugId && (
         <BugDetail
           save={s}
@@ -351,7 +367,7 @@ export function BugBrawl({ sdk }: GameProps) {
       )}
       {screen === 'wardrobe' && <WardrobeScreen save={s} tab={wardrobeTab} onTab={(t) => { tap(); setWardrobeTab(t); }} calm={calm} onBack={() => go('menu')} onBuy={onBuy} onEquip={onEquip} onSelect={(id) => commit(select(saveRef.current, id))} />}
       {screen === 'book' && <BookScreen save={s} focus={bookFocus} onBack={() => go('menu')} calm={calm} />}
-      {screen === 'training' && <TrainingScreen save={s} onBack={() => go('menu')} onStart={(pick) => startBattle(null, pick)} onChangeBug={() => go('bugs')} />}
+      {screen === 'training' && <TrainingScreen save={s} onBack={() => go('menu')} onStart={(pick) => startBattle(null, pick)} onChangeBug={() => openBugs('training')} />}
       {screen === 'settings' && (
         <SettingsScreen
           save={s}
@@ -398,7 +414,6 @@ export function BugBrawl({ sdk }: GameProps) {
           onRetry={() => result.battle.pick ? startMode(result.battle.pick) : startBattle(result.battle.def, result.battle.training, result.battle.meta.easier)}
           onEasier={() => startBattle(result.battle.def, result.battle.training, true)}
           onMap={() => go(result.battle.pick ? 'modes' : result.battle.def ? 'map' : 'training')}
-          onMenu={() => go('menu')}
           onTryBug={(id) => {
             commit(markSeen(select(saveRef.current, id), id));
             setBugId(id);
@@ -433,9 +448,9 @@ const HINTS: Record<ModePick['mode'], string | undefined> = {
 
 /** How a match, climb or buddy battle went, in friendly words. */
 function outcomeOf(pick: ModePick, sum: BattleResultSummary): Outcome {
-  if (pick.mode === 'versus') return { title: `Player ${sum.win ? 1 : 2} wins!`, kind: 'Great match, both of you!', line: `${shortName(pick.one)} and ${shortName(pick.two)} had a brilliant match.`, mode: 'Two Players:', species: sum.win ? pick.one : pick.two, again: 'Play again' };
-  if (pick.mode === 'climb') return { title: `Leaf ${sum.waves}!`, kind: sum.waves > 1 ? `You climbed past ${sum.waves - 1} ${sum.waves === 2 ? 'leaf' : 'leaves'}.` : 'Every climb starts with the first leaf.', line: 'Your bug slid all the way down for a rest. Wheee!', mode: 'Beanstalk Climb:', again: 'Climb again' };
-  return { title: sum.win ? 'Great teamwork!' : 'Nice try, buddies!', kind: sum.win ? undefined : 'Both bugs are having a rest. You still earned XP!', line: pick.mode === 'buddies' ? `Your ${shortName(pick.buddy)} earned XP too.` : '', mode: 'Bug Buddies:', again: sum.win ? 'Play again' : 'Try again' };
+  if (pick.mode === 'versus') return { title: `Player ${sum.win ? 1 : 2} wins!`, kind: 'Great match, both of you!', line: `${shortName(pick.one)} and ${shortName(pick.two)} had a brilliant match.`, species: sum.win ? pick.one : pick.two, again: 'Play again' };
+  if (pick.mode === 'climb') return { title: `Leaf ${sum.waves}!`, kind: sum.waves > 1 ? `You climbed past ${sum.waves - 1} ${sum.waves === 2 ? 'leaf' : 'leaves'}.` : 'Every climb starts with the first leaf.', line: 'Your bug slid all the way down for a rest. Wheee!', again: 'Climb again' };
+  return { title: sum.win ? 'Great teamwork!' : 'Nice try, buddies!', kind: sum.win ? undefined : 'Both bugs are having a rest. You still earned XP!', line: pick.mode === 'buddies' ? `Your ${shortName(pick.buddy)} earned XP too.` : '', again: sum.win ? 'Play again' : 'Try again' };
 }
 
 function shortName(species: string) {

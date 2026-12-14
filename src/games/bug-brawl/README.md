@@ -22,7 +22,7 @@ ever lost.
 | `progress/save.ts` | Per-child save, rewards, unlocks, shop, wardrobe, skills (pure functions) |
 | `render/` | Procedural insect art (`insectArt.ts`), cosmetics, arenas, renderer, battle runner |
 | `audio/Sound.ts` | Synthesised music and effects (no audio files) |
-| `ui/` | React screens |
+| `ui/` | React screens (`ui/Stage.tsx` is the shared "your bug against theirs" layout used before every fight) |
 
 ## Adding content
 

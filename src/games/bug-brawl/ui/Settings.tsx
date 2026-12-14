@@ -25,7 +25,7 @@ export function SettingsScreen({
   return (
     <Screen title="Settings" onBack={onBack} className="bb-settings">
       <div className="bb-panel bb-settings__list">
-        <Toggle label="Easy Mode" hint="Opponents hit softer and move slower, attacks are easier to land, and your bug slowly heals." on={save.easy} onChange={onEasy} />
+        <Toggle label="Easy Mode" hint="Gentler opponents, and your bug slowly heals." on={save.easy} onChange={onEasy} />
         <Toggle label="Music" on={save.musicOn && hubMusic} onChange={onMusic} disabled={!hubMusic} hint={hubMusic ? undefined : 'Music is turned off by a grown-up.'} />
         <Toggle label="Sound effects" on={save.soundOn && hubSound} onChange={onSound} disabled={!hubSound} hint={hubSound ? undefined : 'Sound is turned off by a grown-up.'} />
         <Btn kind="plain" icon="help" onClick={onHowTo}>
@@ -37,25 +37,29 @@ export function SettingsScreen({
 }
 
 export function AwardsScreen({ save, onBack }: { save: BugSave; onBack: () => void }) {
+  // the ones already won come first
+  const list = [...ACHIEVEMENTS].sort((a, b) => Number(save.achievements.includes(b.id)) - Number(save.achievements.includes(a.id)));
   return (
     <Screen title="Awards" subtitle={`${save.achievements.length} of ${ACHIEVEMENTS.length} earned`} onBack={onBack} className="bb-awards">
       <div className="bb-awardgrid">
-        {ACHIEVEMENTS.map((a) => {
+        {list.map((a) => {
           const got = save.achievements.includes(a.id);
           return (
             <div key={a.id} className={`bb-award${got ? ' is-got' : ''}`}>
               <span className="bb-award__icon">
-                <Icon name={got ? a.icon : 'lock'} size={26} />
+                <Icon name={a.icon} size={28} />
               </span>
               <span className="bb-award__text">
                 <b>{a.name}</b>
                 <small>{a.description}</small>
-                <small className="bb-award__prize">
-                  <TokenIcon size={14} /> {a.tokens}
-                  {a.xp > 0 && ` · ${a.xp} XP`}
-                </small>
               </span>
-              {got && <Icon name="check" size={20} className="bb-award__check" />}
+              {got ? (
+                <Icon name="check" size={24} className="bb-award__check" />
+              ) : (
+                <span className="bb-award__prize" aria-label={`Prize: ${a.tokens} Battle Tokens`}>
+                  <TokenIcon size={18} /> {a.tokens}
+                </span>
+              )}
             </div>
           );
         })}
@@ -73,40 +77,40 @@ export function HowToPlay({ onClose }: { onClose: () => void }) {
           <div>
             <span className="bb-howto__pic bb-howto__pic--stick" />
             <b>Move</b>
-            <small>Drag on the left side of the screen (or WASD / arrow keys).</small>
+            <small>Drag on the left side (or use the arrow keys).</small>
           </div>
           <div>
             <span className="bb-howto__pic">
               <Icon name="power" size={26} />
             </span>
             <b>Attack</b>
-            <small>Tap the big button (Space). Three taps make a combo! Hold it for a heavy attack.</small>
+            <small>Tap the big button (or Space). Hold it for a big hit!</small>
           </div>
           <div>
             <span className="bb-howto__pic">
               <Icon name="dash" size={26} />
             </span>
             <b>Dodge</b>
-            <small>Zip out of the way (Shift). Beetles brace in their shell instead.</small>
+            <small>Zip out of the way (or Shift).</small>
           </div>
           <div>
             <span className="bb-howto__pic">
               <Icon name="sparkle" size={26} />
             </span>
             <b>Specials</b>
-            <small>Your bug learns special moves as it levels up (Q, E and R).</small>
+            <small>Your bug learns these as it grows (Q, E and R).</small>
           </div>
           <div>
             <span className="bb-howto__pic bb-howto__pic--warn">!</span>
             <b>Watch out!</b>
-            <small>A red circle or arrow on the ground means a big attack is coming. Move out of it!</small>
+            <small>Red on the ground? Move out of it!</small>
           </div>
           <div>
             <span className="bb-howto__pic">
               <Icon name="heart" size={26} />
             </span>
             <b>No worries</b>
-            <small>If your bug gets dizzy, it just rests. You never lose bugs, levels or tokens.</small>
+            <small>A dizzy bug just has a rest. You never lose anything!</small>
           </div>
         </div>
         <div className="bb-modal__actions">

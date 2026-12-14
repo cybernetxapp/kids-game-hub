@@ -1,13 +1,10 @@
 import { useState } from 'react';
-import { abilityById } from '../data/abilities';
 import { CLASSES } from '../data/classes';
-import { OPPONENTS } from '../data/opponents';
 import { PLAYABLE, SPECIES, SPECIES_BY_ID, type SpeciesDef } from '../data/species';
-import { insectStats, opponentStats } from '../engine/rules';
-import { unlockDescription, type BugSave } from '../progress/save';
+import type { BugSave } from '../progress/save';
 import { InsectPic } from './art';
 import { Icon } from './icons';
-import { AbilityIcon, ClassBadge, RarityBadge, Screen, StatBars } from './kit';
+import { Screen } from './kit';
 
 type Tab = 'mine' | 'opponents' | 'champions';
 
@@ -43,9 +40,8 @@ export function BookScreen({ save, focus, onBack, calm }: { save: BugSave; focus
           const k = known(save, sp);
           return (
             <button key={sp.id} type="button" className={`bb-bookcard${k ? '' : ' is-unknown'}${sp.champion ? ' is-champ' : ''}`} onClick={() => k && setOpen(sp.id)} aria-label={k ? sp.name : 'Undiscovered bug'} disabled={!k}>
-              <InsectPic species={sp.id} size={110} height={70} silhouette={k ? undefined : '#3A3456'} />
+              <InsectPic species={sp.id} size={120} height={84} silhouette={k ? undefined : '#3A3456'} fit />
               <span className="bb-bookcard__name">{k ? sp.name : '???'}</span>
-              {k ? <RarityBadge rarity={sp.rarity} /> : <span className="bb-bookcard__hint">{sp.playable ? 'Unlock to discover' : 'Meet it in battle'}</span>}
             </button>
           );
         })}
@@ -56,47 +52,21 @@ export function BookScreen({ save, focus, onBack, calm }: { save: BugSave; focus
 }
 
 function Entry({ sp, save, calm, onClose }: { sp: SpeciesDef; save: BugSave; calm: boolean; onClose: () => void }) {
-  const cls = CLASSES[sp.cls];
-  const opp = OPPONENTS.find((o) => o.species === sp.id && o.personality !== 'dummy');
-  const stats = sp.playable ? insectStats(sp, 1) : opp ? opponentStats(opp, sp, 1) : cls.base;
-  const signature = sp.playable ? abilityById(sp.playable.special1) : opp?.abilities[0] ? abilityById(opp.abilities[opp.abilities.length > 1 ? 1 : 0]) : null;
-  const rec = save.insects[sp.id];
   return (
     <div className="bb-modal bb-modal--entry" role="dialog" aria-modal="true" aria-label={sp.name}>
       <div className="bb-entry">
         <button type="button" className="bb-round bb-entry__close" onClick={onClose} aria-label="Close">
           <Icon name="close" />
         </button>
-        <div className="bb-entry__left" style={{ ['--c' as string]: cls.light }}>
-          <InsectPic species={sp.id} size={250} height={170} animate={!calm} look={rec?.look} />
-          <div className="bb-entry__badges">
-            <ClassBadge cls={sp.cls} small />
-            <RarityBadge rarity={sp.rarity} />
-          </div>
-          <StatBars s={stats} />
-          <small className="bb-note">{sp.playable ? 'Base stats at level 1' : 'Stats at level 1'}</small>
+        <div className="bb-entry__left" style={{ ['--c' as string]: CLASSES[sp.cls].light }}>
+          <InsectPic species={sp.id} size={300} height={220} animate={!calm} look={save.insects[sp.id]?.look} fit />
         </div>
         <div className="bb-entry__right">
           <h3 className="bb-entry__name">{sp.name}</h3>
           <p className="bb-entry__sci">
-            <i>{sp.sci}</i> · {sp.kind}
+            <i>{sp.sci}</i>
           </p>
-          <p className="bb-entry__order">{sp.order}</p>
-          <p className="bb-entry__desc">{sp.description}</p>
-          {signature && (
-            <div className="bb-entry__sig">
-              <AbilityIcon icon={signature.icon} color={sp.playable?.fxColor ?? cls.color} size={36} />
-              <span>
-                <b>Signature move: {signature.name}</b>
-                <small>{signature.description}</small>
-              </span>
-            </div>
-          )}
-          {sp.playable && (
-            <p className="bb-entry__unlock">
-              <Icon name={rec ? 'check' : 'lock'} size={16} /> {rec ? 'On your team!' : unlockDescription(sp.playable.unlock)} {rec && <span className="bb-note">How it joined: {unlockDescription(sp.playable.unlock)}</span>}
-            </p>
-          )}
+          <p>{sp.description}</p>
           <h4 className="bb-entry__facts">
             <Icon name="sparkle" size={18} /> Real bug facts
           </h4>

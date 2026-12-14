@@ -18,7 +18,6 @@ export interface Outcome {
   kind?: string;
   /** The small line above the rewards. */
   line: string;
-  mode: string;
   /** Who to show (defaults to the child's own bug). */
   species?: string;
   /** Derby scores, best first. */
@@ -39,7 +38,6 @@ export function ResultsScreen({
   onRetry,
   onEasier,
   onMap,
-  onMenu,
   onTryBug,
   onBook,
 }: {
@@ -56,7 +54,6 @@ export function ResultsScreen({
   onRetry: () => void;
   onEasier: () => void;
   onMap: () => void;
-  onMenu: () => void;
   onTryBug: (id: string) => void;
   onBook: (id: string) => void;
 }) {
@@ -119,12 +116,11 @@ export function ResultsScreen({
           ) : outcome?.kind ? null : (
             <p className="bb-results__kind">Your {sp.name} got a bit dizzy and went for a rest. Nothing is lost. You still earned XP!</p>
           )}
-          <InsectPic species={hero} size={250} height={170} animate={!calm} look={save.insects[hero]?.look} pose={(t) => (happy ? { victory: t } : { dizzy: true })} />
+          <InsectPic species={hero} size={250} height={170} animate={!calm} look={save.insects[hero]?.look} pose={(t) => (happy ? { victory: t } : { dizzy: true })} fit />
           <div className="bb-results__lvl">
             <span className="bb-lvlnum">Lv {r.levelAfter}</span>
             <div>
               <Bar value={r.levelAfter >= MAX_LEVEL ? 1 : r.xpInto * count} max={r.levelAfter >= MAX_LEVEL ? 1 : r.xpNeed} color="#8A5AE0" label="Experience" />
-              <small>{r.levelAfter >= MAX_LEVEL ? 'Max level!' : `${r.xpInto} / ${r.xpNeed} XP`}</small>
             </div>
           </div>
         </div>
@@ -143,44 +139,29 @@ export function ResultsScreen({
               ))}
             </ol>
           )}
-          {outcome && !outcome.table && (
+          {outcome && !outcome.table && outcome.line && (
             <p className="bb-results__line">
-              <b>{outcome.mode}</b> {outcome.line}
+              {outcome.line}
             </p>
           )}
           {!outcome && (<div className="bb-results__vs">
-            <InsectPic species={mainFoe.species} size={70} height={46} flip pose={() => ({ dizzy: r.win })} />
+            <InsectPic species={mainFoe.species} size={90} height={62} flip pose={() => ({ dizzy: r.win })} />
             <span>
               {r.win ? 'Beat' : 'Fought'} <b>{foes.length > 1 ? `${foes.length} opponents` : mainFoe.name}</b>
-              {def ? <small>{def.name}</small> : <small>Training</small>}
             </span>
           </div>)}
-          <ul className="bb-rewards">
-            <li className="bb-rewards__total">
-              <Icon name="xp" size={22} /> <b>+{Math.round(r.xp * count)} XP</b>
-            </li>
-            {r.xpParts.map((p, i) => (
-              <li key={`x${i}`}>
-                <span>{p.label}</span>
-                <span>+{p.amount}</span>
-              </li>
-            ))}
-            {r.teamXp > 0 && Object.keys(save.insects).length > 1 && (
-              <li className="bb-rewards__team">
-                <span>Your other bugs trained too</span>
-                <span>+{r.teamXp} each</span>
-              </li>
-            )}
-            <li className="bb-rewards__total">
-              <TokenIcon size={22} /> <b>+{Math.round(r.tokens * count)} Battle Tokens</b>
-            </li>
-            {r.tokenParts.map((p, i) => (
-              <li key={`t${i}`}>
-                <span>{p.label}</span>
-                <span>+{p.amount}</span>
-              </li>
-            ))}
-          </ul>
+          <div className="bb-rewards">
+            <div className="bb-rewards__xp">
+              <Icon name="xp" size={34} />
+              <b>+{Math.round(r.xp * count)}</b>
+              <small>XP</small>
+            </div>
+            <div className="bb-rewards__tokens">
+              <TokenIcon size={34} />
+              <b>+{Math.round(r.tokens * count)}</b>
+              <small>Battle Tokens</small>
+            </div>
+          </div>
           {(r.discovered.length > 0 || r.newCosmetics.length > 0 || r.achievements.length > 0 || r.bossBeaten) && (
             <div className="bb-unlocks">
               {r.discovered.map((id) => (
@@ -234,19 +215,16 @@ export function ResultsScreen({
             )}
             {!r.win && def && (
               <Btn kind="blue" icon="training" onClick={onEasier}>
-                Easier practice
+                Practice
               </Btn>
             )}
-            {!outcome && r.win && (
-              <Btn kind="plain" icon="retry" onClick={onRetry}>
+            {!outcome && r.win && !next && (
+              <Btn kind="go" icon="retry" onClick={onRetry}>
                 Fight again
               </Btn>
             )}
             <Btn kind="plain" icon={outcome ? 'two' : 'map'} onClick={onMap}>
               {outcome ? 'More games' : def ? 'Map' : 'Training'}
-            </Btn>
-            <Btn kind="soft" onClick={onMenu} label="Main menu">
-              <Icon name="back" size={18} /> Menu
             </Btn>
           </div>
         </div>
@@ -265,7 +243,7 @@ function CelebrationOverlay({ o, insect, save, calm, onDone, onTry }: { o: Overl
         <div className="bb-celebrate__card">
           <p className="bb-celebrate__kicker">Level up!</p>
           <h2 className="bb-celebrate__big">Level {o.level}</h2>
-          <InsectPic species={insect} size={220} height={140} animate={!calm} look={save.insects[insect]?.look} pose={(t) => ({ victory: t })} />
+          <InsectPic species={insect} size={220} height={140} animate={!calm} look={save.insects[insect]?.look} pose={(t) => ({ victory: t })} fit />
           <p>
             Your <b>{sp.name}</b> got stronger!
           </p>
@@ -320,7 +298,7 @@ function CelebrationOverlay({ o, insect, save, calm, onDone, onTry }: { o: Overl
           <RarityBadge rarity={sp.rarity} />
           <span className="bb-lvlnum bb-lvlnum--small">Lv {save.insects[o.id]?.level ?? 1}</span>
         </div>
-        <InsectPic species={o.id} size={240} height={150} animate={!calm} />
+        <InsectPic species={o.id} size={240} height={150} animate={!calm} fit />
         <p>{sp.description}</p>
         <div className="bb-celebrate__fact">
           <b>Did you know?</b> {sp.facts[0]}

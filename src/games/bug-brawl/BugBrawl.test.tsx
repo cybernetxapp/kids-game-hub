@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { createMockSdk, validateGameDefinition } from '@game-sdk';
 import { BugBrawl } from './BugBrawl';
 import config from './game.config';
+import { battlesInTier } from './data/campaign';
 import { PLAYABLE } from './data/species';
 import { defaultSave, type BugSave } from './progress/save';
 import type { BattleRunner } from './render/BattleRunner';
@@ -74,6 +75,21 @@ describe('Bug Brawl', () => {
     expect(screen.getByRole('application', { name: /Move your bug/ })).toBeInTheDocument();
     // level 1: no specials yet
     expect(screen.queryByRole('button', { name: /Mud Ball/ })).toBeNull();
+    expect(mock.errors).toEqual([]);
+  });
+
+  it('shows one tier at a time on the fight screen, and can go back to an old one', () => {
+    const cleared = Object.fromEntries(battlesInTier(1).map((b) => [b.id, 2]));
+    const { mock } = setup({ tutorialDone: true, cleared });
+    fireEvent.click(screen.getByRole('button', { name: /^Play/ }));
+    expect(screen.getByRole('heading', { name: /Garden Fighter/ })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /Backyard Rookie/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Next tier (locked)' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Tier before' }));
+    expect(screen.getByRole('heading', { name: /Backyard Rookie/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Fight again/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Next tier' }));
+    expect(screen.getByRole('button', { name: /^Fight!/ })).toBeInTheDocument();
     expect(mock.errors).toEqual([]);
   });
 
@@ -192,6 +208,21 @@ describe('Bug Brawl', () => {
     expect(screen.getByText(/Unlocks at level 3/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: /Skills/ }));
     expect(screen.getAllByRole('button', { name: /Thick Shell|Spiky Shell/ })[0]).toBeDisabled();
+  });
+
+  it('goes back to the fight after changing bug', () => {
+    setup();
+    const title = (name: string) => expect(screen.getByRole('heading', { name })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Play/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Change bug/ }));
+    title('My Bugs');
+    fireEvent.click(screen.getByRole('button', { name: /^Back/ }));
+    title('Championship');
+    fireEvent.click(screen.getByRole('button', { name: /^Back/ }));
+    // opened from the menu, My Bugs goes back to the menu
+    fireEvent.click(screen.getByRole('button', { name: /^My Bugs/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Back/ }));
+    title('Bug Brawl: Backyard Champions');
   });
 
   it('has a Bug Book with silhouettes and real facts', () => {

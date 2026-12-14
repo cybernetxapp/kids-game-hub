@@ -6,12 +6,14 @@ import { hsl } from '../render/color';
 import { star } from '../render/cosmeticArt';
 import { artHeight, drawInsect, IDLE } from '../render/insectArt';
 import type { BugSave } from '../progress/save';
-import { ArtCanvas, InsectPic } from './art';
+import { ArtCanvas, InsectPic, insectBox } from './art';
 import { Icon } from './icons';
 import { Btn, Confirm, Screen, Tokens } from './kit';
 
 const PLAN_NAMES: Record<BodyPlan, string> = { beetle: 'beetles', mantis: 'mantises', odonata: 'dragonflies', bee: 'bees', ant: 'ants', hopper: 'grasshoppers' };
 const SLOT_ICON: Record<CosmeticSlot, string> = { paint: 'paint', wings: 'wing', pattern: 'sparkle', head: 'hat', neck: 'heart', back: 'shield', trail: 'sparkle', hits: 'bolt', victory: 'trophy', entrance: 'play', banner: 'flag', nameplate: 'star' };
+/** One-word names for the tabs (the full name is read out). */
+const SLOT_SHORT: Record<CosmeticSlot, string> = { paint: 'Colour', wings: 'Wings', pattern: 'Pattern', head: 'Hats', neck: 'Collars', back: 'Capes', trail: 'Trails', hits: 'Sparkles', victory: 'Cheer', entrance: 'Entrance', banner: 'Banner', nameplate: 'Name' };
 const PREVIEW_ON_BUG = new Set<CosmeticSlot>(['paint', 'wings', 'pattern', 'head', 'neck', 'back']);
 
 export function WardrobeScreen({
@@ -35,7 +37,7 @@ export function WardrobeScreen({
 }) {
   const owned = PLAYABLE.filter((p) => save.insects[p.id]);
   const [insect, setInsect] = useState(save.selected);
-  const [slot, setSlot] = useState<CosmeticSlot>('head');
+  const [pickedSlot, setSlot] = useState<CosmeticSlot>('head');
   const [preview, setPreview] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<CosmeticDef | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
@@ -50,6 +52,9 @@ export function WardrobeScreen({
     return l;
   }, [rec.look, previewItem, plan]);
 
+  // in My stuff, only show the kinds of things this child has
+  const slots = tab === 'shop' ? SLOTS : SLOTS.filter((x) => COSMETICS.some((c) => c.slot === x.id && save.owned.includes(c.id)));
+  const slot = slots.some((x) => x.id === pickedSlot) ? pickedSlot : (slots[0]?.id ?? 'head');
   const items = COSMETICS.filter((c) => c.slot === slot && (tab === 'shop' ? !save.owned.includes(c.id) : save.owned.includes(c.id)));
   const switchInsect = (dir: number) => {
     const i = owned.findIndex((p) => p.id === insect);
@@ -81,17 +86,14 @@ export function WardrobeScreen({
     }
   };
 
-  const slotCount = (s: CosmeticSlot) => COSMETICS.filter((c) => c.slot === s && (tab === 'shop' ? !save.owned.includes(c.id) && c.unlock.type === 'shop' : save.owned.includes(c.id))).length;
-
   return (
-    <Screen title={tab === 'shop' ? 'Battle Shop' : 'Dress Up'} subtitle="Looks only — cosmetics never change how strong a bug is." onBack={onBack} className="bb-wardrobe" right={<Tokens n={save.tokens} big />}>
-      <div className="bb-wardrobe__wrap">
-        <div className="bb-wardrobe__stage">
+    <Screen title={tab === 'shop' ? 'Battle Shop' : 'Dress Up'} onBack={onBack} className="bb-wardrobe" right={<Tokens n={save.tokens} big />}>
+      <div className="bb-two">
+        <div className="bb-two__left bb-wardrobe__stage">
           <div className="bb-wardrobe__switch">
             <button type="button" className="bb-round" onClick={() => switchInsect(-1)} aria-label="Previous bug" disabled={owned.length < 2}>
               <Icon name="back" />
             </button>
-            <b>{sp.name}</b>
             <button type="button" className="bb-round" onClick={() => switchInsect(1)} aria-label="Next bug" disabled={owned.length < 2}>
               <Icon name="back" style={{ transform: 'scaleX(-1)' }} />
             </button>
@@ -116,11 +118,11 @@ export function WardrobeScreen({
                   </p>
                 )
               ) : null}
-              {tab === 'shop' && previewPrice !== null && fitsPlan(previewItem, plan) && save.tokens < previewPrice && <p className="bb-note">You need {previewPrice - save.tokens} more tokens. Win battles to earn more!</p>}
+              {tab === 'shop' && previewPrice !== null && fitsPlan(previewItem, plan) && save.tokens < previewPrice && <p className="bb-note">You need {previewPrice - save.tokens} more tokens. Win battles to get some!</p>}
             </div>
           )}
         </div>
-        <div className="bb-wardrobe__shelf">
+        <div className="bb-two__right">
           <div className="bb-tabs" role="tablist">
             <button type="button" role="tab" aria-selected={tab === 'wardrobe'} className={`bb-tab${tab === 'wardrobe' ? ' is-on' : ''}`} onClick={() => { setPreview(null); onTab('wardrobe'); }}>
               <Icon name="hat" size={18} /> My stuff
@@ -130,16 +132,15 @@ export function WardrobeScreen({
             </button>
           </div>
           <div className="bb-slots" role="tablist" aria-label="Kind of cosmetic">
-            {SLOTS.map((s) => (
-              <button key={s.id} type="button" role="tab" aria-selected={slot === s.id} className={`bb-slot${slot === s.id ? ' is-on' : ''}`} onClick={() => { setSlot(s.id); setPreview(null); }}>
-                <Icon name={SLOT_ICON[s.id]} size={16} />
-                {s.name}
-                <small>{slotCount(s.id)}</small>
+            {slots.map((s) => (
+              <button key={s.id} type="button" role="tab" aria-selected={slot === s.id} className={`bb-slot${slot === s.id ? ' is-on' : ''}`} aria-label={s.name} onClick={() => { setSlot(s.id); setPreview(null); }}>
+                <Icon name={SLOT_ICON[s.id]} size={24} />
+                {SLOT_SHORT[s.id]}
               </button>
             ))}
           </div>
           <div className="bb-items">
-            {tab === 'wardrobe' && (
+            {tab === 'wardrobe' && slots.length > 0 && (
               <button type="button" className={`bb-item${!rec.look[slot] ? ' is-on' : ''}`} onClick={() => onEquip(insect, slot, null)} aria-pressed={!rec.look[slot]}>
                 <span className="bb-item__swatch bb-item__swatch--none">
                   <Icon name="close" size={26} />
@@ -147,7 +148,17 @@ export function WardrobeScreen({
                 <span className="bb-item__name">None</span>
               </button>
             )}
-            {items.length === 0 && <p className="bb-note">{tab === 'wardrobe' ? 'Nothing here yet. Visit the Shop or win battles to earn more!' : 'You own everything of this kind. Amazing!'}</p>}
+            {items.length === 0 &&
+              (tab === 'shop' ? (
+                <p className="bb-empty">You have all of these. Amazing!</p>
+              ) : (
+                <div className="bb-empty">
+                  <p>Nothing to wear yet!</p>
+                  <Btn kind="gold" icon="shop" onClick={() => onTab('shop')}>
+                    Go to the Shop
+                  </Btn>
+                </div>
+              ))}
             {items.map((c) => {
               const fits = fitsPlan(c, plan);
               const on = rec.look[c.slot] === c.id;
@@ -188,7 +199,7 @@ function earnText(c: CosmeticDef): string {
 }
 
 function ItemSwatch({ c, species, fits }: { c: CosmeticDef; species: string; fits: boolean }) {
-  if (PREVIEW_ON_BUG.has(c.slot) && fits) return <InsectPic species={species} size={88} height={58} look={{ [c.slot]: c.id }} className="bb-item__pic" />;
+  if (PREVIEW_ON_BUG.has(c.slot) && fits) return <InsectPic species={species} size={88} height={62} look={{ [c.slot]: c.id }} className="bb-item__pic" fit />;
   const bg = c.colors.length > 2 ? `linear-gradient(135deg, ${c.colors.join(', ')})` : `linear-gradient(135deg, ${c.colors[0]}, ${c.colors[1] ?? c.colors[0]})`;
   return (
     <span className="bb-item__swatch" style={{ background: bg }}>
@@ -231,8 +242,13 @@ function Preview({ species, look, slot, calm }: { species: string; look: Look; s
   const showEntrance = slot === 'entrance';
   const draw = (ctx: CanvasRenderingContext2D, w: number, h: number, t: number) => {
     const ah = artHeight(sp.art);
-    const s = Math.min((w * 0.7) / 125, (h * 0.66) / ah);
-    const gx = w / 2;
+    let s = Math.min((w * 0.7) / 125, (h * 0.66) / ah);
+    let gx = w / 2;
+    const box = insectBox(species, look);
+    if (box) {
+      s = Math.min(s, (w * 0.88) / (box.right - box.left), (h * 0.78) / -box.top);
+      gx -= ((box.left + box.right) / 2) * s;
+    }
     const gy = h * 0.86;
     ctx.fillStyle = 'rgba(0,0,0,0.15)';
     ctx.beginPath();

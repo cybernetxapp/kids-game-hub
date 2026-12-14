@@ -11,6 +11,7 @@
   --card: #fffdf4;
   --card2: #f3f7e8;
   --line: rgba(35, 48, 31, 0.12);
+  --tier: var(--go);
   --pad-top: calc(env(safe-area-inset-top, 0px) + 10px);
   --pad-right: calc(env(safe-area-inset-right, 0px) + 12px);
   --pad-bottom: calc(env(safe-area-inset-bottom, 0px) + 10px);
@@ -286,10 +287,6 @@
   color: var(--ink2);
   font-size: 0.88rem;
 }
-.bug-brawl .bb-h3 {
-  margin: 10px 0 6px;
-  font-size: 1.05rem;
-}
 .bug-brawl .bb-dot {
   display: inline-block;
   width: 9px;
@@ -500,9 +497,17 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 1.05fr 1fr;
-  gap: 16px;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
   align-items: center;
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+}
+.bug-brawl .bb-menu__right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 .bug-brawl .bb-menu__hero {
   display: flex;
@@ -619,7 +624,8 @@
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  min-height: 74px;
+  justify-content: center;
+  min-height: 92px;
   padding: 8px 4px;
   border: 0;
   border-radius: 18px;
@@ -646,259 +652,220 @@
   position: absolute;
   top: 6px;
   right: 8px;
-  font-size: 0.72rem;
+  font-size: 0.78rem;
   color: var(--ink2);
 }
 .bug-brawl .bb-tile .bb-new {
   top: -6px;
   right: -4px;
 }
-.bug-brawl .bb-menu__settings {
-  align-self: flex-start;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 44px;
-  padding: 4px 14px;
-  border: 0;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.75);
-  font-weight: 800;
-  cursor: pointer;
-}
 
-/* ---- Championship map ------------------------------------------------------------------ */
-.bug-brawl .bb-map__wrap {
-  display: grid;
-  grid-template-columns: 1fr minmax(260px, 0.75fr);
-  grid-template-rows: minmax(0, 1fr);
-  gap: 12px;
-  height: 100%;
-  min-height: 0;
-}
-.bug-brawl .bb-map .bb-screen__body {
-  overflow: hidden;
-}
-.bug-brawl .bb-map__tiers {
+/* ---- Championship: choose a fight -------------------------------------------------------- */
+.bug-brawl .bb-setup__wrap {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  overflow-y: auto;
-  touch-action: pan-y;
-  padding: 2px 4px 14px 2px;
+  justify-content: center;
+  gap: 14px;
+  width: 100%;
+  max-width: 1040px;
+  height: 100%;
   min-height: 0;
-  max-height: 100%;
-  -webkit-overflow-scrolling: touch;
-  overscroll-behavior: contain;
+  margin: 0 auto;
 }
-.bug-brawl .bb-tier {
-  padding: 10px 12px 12px;
-  border-radius: 22px;
-  background: var(--card);
-  border-left: 8px solid var(--tier);
-  box-shadow: 0 4px 0 rgba(35, 48, 31, 0.12);
+.bug-brawl .bb-setup .bb-screen__body {
+  overflow: hidden;
 }
-.bug-brawl .bb-tier.is-locked {
-  background: rgba(255, 255, 255, 0.55);
-  filter: grayscale(0.6);
-}
-.bug-brawl .bb-tier__head {
+.bug-brawl .bb-topnav {
+  flex: none;
   display: flex;
   align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+/* the tier sits in the middle of the top bar (and at its right end on small screens) */
+.bug-brawl .bb-setup .bb-screen__head {
+  position: relative;
+}
+@media (min-width: 1280px) {
+  .bug-brawl .bb-setup .bb-screen__right {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+}
+.bug-brawl .bb-topnav h3 {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   gap: 10px;
+  min-width: min(340px, 55vw);
+  font-size: 1.5rem;
+  font-weight: 900;
 }
-.bug-brawl .bb-tier__head h3 {
-  font-size: 1.05rem;
-}
-.bug-brawl .bb-tier__head p {
-  font-size: 0.8rem;
-  color: var(--ink2);
-}
-.bug-brawl .bb-tier__head > div {
-  flex: 1;
-}
-.bug-brawl .bb-tier__num {
+.bug-brawl .bb-topnav h3 span {
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: 38px;
+  height: 38px;
   border-radius: 50%;
   background: var(--tier);
   color: #fff;
-  font-weight: 900;
-  font-size: 1.1rem;
+  font-size: 1.2rem;
 }
-.bug-brawl .bb-tier__path {
-  display: flex;
+.bug-brawl .bb-topnav .bb-round:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.bug-brawl .bb-topnav__next:not(:disabled) svg {
+  transform: scaleX(-1);
+}
+.bug-brawl .bb-duel {
+  flex: 0 1 480px;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 0;
-  margin-top: 8px;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 28px;
+  background: linear-gradient(180deg, var(--sky) 0 58%, var(--arena) 58%);
+  box-shadow: 0 6px 0 rgba(35, 48, 31, 0.15);
 }
-.bug-brawl .bb-node-wrap {
-  display: flex;
-  align-items: center;
+.bug-brawl .bb-duel--boss {
+  outline: 5px solid #ffc23a;
+  outline-offset: -5px;
 }
-.bug-brawl .bb-node-link {
-  width: 14px;
-  height: 6px;
-  border-radius: 3px;
-  background: rgba(35, 48, 31, 0.18);
-}
-.bug-brawl .bb-node-link.is-open {
-  background: var(--tier);
-}
-.bug-brawl .bb-node {
-  position: relative;
+.bug-brawl .bb-duel__side {
   display: flex;
   flex-direction: column;
   align-items: center;
-  width: 70px;
-  min-height: 70px;
-  padding: 4px 2px 2px;
-  border: 3px solid transparent;
-  border-radius: 18px;
-  background: #fff;
-  box-shadow: 0 3px 0 #c8d4b8;
+  justify-content: flex-end;
+  gap: 6px;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: center;
+}
+.bug-brawl button.bb-duel__side {
   cursor: pointer;
 }
+.bug-brawl .bb-fitpic {
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.bug-brawl .bb-fitpic canvas {
+  width: auto !important;
+  height: auto !important;
+  min-width: 0;
+  max-width: 84%;
+  max-height: 100%;
+  object-fit: contain;
+}
+.bug-brawl .bb-fitpic[data-count='2'] canvas {
+  max-width: 50%;
+}
+.bug-brawl .bb-fitpic[data-count='3'] canvas {
+  max-width: 34%;
+}
+.bug-brawl .bb-duel__side > b {
+  max-width: 100%;
+  padding: 2px 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  font-size: 1.1rem;
+  font-weight: 900;
+}
+.bug-brawl .bb-duel__change,
+.bug-brawl .bb-duel__note {
+  padding: 2px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.7);
+  color: var(--ink);
+  font-size: 0.9rem;
+  font-weight: 800;
+}
+.bug-brawl .bb-duel__change {
+  background: #ffe066;
+}
+.bug-brawl .bb-duel__vs {
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  background: #fff;
+  color: #c23a2a;
+  font-size: 1.4rem;
+  font-weight: 900;
+  box-shadow: 0 4px 0 rgba(35, 48, 31, 0.2);
+}
+.bug-brawl .bb-setup__tip {
+  flex: none;
+  text-align: center;
+  font-weight: 800;
+}
+.bug-brawl .bb-setup__tip.is-tough {
+  color: #a52c1e;
+}
+.bug-brawl .bb-setup__foot {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.bug-brawl .bb-setup__path {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+.bug-brawl .bb-node {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 76px;
+  min-width: 0;
+  height: 68px;
+  padding: 2px;
+  border: 4px solid transparent;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 3px 0 rgba(35, 48, 31, 0.18);
+  cursor: pointer;
+}
+.bug-brawl .bb-node canvas {
+  max-width: 100%;
+}
 .bug-brawl .bb-node--boss {
-  width: 86px;
   background: linear-gradient(180deg, #fff6d8, #ffe6a0);
-  box-shadow: 0 3px 0 #e0b040;
 }
 .bug-brawl .bb-node.is-selected {
   border-color: var(--tier);
-  transform: translateY(-2px);
 }
-.bug-brawl .bb-node.is-current::after {
-  content: '';
-  position: absolute;
-  inset: -7px;
-  border-radius: 22px;
-  border: 3px dashed var(--tier);
-  animation: bb-spin 8s linear infinite;
-  pointer-events: none;
-}
-.bug-brawl[data-calm='true'] .bb-node.is-current::after {
-  animation: none;
-}
-@keyframes bb-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-.bug-brawl .bb-node.is-locked {
-  background: #e8ecdf;
-  color: #9aa490;
+.bug-brawl .bb-node:disabled {
+  background: rgba(255, 255, 255, 0.45);
+  color: rgba(35, 48, 31, 0.45);
   box-shadow: none;
-}
-.bug-brawl .bb-node__pic {
-  display: grid;
-  place-items: center;
-  min-height: 40px;
+  cursor: default;
 }
 .bug-brawl .bb-node__stars {
   display: flex;
   color: #d8dccc;
 }
 .bug-brawl .bb-node__stars .is-on,
-.bug-brawl .bb-bcard__stars .is-on,
 .bug-brawl .bb-results__stars .is-on {
   color: #ffc23a;
   filter: drop-shadow(0 1px 0 #c88a00);
-}
-.bug-brawl .bb-bcard {
-  display: flex;
-  flex-direction: column;
-  border-radius: 24px;
-  background: var(--card);
-  box-shadow: 0 6px 0 rgba(35, 48, 31, 0.12);
-  overflow: hidden;
-  min-height: 0;
-  max-height: 100%;
-}
-.bug-brawl .bb-bcard__scene {
-  position: relative;
-  flex: none;
-  display: grid;
-  place-items: end center;
-  min-height: 120px;
-  background: linear-gradient(180deg, var(--sky) 0 62%, var(--arena) 62%);
-}
-.bug-brawl .bb-bcard--boss .bb-bcard__scene {
-  background: radial-gradient(circle at 50% 60%, rgba(255, 220, 120, 0.8), transparent 60%), linear-gradient(180deg, var(--sky) 0 62%, var(--arena) 62%);
-}
-.bug-brawl .bb-bcard__foes {
-  display: flex;
-  justify-content: center;
-}
-.bug-brawl .bb-bcard__arena {
-  position: absolute;
-  top: 8px;
-  left: 10px;
-  padding: 2px 10px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.85);
-  font-size: 0.8rem;
-  font-weight: 800;
-}
-.bug-brawl .bb-bcard__info {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-  flex: 1 1 auto;
-  min-height: 0;
-  padding: 10px 14px 8px;
-  overflow-y: auto;
-  touch-action: pan-y;
-  -webkit-overflow-scrolling: touch;
-  overscroll-behavior: contain;
-}
-/* the Fight button sits under the scrolling details so it is always on screen */
-.bug-brawl .bb-bcard__go {
-  flex: none;
-  display: flex;
-  padding: 4px 14px 12px;
-}
-.bug-brawl .bb-bcard__go .bb-fight {
-  flex: 1;
-}
-.bug-brawl .bb-bcard__info h3 {
-  font-size: 1.2rem;
-  font-weight: 900;
-}
-.bug-brawl .bb-bcard__vs {
-  font-weight: 700;
-}
-.bug-brawl .bb-bcard__intro {
-  font-style: italic;
-  color: #7a4a10;
-}
-.bug-brawl .bb-bcard__hint {
-  padding: 6px 10px;
-  border-radius: 12px;
-  background: #e8f6ff;
-  font-size: 0.86rem;
-}
-.bug-brawl .bb-bcard__rec {
-  font-size: 0.85rem;
-  color: var(--ink2);
-}
-.bug-brawl .bb-bcard__rec.is-hard {
-  color: #c23a2a;
-  font-weight: 700;
-}
-.bug-brawl .bb-bcard__stars {
-  display: flex;
-  color: #d8dccc;
-}
-.bug-brawl .bb-bcard__locked {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--ink2);
 }
 .bug-brawl .bb-fight {
   align-self: stretch;
@@ -906,36 +873,162 @@
   font-size: 1.4rem;
 }
 
-/* ---- Bugs collection ------------------------------------------------------------------- */
-.bug-brawl .bb-filters,
-.bug-brawl .bb-diff {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 10px;
-  align-items: center;
-}
-.bug-brawl .bb-filter {
-  --f: var(--leaf);
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
+/* the pill under each name is the same height, so both bugs stand on the same line */
+.bug-brawl .bb-duel__change,
+.bug-brawl .bb-duel__note,
+.bug-brawl .bb-duel__player {
+  display: grid;
+  place-items: center;
   min-height: 40px;
-  padding: 4px 12px;
+}
+/* choices that can be many: wrap on big screens, slide sideways on phones */
+.bug-brawl .bb-strip {
+  flex-wrap: wrap;
+  max-height: 196px;
+  padding: 2px;
+  overflow-y: auto;
+  touch-action: pan-x pan-y;
+}
+.bug-brawl .bb-strip .bb-node {
+  flex: none;
+}
+.bug-brawl .bb-seg {
+  display: flex;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  overflow: hidden;
+}
+.bug-brawl .bb-seg button {
+  min-height: 40px;
+  padding: 2px 16px;
   border: 0;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.7);
+  background: none;
   font-weight: 800;
-  font-size: 0.88rem;
   cursor: pointer;
 }
-.bug-brawl .bb-filter.is-on {
-  background: var(--f);
+.bug-brawl .bb-seg button.is-on {
+  background: var(--go);
   color: #fff;
 }
+.bug-brawl .bb-duel__player {
+  padding: 2px 16px;
+  border-radius: 999px;
+  background: #2a9ae0;
+  color: #fff;
+  font-weight: 900;
+}
+.bug-brawl .bb-duel__side--p2 .bb-duel__player {
+  background: #f0559c;
+}
+.bug-brawl button.bb-duel__side--p1,
+.bug-brawl button.bb-duel__side--p2 {
+  padding: 8px;
+  border: 4px solid transparent;
+  border-radius: 22px;
+}
+.bug-brawl button.bb-duel__side--p1.is-on {
+  border-color: #2a9ae0;
+  background: rgba(255, 255, 255, 0.28);
+}
+.bug-brawl button.bb-duel__side--p2.is-on {
+  border-color: #f0559c;
+  background: rgba(255, 255, 255, 0.28);
+}
+.bug-brawl .bb-derbytips {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  justify-self: center;
+}
+.bug-brawl .bb-derbytips li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 16px 6px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  font-weight: 800;
+}
+.bug-brawl .bb-derbytips svg {
+  color: #a8662a;
+}
+
+/* ---- One big thing beside many small ones (My Bugs, a bug's page, Dress Up) ----------------- */
+.bug-brawl .bb-bugs .bb-screen__body,
+.bug-brawl .bb-detail .bb-screen__body,
+.bug-brawl .bb-wardrobe .bb-screen__body {
+  overflow: hidden;
+}
+.bug-brawl .bb-two {
+  display: grid;
+  grid-template-columns: minmax(230px, 0.8fr) 1.2fr;
+  grid-template-rows: minmax(0, 1fr);
+  gap: 14px;
+  width: 100%;
+  max-width: 1180px;
+  height: 100%;
+  margin: 0 auto;
+}
+.bug-brawl .bb-two__left {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 0;
+  max-height: 560px;
+  padding: 14px;
+  border-radius: 28px;
+  background: radial-gradient(circle at 50% 42%, #fff 0, var(--c, #e2f2d0) 72%);
+  box-shadow: 0 6px 0 rgba(35, 48, 31, 0.15);
+}
+.bug-brawl .bb-two__left .bb-fitpic {
+  max-height: 330px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.bug-brawl button.bb-fitpic {
+  cursor: pointer;
+}
+.bug-brawl .bb-two__right {
+  min-width: 0;
+  min-height: 0;
+  padding: 2px 6px 14px 2px;
+  overflow-y: auto;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+.bug-brawl .bb-two__name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 10px;
+  font-size: 1.5rem;
+  font-weight: 900;
+  line-height: 1.1;
+  text-align: center;
+}
+.bug-brawl .bb-two__how {
+  font-weight: 700;
+  text-align: center;
+}
+.bug-brawl .bb-two__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+/* ---- Bugs collection ------------------------------------------------------------------- */
 .bug-brawl .bb-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
   gap: 10px;
 }
 .bug-brawl .bb-card {
@@ -943,82 +1036,75 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  padding: 8px 8px 10px;
+  gap: 4px;
+  min-height: 124px;
+  padding: 8px 6px;
+  border: 4px solid transparent;
   border-radius: 20px;
-  background: linear-gradient(180deg, var(--c, #fff) 0 52%, var(--card) 52%);
-  box-shadow: 0 4px 0 rgba(35, 48, 31, 0.12);
-  border: 3px solid transparent;
+  background: var(--card);
+  box-shadow: 0 4px 0 rgba(35, 48, 31, 0.14);
+  cursor: pointer;
 }
 .bug-brawl .bb-card.is-selected {
   border-color: var(--go);
 }
 .bug-brawl .bb-card.is-locked {
-  border: 0;
-  cursor: pointer;
-  background: rgba(255, 255, 255, 0.55);
-  text-align: center;
-}
-.bug-brawl .bb-card__open {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  width: 100%;
-  border: 0;
-  background: none;
-  cursor: pointer;
+  background: rgba(255, 255, 255, 0.5);
+  box-shadow: none;
 }
 .bug-brawl .bb-card__name {
-  font-weight: 900;
-  text-align: center;
+  font-size: 0.92rem;
+  font-weight: 800;
   line-height: 1.1;
+  text-align: center;
 }
-.bug-brawl .bb-card__row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.bug-brawl .bb-card__lvl {
-  font-weight: 900;
-  color: #7a4ad8;
-}
-.bug-brawl .bb-card__unlock {
-  font-size: 0.78rem;
-  color: var(--ink2);
-  line-height: 1.2;
-}
-.bug-brawl .bb-card .bb-bar {
-  width: 100%;
+.bug-brawl .bb-card__check {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  color: var(--go);
 }
 
 /* ---- Bug detail ---------------------------------------------------------------------- */
-.bug-brawl .bb-detail__wrap {
-  display: grid;
-  grid-template-columns: minmax(260px, 0.85fr) 1.15fr;
-  gap: 14px;
+.bug-brawl .bb-detail__role {
+  margin-bottom: 14px;
+  font-size: 1.05rem;
+  font-weight: 800;
 }
-.bug-brawl .bb-detail__left {
+.bug-brawl .bb-detail__next {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  font-weight: 700;
+}
+.bug-brawl .bb-stat {
+  display: grid;
+  grid-template-columns: 80px 1fr;
+  align-items: center;
+  gap: 10px;
+  font-weight: 800;
+}
+.bug-brawl .bb-record {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 16px;
+  text-align: center;
+}
+.bug-brawl .bb-record div {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 10px;
-  border-radius: 24px;
-  background: linear-gradient(180deg, var(--c) 0 55%, var(--card) 55%);
-  box-shadow: 0 5px 0 rgba(35, 48, 31, 0.12);
+  padding: 8px;
+  border-radius: 16px;
+  background: var(--card2);
 }
-.bug-brawl .bb-detail__pic {
-  border: 0;
-  background: none;
-  cursor: pointer;
+.bug-brawl .bb-record b {
+  font-size: 1.7rem;
+  line-height: 1.1;
 }
-.bug-brawl .bb-detail__demo,
-.bug-brawl .bb-detail__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  justify-content: center;
+.bug-brawl .bb-detail__lvl .bb-bar {
+  flex: 1;
 }
 .bug-brawl .bb-detail__lvl,
 .bug-brawl .bb-results__lvl {
@@ -1034,29 +1120,14 @@
   flex-direction: column;
   gap: 3px;
 }
-.bug-brawl .bb-detail__class {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 10px;
-  font-size: 0.92rem;
-}
 .bug-brawl .bb-stats {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
-.bug-brawl .bb-stat {
-  display: grid;
-  grid-template-columns: 70px 1fr 46px;
-  align-items: center;
-  gap: 8px;
-  font-weight: 700;
-  font-size: 0.88rem;
-}
 .bug-brawl .bb-stat__track {
   position: relative;
-  height: 12px;
+  height: 18px;
   border-radius: 999px;
   background: rgba(35, 48, 31, 0.12);
   overflow: hidden;
@@ -1064,52 +1135,6 @@
 .bug-brawl .bb-stat__fill {
   height: 100%;
   border-radius: inherit;
-}
-.bug-brawl .bb-stat__gain {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  background: repeating-linear-gradient(45deg, #7cff8a 0 4px, #4ad85a 4px 8px);
-}
-.bug-brawl .bb-stat__val {
-  text-align: right;
-}
-.bug-brawl .bb-sw {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-}
-.bug-brawl .bb-sw li {
-  font-size: 0.86rem;
-  padding-left: 14px;
-  position: relative;
-}
-.bug-brawl .bb-sw li::before {
-  content: '•';
-  position: absolute;
-  left: 2px;
-  color: var(--leaf);
-}
-.bug-brawl .bb-milestones li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 0;
-  font-size: 0.86rem;
-  color: var(--ink2);
-  border-bottom: 1px dashed var(--line);
-}
-.bug-brawl .bb-milestones li span {
-  min-width: 44px;
-  font-weight: 900;
-  color: #7a4ad8;
-}
-.bug-brawl .bb-milestones li.is-done {
-  color: var(--ink);
-}
-.bug-brawl .bb-milestones svg {
-  margin-left: auto;
-  color: var(--go);
 }
 .bug-brawl .bb-moves {
   display: flex;
@@ -1179,65 +1204,101 @@
   opacity: 0.55;
   cursor: default;
 }
-.bug-brawl .bb-record {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-  text-align: center;
-}
-.bug-brawl .bb-record div {
-  display: flex;
-  flex-direction: column;
-  padding: 8px;
-  border-radius: 14px;
-  background: var(--card2);
-}
-.bug-brawl .bb-record b {
-  font-size: 1.6rem;
-}
-.bug-brawl .bb-history li {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 0;
-  border-bottom: 1px dashed var(--line);
-  font-size: 0.88rem;
-}
-.bug-brawl .bb-history li small {
-  margin-left: auto;
-  color: var(--ink2);
-}
-.bug-brawl .bb-history li.is-win svg {
-  color: var(--sun-dark);
-}
 
 /* ---- Wardrobe & shop ----------------------------------------------------------------- */
-.bug-brawl .bb-wardrobe__wrap {
-  display: grid;
-  grid-template-columns: minmax(280px, 0.8fr) 1.2fr;
-  gap: 12px;
+.bug-brawl .bb-two__left canvas.bb-wardrobe__canvas {
+  flex: 0 1 auto;
+  min-height: 0;
+  width: auto !important;
+  height: auto !important;
+  max-width: 100%;
 }
-.bug-brawl .bb-wardrobe__stage {
+.bug-brawl .bb-slots {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding-bottom: 4px;
+  overflow-x: auto;
+  touch-action: pan-x;
+  scrollbar-width: none;
+}
+@media (min-height: 461px) {
+  .bug-brawl .bb-slots {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+  }
+}
+.bug-brawl .bb-slot {
+  flex: 1 0 64px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-height: 56px;
+  padding: 5px 2px;
+  border: 0;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.65);
+  font-weight: 800;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+.bug-brawl .bb-slot.is-on {
+  background: #8a4fd8;
+  color: #fff;
+}
+.bug-brawl .bb-items {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 10px;
+}
+.bug-brawl .bb-item {
   position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  padding: 10px;
-  border-radius: 24px;
-  background: radial-gradient(circle at 50% 70%, #fff 0 40%, #eaf6dc 70%);
-  box-shadow: 0 5px 0 rgba(35, 48, 31, 0.12);
-  align-self: start;
+  justify-content: space-between;
+  gap: 4px;
+  min-height: 118px;
+  padding: 8px 4px;
+  border: 4px solid transparent;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 4px 0 #c8d4b8;
+  cursor: pointer;
+  font-size: 0.9rem;
+  font-weight: 800;
+}
+.bug-brawl .bb-item.is-on {
+  border-color: var(--go);
+}
+.bug-brawl .bb-item.is-preview {
+  border-color: #8a4fd8;
+}
+.bug-brawl .bb-item.is-nofit {
+  opacity: 0.6;
+}
+.bug-brawl .bb-item.is-flash {
+  animation: bb-pop 0.6s ease-out;
+}
+.bug-brawl .bb-empty {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 24px;
+  font-size: 1.2rem;
+  font-weight: 800;
+  text-align: center;
 }
 .bug-brawl .bb-wardrobe__switch {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  width: 100%;
-  gap: 8px;
-}
-.bug-brawl .bb-wardrobe__canvas {
-  max-width: 100%;
+  position: absolute;
+  inset: 12px 12px auto;
+  z-index: 1;
 }
 .bug-brawl .bb-banner {
   position: absolute;
@@ -1273,64 +1334,6 @@
   gap: 6px;
   text-align: center;
   font-size: 0.9rem;
-}
-.bug-brawl .bb-slots {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  margin-bottom: 8px;
-}
-.bug-brawl .bb-slot {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 38px;
-  padding: 3px 10px;
-  border: 0;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.65);
-  font-weight: 700;
-  font-size: 0.82rem;
-  cursor: pointer;
-}
-.bug-brawl .bb-slot small {
-  opacity: 0.6;
-}
-.bug-brawl .bb-slot.is-on {
-  background: #8a4fd8;
-  color: #fff;
-}
-.bug-brawl .bb-items {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
-  gap: 8px;
-}
-.bug-brawl .bb-item {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-  padding: 6px 4px 8px;
-  border: 3px solid transparent;
-  border-radius: 16px;
-  background: #fff;
-  box-shadow: 0 3px 0 #c8d4b8;
-  cursor: pointer;
-  font-size: 0.82rem;
-  font-weight: 800;
-}
-.bug-brawl .bb-item.is-on {
-  border-color: var(--go);
-}
-.bug-brawl .bb-item.is-preview {
-  border-color: #8a4fd8;
-}
-.bug-brawl .bb-item.is-nofit {
-  opacity: 0.6;
-}
-.bug-brawl .bb-item.is-flash {
-  animation: bb-pop 0.6s ease-out;
 }
 @keyframes bb-pop {
   40% {
@@ -1369,10 +1372,16 @@
 }
 
 /* ---- Bug Book --------------------------------------------------------------------------- */
+.bug-brawl .bb-book .bb-tabs {
+  max-width: 1180px;
+  margin: 0 auto 10px;
+}
 .bug-brawl .bb-book__grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+  gap: 10px;
+  max-width: 1180px;
+  margin: 0 auto;
 }
 .bug-brawl .bb-bookcard {
   display: flex;
@@ -1398,10 +1407,6 @@
   cursor: default;
   color: var(--ink2);
 }
-.bug-brawl .bb-bookcard__hint {
-  font-size: 0.7rem;
-  font-weight: 700;
-}
 .bug-brawl .bb-entry {
   position: relative;
   display: grid;
@@ -1423,20 +1428,14 @@
   z-index: 1;
 }
 .bug-brawl .bb-entry__left {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 8px;
+  display: grid;
+  place-items: center;
   border-radius: 20px;
-  background: linear-gradient(180deg, var(--c) 0 55%, transparent 55%);
+  background: radial-gradient(circle at 50% 45%, #fff 0, var(--c) 75%);
 }
-.bug-brawl .bb-entry__left .bb-stats {
-  width: 100%;
-}
-.bug-brawl .bb-entry__badges {
-  display: flex;
-  gap: 6px;
+.bug-brawl .bb-entry__left canvas {
+  max-width: 100%;
+  height: auto !important;
 }
 .bug-brawl .bb-entry__right {
   display: flex;
@@ -1450,30 +1449,6 @@
 }
 .bug-brawl .bb-entry__sci {
   color: var(--ink2);
-}
-.bug-brawl .bb-entry__order {
-  font-size: 0.82rem;
-  font-weight: 800;
-  color: var(--leaf-dark);
-}
-.bug-brawl .bb-entry__sig {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  padding: 8px;
-  border-radius: 14px;
-  background: var(--card2);
-}
-.bug-brawl .bb-entry__sig > span:not(.bb-abicon) {
-  display: flex;
-  flex-direction: column;
-}
-.bug-brawl .bb-entry__unlock {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  font-weight: 700;
 }
 .bug-brawl .bb-entry__facts {
   display: flex;
@@ -1497,66 +1472,14 @@
   color: #f2a300;
 }
 
-/* ---- Training -------------------------------------------------------------------------- */
-.bug-brawl .bb-arenas,
-.bug-brawl .bb-partners {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.bug-brawl .bb-arena {
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  width: 130px;
-  height: 80px;
-  padding: 6px;
-  border: 3px solid transparent;
-  border-radius: 16px;
-  cursor: pointer;
-  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.15);
-}
-.bug-brawl .bb-arena span {
-  padding: 1px 8px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.85);
-  font-weight: 800;
-  font-size: 0.8rem;
-}
-.bug-brawl .bb-arena.is-on,
-.bug-brawl .bb-partner.is-on {
-  border-color: var(--go);
-}
-.bug-brawl .bb-partner {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  width: 112px;
-  padding: 4px 4px 8px;
-  border: 3px solid transparent;
-  border-radius: 16px;
-  background: #fff;
-  box-shadow: 0 3px 0 #c8d4b8;
-  cursor: pointer;
-  font-size: 0.8rem;
-  font-weight: 800;
-  text-align: center;
-}
-.bug-brawl .bb-partner small {
-  color: var(--ink2);
-}
-.bug-brawl .bb-training .bb-fight {
-  margin: 10px 0 6px;
-  max-width: 420px;
-}
-
 /* ---- Settings & awards -------------------------------------------------------------------- */
 .bug-brawl .bb-settings__list {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 20px;
   max-width: 620px;
+  margin: 12px auto 0;
+  padding: 22px;
   align-items: flex-start;
 }
 .bug-brawl .bb-toggle {
@@ -1609,8 +1532,10 @@
 }
 .bug-brawl .bb-awardgrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 10px;
+  max-width: 1180px;
+  margin: 0 auto;
 }
 .bug-brawl .bb-award {
   position: relative;
@@ -1638,6 +1563,20 @@
 .bug-brawl .bb-award.is-got .bb-award__icon {
   background: linear-gradient(180deg, #ffd24a, #f2a300);
 }
+.bug-brawl .bb-award__prize,
+.bug-brawl .bb-award__check {
+  flex: none;
+  margin-left: auto;
+}
+.bug-brawl .bb-award__prize {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 900;
+}
+.bug-brawl .bb-award__check {
+  color: var(--go);
+}
 .bug-brawl .bb-award__text {
   display: flex;
   flex-direction: column;
@@ -1645,17 +1584,6 @@
 }
 .bug-brawl .bb-award__text small {
   color: var(--ink2);
-}
-.bug-brawl .bb-award__prize {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-}
-.bug-brawl .bb-award__check {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  color: var(--go);
 }
 
 /* ---- Modals ------------------------------------------------------------------------------ */
@@ -2014,16 +1942,33 @@
   min-width: 0;
   min-height: 0;
 }
-.bug-brawl .bb-rewards {
-  flex: 1 1 auto;
-  min-height: 70px;
-  overflow-y: auto;
-  touch-action: pan-y;
-  padding-right: 4px;
-}
 .bug-brawl .bb-results__left {
+  justify-content: safe center;
   min-height: 0;
-  overflow-y: auto;
+  overflow: hidden auto;
+}
+.bug-brawl .bb-results__left > canvas {
+  flex: 0 1 170px;
+  min-height: 80px;
+  max-width: 100%;
+  object-fit: contain;
+}
+.bug-brawl .bb-results__actions .bb-btn {
+  flex: 1 1 auto;
+}
+/* with room to spare the card is only as tall as what is in it */
+@media (min-height: 461px) {
+  .bug-brawl .bb-results__card {
+    grid-template-rows: auto;
+    height: auto;
+    max-height: 100%;
+  }
+  .bug-brawl .bb-results__card .bb-unlocks {
+    max-height: 210px;
+  }
+  .bug-brawl .bb-results__card .bb-rewards {
+    min-height: 130px;
+  }
 }
 .bug-brawl .bb-unlocks {
   flex: none;
@@ -2046,27 +1991,34 @@
 .bug-brawl .bb-results__vs small {
   color: var(--ink2);
 }
-.bug-brawl .bb-rewards li {
-  display: flex;
-  justify-content: space-between;
+.bug-brawl .bb-rewards {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 10px;
-  padding: 2px 6px;
-  font-size: 0.88rem;
-  color: var(--ink2);
+  min-height: 92px;
+  max-height: 170px;
 }
-.bug-brawl .bb-rewards .bb-rewards__total {
-  justify-content: flex-start;
+.bug-brawl .bb-rewards > div {
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 6px;
-  margin-top: 6px;
-  padding: 6px 10px;
-  border-radius: 12px;
-  background: #fff3c8;
-  color: var(--ink);
-  font-size: 1.05rem;
+  justify-content: center;
+  border-radius: 20px;
+  background: #f0e6ff;
+  color: #6a3ac8;
 }
-.bug-brawl .bb-rewards__team {
-  font-style: italic;
+.bug-brawl .bb-rewards > .bb-rewards__tokens {
+  background: #fff3c8;
+  color: #8a5200;
+}
+.bug-brawl .bb-rewards b {
+  font-size: 2rem;
+  font-weight: 900;
+  line-height: 1.1;
+}
+.bug-brawl .bb-rewards small {
+  font-weight: 800;
 }
 .bug-brawl .bb-unlocks {
   display: flex;
@@ -2226,12 +2178,14 @@
 }
 .bug-brawl .bb-modes {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  max-width: 980px;
+  margin: 0 auto;
 }
 .bug-brawl .bb-mode {
   display: grid;
-  grid-template-rows: 112px auto;
+  grid-template-rows: 150px auto;
   padding: 0;
   border: 0;
   border-radius: 24px;
@@ -2295,90 +2249,6 @@
   height: 92px;
   margin-left: -8px;
   background: radial-gradient(ellipse 45px 13px at 45px 78px, #8fd662 98%, transparent), radial-gradient(ellipse 38px 11px at 52px 44px, #7cc84e 98%, transparent), radial-gradient(ellipse 30px 9px at 42px 14px, #6ab83e 98%, transparent), linear-gradient(90deg, transparent 41px, #3e8a3a 41px 49px, transparent 49px);
-}
-.bug-brawl .bb-setup {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 14px;
-}
-.bug-brawl .bb-setup .bb-fight {
-  align-self: auto;
-  min-width: min(340px, 100%);
-}
-.bug-brawl .bb-setup .bb-note {
-  flex: 1 1 260px;
-}
-.bug-brawl .bb-vs {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: center;
-  gap: 12px;
-  max-width: 760px;
-}
-.bug-brawl .bb-vs__side {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  min-width: 0;
-  padding: 6px;
-  border: 4px solid transparent;
-  border-radius: 20px;
-  background: #fff;
-  box-shadow: 0 4px 0 #c8d4b8;
-  cursor: pointer;
-  text-align: center;
-}
-.bug-brawl .bb-vs__side small {
-  padding: 1px 12px;
-  border-radius: 999px;
-  color: #10304a;
-  background: #7fd6ff;
-  font-weight: 900;
-}
-.bug-brawl .bb-vs__side--2 small {
-  background: #ff9cc8;
-}
-.bug-brawl .bb-vs__side canvas {
-  max-width: 100%;
-  object-fit: contain;
-}
-.bug-brawl .bb-vs__side--1.is-on {
-  border-color: #3aa8e8;
-}
-.bug-brawl .bb-vs__side--2.is-on {
-  border-color: #ff6aae;
-}
-.bug-brawl .bb-turn {
-  display: none;
-}
-@media (orientation: portrait) and (max-width: 760px) {
-  .bug-brawl .bb-turn {
-    display: block;
-    margin-top: 8px;
-  }
-}
-.bug-brawl .bb-derbyhelp {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 8px;
-  margin: 10px 0 0;
-  padding: 0;
-  list-style: none;
-}
-.bug-brawl .bb-derbyhelp li {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  padding: 8px 12px;
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.85);
-  font-size: 0.9rem;
-  font-weight: 600;
-}
-.bug-brawl .bb-derbyhelp svg {
-  flex: none;
-  color: #a8662a;
 }
 .bug-brawl .bb-ctl--swap {
   right: 206px;
@@ -2506,6 +2376,43 @@
     font-size: 0.84rem;
     width: 92px;
   }
+  .bug-brawl .bb-results__actions {
+    flex-wrap: nowrap;
+  }
+  .bug-brawl .bb-results__actions .bb-btn {
+    padding: 4px 8px;
+    font-size: 0.95rem;
+    white-space: nowrap;
+  }
+  .bug-brawl .bb-results__actions .bb-btn svg {
+    display: none;
+  }
+  .bug-brawl .bb-results__title {
+    font-size: 1.75rem;
+    line-height: 1.1;
+  }
+  /* picture beside the words, so the buttons are on screen without scrolling */
+  .bug-brawl .bb-celebrate__card:has(> canvas) {
+    display: grid;
+    grid-template-columns: 210px 1fr;
+    justify-items: center;
+    align-content: center;
+    column-gap: 14px;
+    width: min(620px, 100%);
+  }
+  .bug-brawl .bb-celebrate__card > canvas {
+    grid-column: 1;
+    grid-row: 1 / span 6;
+    align-self: center;
+    max-width: 100%;
+    height: auto !important;
+  }
+  .bug-brawl .bb-celebrate__card:has(> canvas) > :not(canvas) {
+    grid-column: 2;
+  }
+  .bug-brawl .bb-celebrate__fact {
+    display: none;
+  }
   .bug-brawl .bb-mode {
     grid-template-columns: 132px 1fr;
     grid-template-rows: minmax(118px, auto);
@@ -2516,7 +2423,7 @@
     gap: 2px;
   }
   .bug-brawl .bb-mode__pic > * {
-    zoom: 0.68;
+    zoom: 0.56;
   }
   .bug-brawl .bb-mode__text {
     justify-content: center;
@@ -2540,16 +2447,118 @@
   .bug-brawl .bb-howto__grid small {
     font-size: 0.7rem;
   }
-  .bug-brawl .bb-bcard__scene {
-    min-height: 0;
+  .bug-brawl .bb-setup__wrap {
+    gap: 8px;
   }
-  .bug-brawl .bb-bcard__foes canvas {
-    height: 72px !important;
-    width: auto !important;
+  .bug-brawl .bb-strip {
+    flex-wrap: nowrap;
+    overflow: auto hidden;
+    touch-action: pan-x;
+    scrollbar-width: none;
   }
-  .bug-brawl .bb-bcard__info {
-    gap: 4px;
-    padding-top: 6px;
+  .bug-brawl .bb-setup .bb-strip .bb-node {
+    flex: 0 0 62px;
+    height: 56px;
+  }
+  .bug-brawl .bb-setup__foot .bb-setup__tip {
+    flex: 1;
+  }
+  .bug-brawl .bb-duel__change,
+  .bug-brawl .bb-duel__note,
+  .bug-brawl .bb-duel__player {
+    min-height: 32px;
+  }
+  .bug-brawl .bb-seg button {
+    min-height: 32px;
+    padding: 2px 12px;
+    font-size: 0.85rem;
+  }
+  .bug-brawl .bb-derbytips {
+    gap: 6px;
+    font-size: 0.9rem;
+  }
+  .bug-brawl .bb-derbytips li {
+    padding: 3px 14px 3px 8px;
+  }
+  .bug-brawl .bb-two {
+    gap: 10px;
+  }
+  .bug-brawl .bb-two__left {
+    gap: 6px;
+    padding: 8px;
+  }
+  .bug-brawl .bb-two__name {
+    font-size: 1.1rem;
+  }
+  .bug-brawl .bb-two__actions .bb-btn {
+    min-height: 44px;
+    padding: 4px 12px;
+    font-size: 0.95rem;
+  }
+  .bug-brawl .bb-grid {
+    grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+    gap: 8px;
+  }
+  .bug-brawl .bb-card,
+  .bug-brawl .bb-item {
+    min-height: 100px;
+    font-size: 0.82rem;
+  }
+  .bug-brawl .bb-items {
+    grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+    gap: 8px;
+  }
+  .bug-brawl .bb-tab {
+    min-height: 40px;
+  }
+  .bug-brawl .bb-topnav h3 {
+    font-size: 1.1rem;
+    min-width: 0;
+    gap: 6px;
+  }
+  .bug-brawl .bb-topnav {
+    gap: 8px;
+  }
+  .bug-brawl .bb-topnav h3 span {
+    width: 30px;
+    height: 30px;
+    font-size: 1rem;
+  }
+  .bug-brawl .bb-duel {
+    padding: 8px;
+  }
+  .bug-brawl .bb-duel__side {
+    gap: 3px;
+  }
+  .bug-brawl .bb-duel__side > b {
+    font-size: 0.95rem;
+  }
+  .bug-brawl .bb-duel__change,
+  .bug-brawl .bb-duel__note {
+    font-size: 0.8rem;
+  }
+  .bug-brawl .bb-setup__tip {
+    font-size: 0.85rem;
+  }
+  .bug-brawl .bb-setup__foot {
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+  }
+  .bug-brawl .bb-setup__path {
+    flex: 1 1 auto;
+    min-width: 0;
+    justify-content: flex-start;
+    gap: 5px;
+  }
+  .bug-brawl .bb-node {
+    flex: 0 1 66px;
+    height: 60px;
+  }
+  .bug-brawl .bb-setup .bb-fight {
+    flex: 0 0 auto;
+    min-width: 180px;
+    white-space: nowrap;
   }
   .bug-brawl .bb-fight {
     min-height: 50px;
@@ -2557,48 +2566,71 @@
   }
 }
 @media (max-width: 720px) {
-  .bug-brawl .bb-menu__main,
-  .bug-brawl .bb-detail__wrap,
-  .bug-brawl .bb-wardrobe__wrap,
-  .bug-brawl .bb-entry,
-  .bug-brawl .bb-results__card {
-    grid-template-columns: 1fr;
-  }
-
-
   .bug-brawl .bb-howto__grid {
     grid-template-columns: 1fr 1fr;
   }
-  .bug-brawl .bb-results__card {
-    height: auto;
-    max-height: 100%;
-    grid-template-rows: auto;
+}
+/* roomy screens: everything on the fight screen a size up */
+@media (min-width: 900px) and (min-height: 700px) {
+  .bug-brawl .bb-duel__side > b {
+    font-size: 1.4rem;
   }
-  .bug-brawl .bb-rewards {
-    overflow: visible;
+  .bug-brawl .bb-duel__change,
+  .bug-brawl .bb-duel__note {
+    font-size: 1.05rem;
+  }
+  .bug-brawl .bb-mode__pic > * {
+    zoom: 1.3;
+  }
+  .bug-brawl .bb-derbytips {
+    font-size: 1.2rem;
+  }
+  .bug-brawl .bb-duel__vs {
+    width: 84px;
+    height: 84px;
+    font-size: 2rem;
+  }
+  .bug-brawl .bb-topnav h3 {
+    font-size: 1.9rem;
+  }
+  .bug-brawl .bb-node {
+    width: 92px;
+    height: 80px;
+  }
+  .bug-brawl .bb-setup .bb-fight {
+    min-height: 76px;
+    font-size: 1.8rem;
   }
 }
-/* very narrow screens: one column, the battle card (with Fight) first, the tiers below it */
+/* big monitors: draw every menu larger rather than leaving it tiny in the middle */
+@media (min-width: 1280px) and (min-height: 760px) {
+  .bug-brawl .bb-screen,
+  .bug-brawl .bb-menu,
+  .bug-brawl .bb-results__card,
+  .bug-brawl .bb-modal__card,
+  .bug-brawl .bb-entry,
+  .bug-brawl .bb-celebrate__card {
+    zoom: 1.12;
+  }
+}
+@media (min-width: 1700px) and (min-height: 900px) {
+  .bug-brawl .bb-screen,
+  .bug-brawl .bb-menu,
+  .bug-brawl .bb-results__card,
+  .bug-brawl .bb-modal__card,
+  .bug-brawl .bb-entry,
+  .bug-brawl .bb-celebrate__card {
+    zoom: 1.35;
+  }
+}
+/* very narrow screens */
 @media (max-width: 600px) {
-  .bug-brawl .bb-map .bb-screen__body {
-    overflow-y: auto;
-  }
-  .bug-brawl .bb-map__wrap {
-    grid-template-columns: 1fr;
-    grid-template-rows: auto;
-    height: auto;
-  }
-  .bug-brawl .bb-map__tiers {
-    max-height: none;
-    overflow: visible;
-  }
-  .bug-brawl .bb-bcard {
-    order: -1;
-    max-height: none;
+  .bug-brawl .bb-setup__path {
+    gap: 4px;
   }
 }
 /* small phones held sideways: keep the menu side by side, so Play is always on screen */
-@media (max-width: 720px) and (orientation: landscape) {
+@media (max-width: 720px) {
   .bug-brawl .bb-menu__main {
     grid-template-columns: 0.8fr 1.2fr;
   }
