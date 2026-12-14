@@ -9,7 +9,7 @@ import { clock, newLedger, type CritterSave, type Ledger, type Settings } from '
 import { Runner, type RunnerCallbacks } from '../render/Runner';
 import { AbilityIcon, CoinIcon, CreatureArt, PassiveIcon } from './art';
 import { Icon, Pips, Round } from './kit';
-import { ChestPanel, LevelUpPanel, RunPanel } from './Panels';
+import { ChestPanel, LevelUpPanel, RunPanel, PerkPanel } from './Panels';
 
 /**
  * The run itself: a canvas, a thumb-stick that appears wherever you touch, and a heads-up display.
@@ -394,10 +394,22 @@ export function GameScreen({
           }}
         />
       )}
+      {modal?.type === 'perk' && !menu && (
+        <PerkPanel
+          key={modal.perks.join()}
+          perks={modal.perks}
+          frozen={paused}
+          onPick={(i) => {
+            sound.play('card');
+            runner.current?.choose(i);
+          }}
+        />
+      )}
       {modal?.type === 'chest' && sim && !menu && <ChestPanel key={`chest${sim.tick}:${sim.coins}`} reward={modal.reward} tier={modal.tier} sound={sound} calm={calm} onDone={() => runner.current?.closeChest()} />}
       {menu && build && (
         <RunPanel
           build={build}
+          perks={sim?.perks ?? []}
           ready={ready > 0}
           known={save.evolutions}
           settings={save.settings}

@@ -8,7 +8,7 @@ stars, level up, choose one of three cards, open chests and watch powers evolve.
 
 | Path | What it is |
 | --- | --- |
-| `data/` | All content and numbers: 10 abilities with evolutions, 12 helper items, 4 critters, 26 creatures, 9 bosses, 4 worlds, difficulty, 16 hats and outfits |
+| `data/` | All content and numbers: 16 abilities with evolutions, 18 helper items, 6 boss perks, 4 critters, 26 creatures, 9 bosses, 4 worlds, difficulty, 16 hats and outfits |
 | `engine/sim.ts` | The run: a fixed-step (60 Hz), seeded simulation with no drawing and no React |
 | `engine/weapons.ts`, `foes.ts`, `director.ts` | What powers do, how creatures and bosses behave, who arrives when |
 | `engine/build.ts` | Cards, stats, evolutions and chests (pure functions) |
@@ -25,6 +25,8 @@ stars, level up, choose one of three cards, open chests and watch powers evolve.
 - **Ability:** add it to `ABILITIES` (6 levels and `evo`, with its own helper item), give it a case
   in `engine/weapons.ts`, drawing in `render/Renderer.ts`, and an icon in `render/propArt.ts`.
 - **Helper item:** `PASSIVES` + `PASSIVE_VALUES`, used in `engine/build.ts#computeStats`.
+- **Boss perk:** `PERKS` + `PERK_VALUES` in `data/perks.ts`; check `sim.perks.includes(id)` where it matters
+  in the engine, and draw it in `render/propArt.ts#perkIcon`.
 - **Creature:** `ENEMIES` (pick an existing `ai`), art in `render/creatureArt.ts`, then add it to a wave.
 - **World:** `WORLDS` (waves, bosses, feature), ground and scenery in `render/worldArt.ts`.
 

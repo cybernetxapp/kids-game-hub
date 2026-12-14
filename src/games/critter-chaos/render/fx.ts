@@ -2,7 +2,7 @@ import { Pool } from '../engine/pool';
 
 /** Sparkles, confetti, expanding rings and floating numbers. All pooled, all capped. */
 
-export type BitKind = 'dot' | 'star' | 'confetti' | 'puff' | 'leaf' | 'heart' | 'snow';
+export type BitKind = 'dot' | 'star' | 'confetti' | 'puff' | 'leaf' | 'heart' | 'snow' | 'note';
 
 export interface Bit {
   kind: BitKind;
@@ -38,6 +38,16 @@ export interface Num {
   age: number;
 }
 
+/** A jagged flash of lightning between two spots. */
+export interface Arc {
+  x: number;
+  y: number;
+  x2: number;
+  y2: number;
+  age: number;
+  color: string;
+}
+
 export interface Say {
   text: string;
   x: number;
@@ -51,6 +61,7 @@ export class Fx {
   readonly bits = new Pool<Bit>(() => ({ kind: 'dot', x: 0, y: 0, vx: 0, vy: 0, g: 0, size: 0, age: 0, life: 0, rot: 0, spin: 0, color: '' }), 420);
   readonly rings = new Pool<Ring>(() => ({ x: 0, y: 0, r: 0, age: 0, life: 0, color: '', big: false }), 46);
   readonly nums = new Pool<Num>(() => ({ x: 0, y: 0, v: 0, crit: false, age: 0 }), 44);
+  readonly arcs = new Pool<Arc>(() => ({ x: 0, y: 0, x2: 0, y2: 0, age: 0, color: '' }), 40);
   readonly says: Say[] = [];
   /** 0..1, how much sparkle the device (or the Calm Motion setting) allows. */
   amount = 1;
@@ -67,6 +78,7 @@ export class Fx {
     this.bits.clear();
     this.rings.clear();
     this.nums.clear();
+    this.arcs.clear();
     this.says.length = 0;
     this.shake = this.flash = this.busy = this.hits = 0;
   }
@@ -107,6 +119,17 @@ export class Fx {
     q.life = life;
     q.color = color;
     q.big = big;
+  }
+
+  arc(x: number, y: number, x2: number, y2: number, color: string): void {
+    const a = this.arcs.spawn();
+    if (!a) return;
+    a.x = x;
+    a.y = y;
+    a.x2 = x2;
+    a.y2 = y2;
+    a.age = 0;
+    a.color = color;
   }
 
   num(x: number, y: number, v: number, crit: boolean): void {
@@ -170,6 +193,10 @@ export class Fx {
     for (let i = rings.count - 1; i >= 0; i--) {
       rings.items[i].age += dt;
       if (rings.items[i].age >= rings.items[i].life) rings.kill(i);
+    }
+    for (let i = this.arcs.count - 1; i >= 0; i--) {
+      this.arcs.items[i].age += dt;
+      if (this.arcs.items[i].age > 0.2) this.arcs.kill(i);
     }
     for (let i = nums.count - 1; i >= 0; i--) {
       nums.items[i].age += dt;

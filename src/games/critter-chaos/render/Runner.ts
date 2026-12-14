@@ -58,6 +58,8 @@ export class Runner {
   /** Slow motion that eases back to normal. */
   private slow = 0;
   private sparks = 0;
+  /** Seconds left of the drum's bounce (for drawing). */
+  beatT = 0;
   private trailT = 0;
   private bot: Bot | null = null;
   private w = 800;
@@ -281,12 +283,14 @@ export class Runner {
   private botChoose() {
     const m = this.sim.modal;
     if (m?.type === 'level') this.choose(this.bot!.pick(m.cards));
+    else if (m?.type === 'perk') this.choose(0);
     else this.closeChest();
   }
 
   render(dt: number): void {
     if (!this.shakeOn) this.fx.shake = 0;
-    this.renderer.draw(this.sim, this.fx, dt, this.look, this.calm);
+    this.beatT = Math.max(0, this.beatT - dt);
+    this.renderer.draw(this.sim, this.fx, dt, this.look, this.calm, this.beatT);
   }
 
   // ---- Answers from the panels --------------------------------------------------------------------------
@@ -496,6 +500,36 @@ export class Runner {
         fx.say('Second chance!', x, y - 70, '#ffb0c8', 1.8);
         this.sfx('revive');
         this.cb.onNote('revive', 'Second chance!');
+        break;
+      case 'arc':
+        fx.arc(x, y, e.a, e.b, e.s === 'jar' ? '#c9b0ff' : '#ffe86a');
+        if (this.sparks++ < fx.allow(6)) fx.burst('star', e.a, e.b, 2, 110, 7, 0.3, ['#ffe86a', '#ffffff']);
+        break;
+      case 'beat': {
+        const big = (e.b & 1) > 0;
+        const evo = e.b > 1;
+        this.beatT = big ? 0.3 : 0.18;
+        fx.ring(x, y, e.a, big ? '#ffd84a' : evo ? '#ff9ae0' : '#ff8552', big, big ? 0.45 : 0.3);
+        const n = Math.round(fx.allow(big ? 8 : 3));
+        for (let i = 0; i < n; i++) {
+          const a = Math.random() * Math.PI * 2;
+          fx.bit('note', x + Math.cos(a) * 30, y - 10 + Math.sin(a) * 24, Math.cos(a) * e.a * 1.5, Math.sin(a) * e.a * 1.2 - 30, big ? 12 : 9, 0.7, RAINBOW[(Math.random() * 6) | 0]);
+        }
+        this.sfx(big ? 'beatBig' : 'drum', rnd);
+        break;
+      }
+      case 'splash':
+        if (this.sparks++ < fx.allow(6)) fx.burst('dot', x, y, 7, e.a * 2.6, 7, 0.45, ['#bfe8ff', '#6fc4ff', '#ffffff'], 320);
+        fx.ring(x, y, e.a, '#a8dcff', false, 0.3);
+        break;
+      case 'burst':
+        fx.burst('snow', x, y, 9, 190, 8, 0.6, ['#ffffff', '#cfeeff']);
+        break;
+      case 'perk':
+        fx.burst('star', x, y, 26, 360, 14, 1, RAINBOW);
+        fx.ring(x, y, 220, '#ffd84a', true, 0.5);
+        if (e.s === 'big') fx.quake(0.5);
+        this.sfx('unlock');
         break;
       case 'defeat':
         fx.burst('star', x, y - 20, 14, 200, 11, 1, ['#ffe04a', '#ffffff']);

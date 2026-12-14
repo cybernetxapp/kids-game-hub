@@ -1,6 +1,7 @@
 import { abilityById } from '../data/abilities';
 import type { EnemyId } from '../data/creatures';
 import type { HatId, OutfitId } from '../data/outfits';
+import { PERK_VALUES } from '../data/perks';
 import { riverCentre, RIVER_GAP } from '../data/worlds';
 import { FEATURE_CELL, featureAt, type Sim } from '../engine/sim';
 import type { Enemy, Pickup, Shot, Weapon } from '../engine/types';
@@ -71,6 +72,8 @@ export class Renderer {
 
   /** Your own shots fade a little when the screen is busy. */
   private shotAlpha = 1;
+  private beat = 0;
+  private heroSize = 1;
 
   resize(w: number, h: number, dpr: number): void {
     this.w = Math.max(1, w);
@@ -170,8 +173,12 @@ export class Renderer {
 
   // ---- The frame ----------------------------------------------------------------------------------
 
-  draw(sim: Sim, fx: Fx, dt: number, look: Look, calm: boolean): void {
+  draw(sim: Sim, fx: Fx, dt: number, look: Look, calm: boolean, beat = 0): void {
     this.time += dt;
+    this.beat = beat;
+    // the Big Friend perk: grow, with a little wobble
+    const grow = sim.perks.includes('big') ? PERK_VALUES.grow : 1;
+    this.heroSize += (grow - this.heroSize) * Math.min(1, dt * 4);
     const c = this.c;
     const p = sim.player;
     const K = this.K;
@@ -380,6 +387,13 @@ export class Renderer {
       }
     }
     this.world();
+    // puddles and the big wave lie under everybody
+    for (let i = 0; i < sim.shots.count; i++) {
+      const s = sim.shots.items[i];
+      if (s.kind === 'puddle') this.drawPuddle(s);
+      else if (s.kind === 'tide') this.drawTide(s);
+    }
+    this.world();
     // expanding rainbows
     for (let i = 0; i < sim.shots.count; i++) {
       const s = sim.shots.items[i];
@@ -415,6 +429,64 @@ export class Renderer {
         this.world();
       }
     }
+  }
+
+  private drawPuddle(s: Shot) {
+    const c = this.c;
+    if (s.r === 0) {
+      // the drop is still falling
+      const up = Math.max(0, s.tick) * 420;
+      const sp = this.sprites.get('drop', box(20), (q) => {
+        ball(q, 0, 2, 10, 11, '#58b4ff', 1.8);
+        flat(q, 'rgba(255,255,255,.85)', () => q.ellipse(-4, -2, 2.4, 4, 0.3, 0, TAU));
+      });
+      this.stamp(sp, s.x, s.y - up);
+      return;
+    }
+    const sp = this.sprites.get(`puddle${s.evo}`, box(92), (q) => {
+      q.scale(1.8, 1.8);
+      P.puddle(q, s.evo);
+    });
+    const k = (s.area / 82.8) * Math.min(1, s.age * 5) * (1 + Math.sin(this.time * 5 + s.rot) * 0.025);
+    c.globalAlpha = Math.min(1, (s.life - s.age) * 1.6) * 0.8;
+    this.stamp(sp, s.x, s.y, k, k * 0.74);
+    c.globalAlpha = 1;
+  }
+
+  private drawTide(s: Shot) {
+    const c = this.c;
+    const dir = Math.sign(s.vx);
+    const h = s.area;
+    const edge = Math.min(1, s.age * 4, (s.life - s.age) * 4);
+    this.world();
+    c.translate(s.x, s.y);
+    c.scale(dir, 1);
+    c.globalAlpha = 0.78 * edge;
+    // a curved wall of water with a trail of thinner water behind it
+    const g = c.createLinearGradient(-150, 0, 40, 0);
+    g.addColorStop(0, 'rgba(120,205,255,0)');
+    g.addColorStop(0.65, 'rgba(90,180,255,.65)');
+    g.addColorStop(1, 'rgba(60,150,245,.95)');
+    c.beginPath();
+    c.moveTo(-150, -h);
+    c.quadraticCurveTo(66, -h * 0.75, 40, 0);
+    c.quadraticCurveTo(66, h * 0.75, -150, h);
+    c.closePath();
+    c.fillStyle = g;
+    c.fill();
+    c.globalAlpha = edge;
+    line(c, '#ffffff', 7, () => {
+      c.moveTo(-60, -h * 0.94);
+      c.quadraticCurveTo(62, -h * 0.66, 40, 0);
+      c.quadraticCurveTo(62, h * 0.66, -60, h * 0.94);
+    });
+    for (let i = 0; i < 9; i++) {
+      const q = i / 8 - 0.5;
+      const wob = Math.sin(this.time * 9 + i * 1.9) * 5;
+      flat(c, '#ffffff', () => c.arc(44 - q * q * 130 + wob, q * h * 1.7, 9 + (i % 3) * 3, 0, TAU));
+    }
+    c.globalAlpha = 1;
+    this.world();
   }
 
   private drawLeaves(sim: Sim, w: Weapon) {
@@ -530,9 +602,13 @@ export class Renderer {
       sy *= 1 - q * 0.14;
     }
     const face = e.def.ai === 'charge' && e.state === 2 ? Math.sign(Math.cos(e.ang)) || 1 : Math.abs(e.vx) > 4 ? Math.sign(e.vx) : sim.player.x >= e.x ? 1 : -1;
-    const rot = Math.max(-0.14, Math.min(0.14, e.kx * 0.0006));
+    const dancing = e.dance > 0;
+    const rot = dancing ? Math.sin(this.time * 13 + e.phase * 6) * 0.3 : Math.max(-0.14, Math.min(0.14, e.kx * 0.0006));
+    const hop = dancing ? Math.abs(Math.sin(this.time * 13 + e.phase * 6)) * 9 : 0;
+    if (e.slowT > 0) this.stamp(this.glow('#8fdcff'), e.x, gy - 2, e.r / 17, e.r / 30);
     if (e.elite) this.stamp(this.glow('#ffd23f'), e.x, e.y - e.r * 0.4, (e.r / 16) * (1 + Math.sin(this.time * 5) * 0.08));
-    this.stamp(this.enemySprite(e.def.id, f, e.elite, e.flash > 0.04), e.x, gy - e.z, sx * face, sy, rot);
+    this.stamp(this.enemySprite(e.def.id, f, e.elite, e.flash > 0.04), e.x, gy - e.z - hop, sx * face, sy, rot);
+    if (dancing) this.stamp(this.bitSprite('note', P.RAINBOW[(e.phase * 6) | 0]), e.x + 12, gy - e.r * 2.3 - hop, 0.7, 0.7, Math.sin(this.time * 6) * 0.3);
     if (e.elite) {
       const cr = this.sprites.get('crown', { l: 18, r: 18, t: 26, b: 6 }, (c) => crown(c, 0, 0, 30));
       this.stamp(cr, e.x, gy - e.z - e.r * 2.15, 0.9, 0.9, Math.sin(this.time * 4) * 0.08);
@@ -588,7 +664,7 @@ export class Renderer {
     });
     if (p.invuln > 0 && p.hurtT <= 0 && Math.sin(this.time * 26) > 0.45) c.globalAlpha = 0.55;
     c.translate(p.x, p.y + 13);
-    c.scale(p.face * 1.02, 1.02);
+    c.scale(p.face * 1.02 * this.heroSize, 1.02 * this.heroSize);
     const pose: Pose = {
       t: this.time,
       run: sim.state === 'play' ? Math.min(1, Math.hypot(p.vx, p.vy) / 110) : 0,
@@ -630,7 +706,7 @@ export class Renderer {
     }
     for (let i = 0; i < shots.count; i++) {
       const s = shots.items[i];
-      if (s.x < L - 60 || s.x > R + 60 || s.y < T - 60 || s.y > B + 60) continue;
+      if (s.kind === 'puddle' || s.kind === 'tide' || s.x < L - 60 || s.x > R + 60 || s.y < T - 60 || s.y > B + 60) continue;
       this.drawShot(s);
     }
   }
@@ -672,6 +748,40 @@ export class Renderer {
         const k = s.kind === 'mini' ? 0.6 : s.evo ? 1.7 : 1;
         const st = 1 + Math.min(0.25, Math.abs(s.vz) / 2600);
         this.stamp(sp, s.x, s.y - s.z - 12 * k, k * (2 - st), k * st, s.vx * 0.0011);
+        break;
+      }
+      case 'snowball': {
+        // drawn big, so a giant one is still crisp
+        const sp = this.sprites.get('snowball', box(54), (q) => {
+          q.scale(2.6, 2.6);
+          P.snowball(q);
+        });
+        this.stamp(sp, s.x, s.y - s.r * 0.35, s.r / 46.8, s.r / 46.8, s.rot);
+        break;
+      }
+      case 'banana': {
+        const sp = this.sprites.get(`banana${s.evo}`, box(46), (q) => {
+          q.scale(1.8, 1.8);
+          P.banana(q, s.evo);
+        });
+        const k = ((s.r / 19) * 1.25) / 1.8;
+        this.stamp(sp, s.x, s.y, k, k, s.rot);
+        break;
+      }
+      case 'flower': {
+        const grow = Math.min(1, s.age * 4) * Math.min(1, (s.life - s.age) * 4);
+        const k = (s.evo ? 0.95 : 0.8) * grow;
+        const shot = s.rate - s.tick < 0.14 ? 1.14 : 1;
+        const stem = this.sprites.get('stem', { l: 24, r: 24, t: 32, b: 5 }, (q) => P.sunflowerStem(q));
+        const head = this.sprites.get(`sun${s.evo}`, box(27), (q) => P.sunflowerHead(q, s.evo, 'mischief'));
+        this.stamp(this.shadow(), s.x, s.y, k * 0.8, k * 0.8);
+        this.stamp(stem, s.x, s.y, k, k);
+        this.stamp(head, s.x + Math.cos(s.rot) * 2, s.y - 29 * k, k * 0.82 * shot, k * 0.82 * (2 - shot), Math.sin(this.time * 3 + s.x) * 0.12);
+        break;
+      }
+      case 'seed': {
+        const sp = this.sprites.get(`seed${s.evo}`, box(17), (q) => P.seed(q, s.evo));
+        this.stamp(sp, s.x, s.y, 0.85, 0.85, Math.atan2(s.vy, s.vx));
         break;
       }
       case 'bomblet': {
@@ -725,6 +835,19 @@ export class Renderer {
           this.stamp(this.glow(w.evolved ? '#ffb0ec' : '#c8b0ff'), q.x, q.y, 0.8);
           this.stamp(s, q.x, q.y, (Math.cos(q.ang) < 0 ? -1 : 1) * 0.72, 0.72);
         }
+      } else if (w.id === 'thunder') {
+        for (let i = 0; i < Math.min(w.s.count, w.friends.length); i++) {
+          const q = w.friends[i];
+          const zap = q.ang > 0;
+          const col = w.evolved ? ['#dccfff', '#ffc8ec', '#c8f0ff'][i % 3] : '#dfe6ff';
+          const s = this.sprites.get(`cloud${col}${zap}`, box(28), (k) => P.cloud(k, col, zap ? 'ooh' : w.evolved ? 'happy' : 'mischief'));
+          if (zap) this.stamp(this.glow('#ffe86a'), q.x, q.y, 1.5);
+          this.stamp(s, q.x, q.y + Math.sin(this.time * 3 + i) * 3, zap ? 1.04 : 0.9, zap ? 0.82 : 0.9);
+        }
+      } else if (w.id === 'drum') {
+        const hit = Math.min(1, this.beat / 0.2);
+        const s = this.sprites.get(`drum${w.evolved}`, box(26), (q) => P.drum(q, w.evolved ? '#c05af0' : '#ff6a4a'));
+        this.stamp(s, p.x - p.face * 44 * this.heroSize, p.y - 2 + Math.sin(this.time * 4) * 2, 0.8 * (1 + hit * 0.2), 0.8 * (1 - hit * 0.22));
       } else if (w.id === 'firefly' && w.queueT > 0.05) {
         const f = Math.floor(this.time * 20) % 4;
         const s = this.sprites.get(`fly${f}`, box(24), (q) => P.firefly(q, f / 4));
@@ -789,6 +912,24 @@ export class Renderer {
       line(c, '#ffffff', (1 - k) * (r.big ? 9 : 6) + 1, () => c.arc(r.x, r.y, r.r * e, 0, TAU));
     }
     c.globalAlpha = 1;
+    for (let i = 0; i < fx.arcs.count; i++) {
+      const a = fx.arcs.items[i];
+      const dx = a.x2 - a.x;
+      const dy = a.y2 - a.y;
+      const d = Math.hypot(dx, dy) || 1;
+      c.globalAlpha = 1 - a.age / 0.2;
+      const path = () => {
+        c.moveTo(a.x, a.y);
+        for (let j = 1; j < 5; j++) {
+          const off = Math.sin(j * 37 + a.x * 3 + Math.floor(a.age * 30) * 5) * Math.min(14, d * 0.12);
+          c.lineTo(a.x + (dx * j) / 5 - (dy / d) * off, a.y + (dy * j) / 5 + (dx / d) * off);
+        }
+        c.lineTo(a.x2, a.y2);
+      };
+      line(c, a.color, 8, path);
+      line(c, '#ffffff', 3.4, path);
+    }
+    c.globalAlpha = 1;
     for (let i = 0; i < fx.bits.count; i++) {
       const b = fx.bits.items[i];
       const k = b.age / b.life;
@@ -810,6 +951,9 @@ export class Renderer {
       } else if (kind === 'heart') {
         c.scale(0.55, 0.55);
         P.heart(c, col);
+      } else if (kind === 'note') {
+        c.scale(0.62, 0.62);
+        P.note(c, col);
       } else if (kind === 'puff') flat(c, alpha(col, 0.6), () => c.arc(0, 0, 11, 0, TAU));
       else {
         flat(c, col, () => c.arc(0, 0, 9, 0, TAU));

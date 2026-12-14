@@ -183,6 +183,10 @@ export function abilityUnlocked(s: CritterSave, id: AbilityId): boolean {
   if (id === 'firefly') return s.stats.longest >= 180;
   if (id === 'mushroom') return (s.book.mushking ?? 0) >= 1;
   if (id === 'mine') return s.stats.pops >= 600;
+  if (id === 'puddle') return s.stats.wins >= 1;
+  if (id === 'thunder') return worldWins(s, 'sugar') >= 1;
+  if (id === 'drum') return s.stats.bosses >= 10;
+  if (id === 'sunflower') return s.stats.level >= 25;
   return true;
 }
 export const unlockedAbilities = (s: CritterSave): AbilityId[] => ABILITY_IDS.filter((id) => abilityUnlocked(s, id));

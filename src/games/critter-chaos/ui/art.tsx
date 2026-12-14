@@ -4,6 +4,7 @@ import { isBossId, type CreatureId } from '../data/creatures';
 import type { CritterId } from '../data/critters';
 import type { HatId, OutfitId } from '../data/outfits';
 import type { PassiveId } from '../data/passives';
+import type { PerkId } from '../data/perks';
 import type { WorldId } from '../data/worlds';
 import { drawCreature } from '../render/creatureArt';
 import { drawCritter, IDLE, wearableIcon, type Pose } from '../render/critterArt';
@@ -46,6 +47,7 @@ export const AbilityIcon = ({ id, evolved = false, size, dark }: { id: AbilityId
   <Art id={`a:${id}:${evolved}`} size={size} r={31} dark={dark} draw={(c) => P.abilityIcon(c, id, evolved)} />
 );
 export const PassiveIcon = ({ id, size }: { id: PassiveId; size: number }) => <Art id={`p:${id}`} size={size} r={31} draw={(c) => P.passiveIcon(c, id)} />;
+export const PerkIcon = ({ id, size }: { id: PerkId; size: number }) => <Art id={`k:${id}`} size={size} r={31} draw={(c) => P.perkIcon(c, id)} />;
 export const CoinIcon = ({ size }: { size: number }) => <Art id="coin" size={size} r={21} draw={(c) => P.coin(c)} />;
 export const CreatureArt = ({ id, size, dark }: { id: CreatureId; size: number; dark?: boolean }) => (
   <Art id={`c:${id}`} size={size} r={isBossId(id) ? 39 : 28} oy={isBossId(id) ? 27 : 21} dark={dark} draw={(c) => drawCreature(c, id, 0.2)} />

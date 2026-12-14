@@ -3,6 +3,7 @@ import { bossById, enemyById, type BossId, type CreatureId, type EnemyId } from 
 import { critterById, type CritterId } from '../data/critters';
 import { difficultyById, type DifficultyDef, type DifficultyId } from '../data/difficulty';
 import { PACE } from '../data/pace';
+import { PERK_IDS, PERK_VALUES, type PerkId } from '../data/perks';
 import { worldById, type WorldDef, type WorldId } from '../data/worlds';
 import { applyCard, computeStats, dealCards, effective, evolvable, rollChest, type Build, type Card, type ChestReward, type Stats } from './build';
 import { Director } from './director';
@@ -11,7 +12,7 @@ import { Grid, type Hits } from './grid';
 import { Pool } from './pool';
 import { cellHash, Rng } from './rng';
 import type { Enemy, EventKind, FoeShot, Gem, Pickup, PickupKind, Player, Shot, ShotKind, SimEvent, Weapon, Zone } from './types';
-import { updateShots, updateWeapons } from './weapons';
+import { echo, updateShots, updateWeapons } from './weapons';
 
 /**
  * One run of Critter Chaos, with no drawing and no sound: the screen, the tests and the balance
@@ -25,6 +26,7 @@ export const STEP = 1 / 60;
 export const MAX_ENEMIES = 340;
 export const PLAYER_R = 15;
 export const FEATURE_CELL = 620;
+const V = PERK_VALUES;
 
 export type RunMode = 'adventure' | 'endless';
 
@@ -39,7 +41,7 @@ export interface RunConfig {
   seed: number;
 }
 
-export type Modal = { type: 'level'; level: number; cards: Card[] } | { type: 'chest'; reward: ChestReward; tier: number };
+export type Modal = { type: 'level'; level: number; cards: Card[] } | { type: 'chest'; reward: ChestReward; tier: number } | { type: 'perk'; perks: PerkId[] };
 
 export interface RunSummary {
   result: 'victory' | 'defeat' | 'quit';
@@ -52,13 +54,14 @@ export interface RunSummary {
   dealt: Partial<Record<AbilityId, number>>;
   bosses: BossId[];
   evolutions: AbilityId[];
+  perks: PerkId[];
 }
 
 const newEnemy = (): Enemy => ({
   uid: 0, alive: false, def: enemyById('slime'), boss: null, elite: false, x: 0, y: 0, vx: 0, vy: 0, kx: 0, ky: 0, z: 0, r: 1, hp: 1, maxHp: 1, dmg: 0, speed: 0, xp: 0,
-  t: 0, phase: 0, flash: 0, stun: 0, bubbled: 0, flyCd: 0, state: 0, st: 0, ang: 0, move: null, moveI: 0, reps: 0, tx: 0, ty: 0, sx: 0, sy: 0, fire: 0,
+  t: 0, phase: 0, flash: 0, stun: 0, bubbled: 0, flyCd: 0, rollCd: 0, slowT: 0, slowK: 1, dance: 0, state: 0, st: 0, ang: 0, move: null, moveI: 0, reps: 0, tx: 0, ty: 0, sx: 0, sy: 0, fire: 0,
 });
-const newShot = (): Shot => ({ kind: 'acorn', src: 'acorn', evo: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, r: 0, area: 0, dmg: 0, age: 0, life: 0, pierce: 0, bounce: 0, rot: 0, spin: 0, tint: 0, hits: new Int32Array(8), hitI: 0 });
+const newShot = (): Shot => ({ kind: 'acorn', src: 'acorn', evo: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, r: 0, area: 0, dmg: 0, age: 0, life: 0, pierce: 0, bounce: 0, rot: 0, spin: 0, tick: 0, rate: 0, tint: 0, hits: new Int32Array(8), hitI: 0 });
 
 export class Sim {
   readonly cfg: RunConfig;
@@ -92,6 +95,15 @@ export class Sim {
   modal: Modal | null = null;
   pendingLevels = 0;
   pendingChests: number[] = [];
+  /** Boss perks picked in this run, and seconds until the next choice appears (the confetti goes first). */
+  perks: PerkId[] = [];
+  private pendingPerks = 0;
+  private perkWait = 0;
+  /** Hits waiting to jump to somebody else (Lightning Jar). Reused, never grows. */
+  private jumps = Array.from({ length: 24 }, () => ({ x: 0, y: 0, dmg: 0, uid: 0, src: 'acorn' as AbilityId }));
+  private jumpCount = 0;
+  private jumping = false;
+  private bumpT = 0;
   shuffles = 3;
   state: 'play' | 'winning' | 'over' = 'play';
   result: 'victory' | 'defeat' | null = null;
@@ -170,6 +182,8 @@ export class Sim {
     this.director.update(dt);
     updateWeapons(this, dt);
     updateShots(this, dt);
+    this.jumpAround();
+    if (this.perks.includes('big')) this.bumpAway(dt);
     updateEnemies(this, dt);
     updateFoeShots(this, dt);
     updateZones(this, dt);
@@ -183,6 +197,7 @@ export class Sim {
       if (ready > this.announced) this.emit('evoReady', p.x, p.y);
       this.announced = ready;
     }
+    if (this.perkWait > 0) this.perkWait -= dt;
     this.nextModal();
   }
 
@@ -235,7 +250,7 @@ export class Sim {
       p.dirY = my / (len || 1);
       if (Math.abs(mx) > 0.12) p.face = mx > 0 ? 1 : -1;
     }
-    if (p.hp < this.stats.maxHp) p.hp = Math.min(this.stats.maxHp, p.hp + dt * 0.35);
+    if (p.hp < this.stats.maxHp) p.hp = Math.min(this.stats.maxHp, p.hp + dt * this.stats.regen);
     this.checkFeatures();
   }
 
@@ -280,16 +295,65 @@ export class Sim {
   hit(e: Enemy, dmg: number, px: number, py: number, src: AbilityId): void {
     if (!e.alive) return;
     const crit = this.rng.chance(this.stats.crit);
-    const d = crit ? dmg * 2 : dmg;
+    const d = (crit ? dmg * 2 : dmg) * echo(this, src);
     e.hp -= d;
     e.flash = 0.11;
-    const push = e.boss ? 0.02 : e.elite ? e.def.push * 0.35 : e.def.push;
+    const push = (e.boss ? 0.02 : e.elite ? e.def.push * 0.35 : e.def.push) * this.stats.push;
     e.kx += px * push;
     e.ky += py * push;
     this.dealt[src] = (this.dealt[src] ?? 0) + d;
     this.dpsAcc += d;
     this.emit('hit', e.x, e.y - e.r * 0.6 - e.z, d, crit ? 1 : 0, src);
+    if (this.stats.chill > 0) this.slowDown(e, this.stats.chill, 0.9);
+    if (!this.jumping && this.stats.spark > 0 && this.jumpCount < this.jumps.length && this.rng.chance(this.stats.spark)) {
+      // it jumps at the end of the step: looking around here would upset whoever is busy hitting
+      const j = this.jumps[this.jumpCount++];
+      j.x = e.x;
+      j.y = e.y;
+      j.dmg = dmg * 0.6;
+      j.uid = e.uid;
+      j.src = src;
+    }
     if (e.hp <= 0) this.pop(e);
+  }
+
+  /** Makes a creature slower for a while. Bosses don't notice, golden ones only half. */
+  slowDown(e: Enemy, amount: number, seconds: number): void {
+    if (e.boss) return;
+    const k = 1 - amount * (e.elite ? 0.5 : 1);
+    e.slowK = e.slowT > 0 ? Math.min(e.slowK, k) : k;
+    e.slowT = Math.max(e.slowT, seconds);
+  }
+
+  private jumpAround() {
+    this.jumping = true;
+    for (let i = 0; i < this.jumpCount; i++) {
+      const j = this.jumps[i];
+      for (const e of this.nearest(j.x, j.y, 150, 3)) {
+        if (e.uid === j.uid || !e.alive) continue;
+        this.emit('arc', j.x, j.y - 8, e.x, e.y - 8, 'jar');
+        this.hit(e, j.dmg, 0, 0, j.src);
+        break;
+      }
+    }
+    this.jumpCount = 0;
+    this.jumping = false;
+  }
+
+  /** Big Friend: small creatures bounce off. */
+  private bumpAway(dt: number) {
+    this.bumpT -= dt;
+    if (this.bumpT > 0) return;
+    this.bumpT = 0.1;
+    const p = this.player;
+    const h = this.grid.query(p.x, p.y, V.bumpRange);
+    for (let i = 0; i < h.n; i++) {
+      const e = h.items[i];
+      if (!e.alive || e.boss || e.elite || e.def.r > 20 || e.rollCd > 0) continue;
+      e.rollCd = 0.4;
+      const d = Math.hypot(e.x - p.x, e.y - p.y) || 1;
+      this.hit(e, V.bumpDmg * this.stats.dmg, ((e.x - p.x) / d) * V.bumpPush, ((e.y - p.y) / d) * V.bumpPush, this.build.abilities[0].id);
+    }
   }
 
   /** A boom: hits everything in a circle and pushes it outwards. */
@@ -321,11 +385,13 @@ export class Sim {
       for (let i = 0; i < 5; i++) this.dropPickup('coin', e.x + this.rng.range(-40, 40), e.y + this.rng.range(-30, 30));
     } else {
       const r = this.rng.next();
-      if (r < 0.025) this.dropPickup('coin', e.x, e.y);
-      else if (this.t - this.lastTreat > 9) {
+      const nose = this.perks.includes('nose') ? V.nose : 1;
+      const coin = 0.025 * nose;
+      if (r < coin) this.dropPickup('coin', e.x, e.y);
+      else if (this.t - this.lastTreat > 9 / nose) {
         const hurt = this.player.hp < this.stats.maxHp * 0.5;
-        if (r < 0.025 + (hurt ? 0.05 : 0.014)) this.treat('heart', e.x, e.y);
-        else if (r > 0.994) this.treat(this.rng.pick(['magnet', 'bomb', 'snow'] as const), e.x, e.y);
+        if (r < coin + (hurt ? 0.05 : 0.014)) this.treat('heart', e.x, e.y);
+        else if (r > 1 - 0.006 * nose) this.treat(this.rng.pick(['magnet', 'bomb', 'snow'] as const), e.x, e.y);
       }
     }
     if (e.def.split) for (let i = 0; i < e.def.split.n; i++) this.spawnEnemy(e.def.split.into, e.x + this.rng.range(-14, 14), e.y + this.rng.range(-14, 14), false);
@@ -354,6 +420,8 @@ export class Sim {
       return;
     }
     this.dropPickup('chest', e.x, e.y, 1);
+    this.pendingPerks++;
+    this.perkWait = 1.8;
     this.dropPickup('heart', e.x + 50, e.y + 10);
     // its helpers give up too
     for (let i = 0; i < this.enemies.count; i++) {
@@ -424,7 +492,8 @@ export class Sim {
     e.vx = e.vy = e.kx = e.ky = e.z = 0;
     e.t = this.rng.next() * 10;
     e.phase = this.rng.next();
-    e.flash = e.stun = e.bubbled = e.flyCd = 0;
+    e.flash = e.stun = e.bubbled = e.flyCd = e.rollCd = e.slowT = e.dance = 0;
+    e.slowK = 1;
     e.state = 0;
     e.st = this.rng.range(0.5, 2);
     e.ang = 0;
@@ -606,9 +675,17 @@ export class Sim {
     if (this.pendingChests.length) {
       const tier = this.pendingChests.shift()!;
       this.modal = { type: 'chest', tier, reward: rollChest(this.build, this.rng, tier, this.canEvolve()) };
+    } else if (this.pendingPerks > 0 && this.perkWait <= 0) {
+      this.pendingPerks--;
+      const left = PERK_IDS.filter((id) => !this.perks.includes(id));
+      for (let i = left.length - 1; i > 0; i--) {
+        const j = this.rng.int(i + 1);
+        [left[i], left[j]] = [left[j], left[i]];
+      }
+      if (left.length) this.modal = { type: 'perk', perks: left.slice(0, 3) };
     } else if (this.pendingLevels > 0) {
       this.pendingLevels--;
-      this.modal = { type: 'level', level: this.player.level - this.pendingLevels, cards: dealCards(this.build, this.cfg.abilities, this.rng) };
+      this.modal = { type: 'level', level: this.player.level - this.pendingLevels, cards: dealCards(this.build, this.cfg.abilities, this.rng, this.cardCount()) };
       this.emit('levelup', this.player.x, this.player.y, this.player.level);
     }
   }
@@ -617,16 +694,27 @@ export class Sim {
   shuffle(): boolean {
     if (this.modal?.type !== 'level' || this.shuffles <= 0) return false;
     this.shuffles--;
-    this.modal = { ...this.modal, cards: dealCards(this.build, this.cfg.abilities, this.rng, 3, this.modal.cards) };
+    this.modal = { ...this.modal, cards: dealCards(this.build, this.cfg.abilities, this.rng, this.cardCount(), this.modal.cards) };
     return true;
   }
 
+  private cardCount(): number {
+    return this.perks.includes('dip') ? V.cards : 3;
+  }
+
+  /** Answer a level-up or a boss perk. */
   choose(i: number): void {
-    if (this.modal?.type !== 'level') return;
-    const card = this.modal.cards[i];
-    if (!card) return;
-    this.modal = null;
-    this.take(card);
+    if (this.modal?.type === 'perk') {
+      const id = this.modal.perks[i];
+      if (!id) return;
+      this.modal = null;
+      this.addPerk(id);
+    } else if (this.modal?.type === 'level') {
+      const card = this.modal.cards[i];
+      if (!card) return;
+      this.modal = null;
+      this.take(card);
+    } else return;
     // A short moment to breathe, and a gentle shove for anyone standing too close.
     this.player.invuln = Math.max(this.player.invuln, 0.6);
     const h = this.grid.query(this.player.x, this.player.y, 90);
@@ -644,11 +732,22 @@ export class Sim {
     if (this.modal?.type !== 'chest') return;
     const { reward } = this.modal;
     this.modal = null;
-    this.coins += reward.coins;
+    this.coins += Math.round(reward.coins * (this.perks.includes('nose') ? V.noseChest : 1));
     for (const c of reward.cards) this.take(c);
     if (reward.evolve) this.evolve(reward.evolve);
     this.player.invuln = Math.max(this.player.invuln, 1);
     this.nextModal();
+  }
+
+  addPerk(id: PerkId): void {
+    if (this.perks.includes(id)) return;
+    this.perks.push(id);
+    const p = this.player;
+    if (id === 'heart') {
+      p.revives++;
+      p.hp = this.stats.maxHp;
+    }
+    this.emit('perk', p.x, p.y, 0, 0, id);
   }
 
   private take(card: Card) {
@@ -755,7 +854,7 @@ export class Sim {
     s.life = life;
     s.pierce = s.bounce = 0;
     s.rot = this.rng.next() * 6.28;
-    s.spin = 0;
+    s.spin = s.tick = s.rate = 0;
     s.tint = this.rng.int(6);
     s.hits.fill(0);
     s.hitI = 0;
@@ -775,6 +874,7 @@ export class Sim {
       dealt: this.dealt,
       bosses: [...this.bossesBeaten],
       evolutions: [...this.evolutions],
+      perks: [...this.perks],
     };
   }
 }

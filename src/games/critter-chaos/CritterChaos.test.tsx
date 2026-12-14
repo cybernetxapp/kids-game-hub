@@ -233,6 +233,30 @@ describe('Critter Chaos', () => {
     expect(saved().evolutions).toEqual(['acorn']);
   });
 
+  it('offers a perk after a boss, and shows it in My stuff', () => {
+    setup();
+    startRun();
+    quiet();
+    const { sim } = runner();
+    sim.hit(sim.spawnBoss('giantslime', sim.player.x + 900, sim.player.y, 1)!, 1e9, 0, 0, 'acorn');
+    for (let i = 0; i < 40 && sim.modal?.type !== 'perk'; i++) {
+      if (sim.modal?.type === 'chest') act(() => runner().closeChest());
+      else if (sim.modal) act(() => runner().choose(0));
+      play(10);
+    }
+    const panel = screen.getByRole('dialog', { name: /Pick a perk/ });
+    const cards = panel.querySelectorAll<HTMLButtonElement>('.cc-upcard');
+    expect(cards).toHaveLength(3);
+    fireEvent.click(cards[0]);
+    expect(sim.perks).toHaveLength(0);
+    act(() => vi.advanceTimersByTime(500));
+    fireEvent.click(cards[0]);
+    expect(sim.perks).toHaveLength(1);
+    expect(screen.queryByRole('dialog', { name: /Pick a perk/ })).toBeNull();
+    tap('My stuff');
+    expect(screen.getByText('Boss perks')).toBeInTheDocument();
+  });
+
   it('freezes and saves when the hub pauses, then carries on', () => {
     const { mock, saved } = setup();
     startRun();

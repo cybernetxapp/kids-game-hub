@@ -1,4 +1,5 @@
-export type PassiveId = 'power' | 'wind' | 'clover' | 'crown' | 'pearl' | 'moon' | 'basket' | 'boots' | 'glow' | 'golden' | 'stardust' | 'sap';
+export type PassiveId = 'power' | 'wind' | 'clover' | 'crown' | 'pearl' | 'moon' | 'basket' | 'boots' | 'glow' | 'golden' | 'stardust' | 'sap'
+  | 'scarf' | 'twig' | 'cloud' | 'jar' | 'drumstick' | 'can';
 
 export interface PassiveDef {
   id: PassiveId;
@@ -27,6 +28,13 @@ export const PASSIVE_VALUES = {
   golden: 0.15, // experience
   stardust: 0.12, // chance of a double-damage sparkle hit
   sap: 0.22, // explosion size and damage
+  scarfBase: 0.1, // how much a hit slows a creature...
+  scarf: 0.1, // ...and more for each level
+  twig: 0.15, // how far and fast shots fly
+  cloud: 0.18, // size of ground magic
+  jar: 0.12, // chance that a hit jumps to somebody else
+  drumstick: 0.3, // how far hits push
+  can: 0.7, // health back each second
 } as const;
 
 export const PASSIVES: readonly PassiveDef[] = [
@@ -42,6 +50,12 @@ export const PASSIVES: readonly PassiveDef[] = [
   { id: 'golden', name: 'Golden Acorn', text: 'Level up 15% faster', color: '#FFD24A' },
   { id: 'stardust', name: 'Star Dust', text: 'Lucky sparkle hits do double!', color: '#FFF09A' },
   { id: 'sap', name: 'Explosive Sap', text: 'Booms are 22% bigger and stronger', color: '#FF9C40' },
+  { id: 'scarf', name: 'Woolly Scarf', text: 'Your hits slow critters down', color: '#8FD3FF' },
+  { id: 'twig', name: 'Bendy Twig', text: 'Shots fly 15% further and faster', color: '#C99A5B' },
+  { id: 'cloud', name: 'Rain Cloud', text: 'Magic on the ground is 18% bigger', color: '#8FB4F0' },
+  { id: 'jar', name: 'Lightning Jar', text: 'Hits sometimes jump to another critter', color: '#B79BFF' },
+  { id: 'drumstick', name: 'Little Drum', text: 'Push critters back 30% harder', color: '#FF8552' },
+  { id: 'can', name: 'Watering Can', text: 'Slowly get your health back', color: '#63CFA0' },
 ];
 
 export const PASSIVE_IDS: readonly PassiveId[] = PASSIVES.map((p) => p.id);

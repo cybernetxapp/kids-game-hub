@@ -1,3 +1,4 @@
+import { PERK_VALUES } from '../data/perks';
 import { inRiver } from '../data/worlds';
 import { PLAYER_R, type Sim } from './sim';
 import type { Enemy } from './types';
@@ -11,6 +12,7 @@ export function updateEnemies(sim: Sim, dt: number): void {
   const p = sim.player;
   const river = sim.world.feature.kind === 'river';
   const frozen = sim.freeze > 0;
+  const breeze = sim.perks.includes('breeze') ? PERK_VALUES.breeze : 1;
   const farX = sim.halfW + 260;
   const farY = sim.halfH + 260;
   const n = sim.enemies.count;
@@ -20,10 +22,13 @@ export function updateEnemies(sim: Sim, dt: number): void {
     if (e.flash > 0) e.flash -= dt;
     if (e.flyCd > 0) e.flyCd -= dt;
     if (e.bubbled > 0) e.bubbled -= dt;
+    if (e.rollCd > 0) e.rollCd -= dt;
+    if (e.dance > 0) e.dance -= dt;
+    if (e.slowT > 0) e.slowT -= dt;
 
     if (e.boss) {
       e.t += dt;
-      updateBoss(sim, e, frozen ? dt * 0.5 : dt);
+      updateBoss(sim, e, (frozen ? dt * 0.5 : dt) * breeze);
       if (dist(e.x, e.y, p.x, p.y) < e.r * 0.86 + PLAYER_R && e.z < 30) sim.hurt(e.dmg, e.x, e.y);
       continue;
     }
@@ -40,8 +45,8 @@ export function updateEnemies(sim: Sim, dt: number): void {
       think(sim, e, dx / d, dy / d, d, dt);
     } else e.vx = e.vy = 0;
 
-    let slow = 1;
-    if (river && inRiver(e.x, e.y)) slow = 0.45;
+    let slow = breeze * (e.slowT > 0 ? e.slowK : 1);
+    if (river && inRiver(e.x, e.y)) slow *= 0.45;
     const cap = 620;
     if (e.kx > cap) e.kx = cap;
     else if (e.kx < -cap) e.kx = -cap;

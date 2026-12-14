@@ -1,5 +1,6 @@
 import type { AbilityId } from '../data/abilities';
 import type { PassiveId } from '../data/passives';
+import type { PerkId } from '../data/perks';
 import { alpha, ball, cheeks, crown, face, flat, line, puffyStar, shade, shape, shine, starPath, TAU, type Ctx } from './kit';
 
 /**
@@ -279,6 +280,188 @@ export function chest(c: Ctx, open = 0, royal = false): void {
   });
 }
 
+export function snowball(c: Ctx, happy = false): void {
+  ball(c, 0, 0, 18, 18, '#e2f4ff', 2);
+  // swirls, so you can see it roll
+  line(c, 'rgba(120,180,230,.75)', 2.2, () => {
+    c.arc(1, 1, 12, 0.4, 2.2);
+    c.moveTo(-5, -9);
+    c.arc(0, 0, 10.5, -2.1, -0.6);
+  });
+  for (const [x, y, r] of [[8, -7, 2.4], [-9, 5, 2], [3, 11, 1.7]]) flat(c, '#ffffff', () => c.arc(x, y, r, 0, TAU));
+  shine(c, -7, -9, 4.6, 2.8, 0.9);
+  if (happy) face(c, 1, 0, { gap: 7, r: 3.4, mood: 'mischief', skin: '#e2f4ff', mouthY: 0.6 });
+}
+
+export function banana(c: Ctx, gold = false): void {
+  const col = gold ? '#ffe04a' : '#ffd23f';
+  shape(c, 0, 2, 19, col, () => {
+    c.moveTo(-19, -9);
+    c.bezierCurveTo(-13, 5, 6, 9, 18, -8);
+    c.lineTo(21, -5);
+    c.bezierCurveTo(16, 18, -15, 19, -22, -6);
+    c.closePath();
+  }, 2);
+  line(c, shade(col, -0.2), 1.5, () => {
+    c.moveTo(-18, -4);
+    c.bezierCurveTo(-11, 11, 10, 11, 18, -4);
+  });
+  line(c, '#7a5230', 4, () => {
+    c.moveTo(19, -8);
+    c.lineTo(21, -12);
+  });
+  flat(c, '#7a5230', () => c.arc(-20.5, -8, 2.6, 0, TAU));
+  shine(c, -8, 5, 5, 1.8, 0.7, 0.5);
+}
+
+/** Open ground version; the Renderer squashes it flat. */
+export function puddle(c: Ctx, royal = false): void {
+  const a = royal ? '#59c8ff' : '#58b4ff';
+  const blob = (r: number) => {
+    for (let i = 0; i <= 40; i++) {
+      const q = (i / 40) * TAU;
+      const k = r * (1 + Math.sin(q * 3 + 0.6) * 0.06 + Math.sin(q * 5) * 0.035);
+      if (i) c.lineTo(Math.cos(q) * k, Math.sin(q) * k);
+      else c.moveTo(Math.cos(q) * k, Math.sin(q) * k);
+    }
+  };
+  flat(c, alpha(shade(a, -0.35), 0.55), () => blob(46));
+  flat(c, alpha(a, 0.75), () => blob(43));
+  flat(c, alpha('#c4ecff', 0.55), () => blob(30));
+  line(c, 'rgba(255,255,255,.9)', 2.4, () => {
+    c.arc(-6, -4, 30, 3.4, 4.6);
+    c.moveTo(22, 18);
+    c.arc(4, 4, 23, 0.6, 1.5);
+  });
+}
+
+export function cloud(c: Ctx, col = '#dfe6ff', mood: 'mischief' | 'happy' | 'ooh' = 'mischief'): void {
+  const puffs = [[-13, 3, 10], [13, 3, 10], [-5, -5, 12], [8, -4, 10.5], [0, 5, 12]] as const;
+  for (const [x, y, r] of puffs) flat(c, shade(col, -0.5), () => c.arc(x, y, r + 1.6, 0, TAU));
+  for (const [x, y, r] of puffs) flat(c, col, () => c.arc(x, y, r, 0, TAU));
+  shine(c, -9, -10, 5, 3, 0.95);
+  flat(c, alpha(shade(col, -0.25), 0.5), () => c.ellipse(0, 12, 17, 4, 0, 0, TAU));
+  face(c, 1, 2, { gap: 8, r: 3.6, mood, skin: col, mouthY: 0.7 });
+}
+
+export function bolt(c: Ctx, col = '#ffe04a'): void {
+  shape(c, 0, 0, 15, col, () => {
+    c.moveTo(4, -17);
+    c.lineTo(-9, 3);
+    c.lineTo(-1, 3);
+    c.lineTo(-5, 17);
+    c.lineTo(9, -4);
+    c.lineTo(1, -4);
+    c.closePath();
+  }, 2);
+}
+
+export function drum(c: Ctx, col = '#ff6a4a', hit = 0): void {
+  c.save();
+  c.scale(1 + hit * 0.1, 1 - hit * 0.14);
+  shape(c, 0, 4, 20, col, () => {
+    c.moveTo(-18, -7);
+    c.lineTo(-16, 13);
+    c.quadraticCurveTo(0, 21, 16, 13);
+    c.lineTo(18, -7);
+    c.closePath();
+  }, 2);
+  line(c, shade(col, -0.4), 1.8, () => {
+    c.moveTo(-17, 0);
+    c.lineTo(-8, 14);
+    c.lineTo(0, 1);
+    c.lineTo(8, 14);
+    c.lineTo(17, 0);
+  });
+  line(c, '#ffc93c', 3.6, () => {
+    c.moveTo(-16, 12);
+    c.quadraticCurveTo(0, 20, 16, 12);
+  });
+  ball(c, 0, -8, 18.5, 5.6, '#fff6e4', 2);
+  line(c, '#ffc93c', 3.2, () => c.ellipse(0, -6.6, 18.5, 6, 0, 0.1, Math.PI - 0.1));
+  c.restore();
+}
+
+export function note(c: Ctx, col: string): void {
+  line(c, shade(col, -0.5), 5.6, () => {
+    c.moveTo(6, 8);
+    c.lineTo(6, -13);
+    c.quadraticCurveTo(8, -6, 14, -6);
+  });
+  ball(c, 0, 9, 7, 5.4, col, 1.6, -0.3);
+  line(c, col, 3.2, () => {
+    c.moveTo(6, 8);
+    c.lineTo(6, -13);
+    c.quadraticCurveTo(8, -6, 14, -6);
+  });
+}
+
+export function sunflowerHead(c: Ctx, royal = false, mood: 'happy' | 'mischief' | 'ooh' = 'happy'): void {
+  const n = royal ? 14 : 11;
+  for (let i = 0; i < n; i++) {
+    c.save();
+    c.rotate((i / n) * TAU);
+    shape(c, 0, -15, 8, royal && i % 2 ? '#ffa62e' : '#ffd23f', () => c.ellipse(0, -15, 5.2, 8.5, 0, 0, TAU), 1.2);
+    c.restore();
+  }
+  ball(c, 0, 0, 11.5, 11.5, '#a8683a', 1.8);
+  face(c, 0, -0.5, { gap: 7, r: 3.5, mood, skin: '#a8683a', mouthY: 0.6 });
+}
+
+/** The stem stands on (0, 0). */
+export function sunflowerStem(c: Ctx): void {
+  line(c, '#2f7a3a', 6, () => {
+    c.moveTo(0, 0);
+    c.quadraticCurveTo(-3, -12, 0, -26);
+  });
+  line(c, '#58b84a', 3.4, () => {
+    c.moveTo(0, 0);
+    c.quadraticCurveTo(-3, -12, 0, -26);
+  });
+  for (const s of [-1, 1]) {
+    c.save();
+    c.translate(0, -7);
+    c.scale(s * 0.5, 0.5);
+    c.rotate(-0.35);
+    c.translate(18, 0);
+    leaf(c, '#63c94f');
+    c.restore();
+  }
+}
+
+export function seed(c: Ctx, sun = false): void {
+  if (sun) {
+    flat(c, 'rgba(255,240,130,.6)', () => c.ellipse(0, 0, 15, 7, 0, 0, TAU));
+    flat(c, '#fffbe0', () => c.ellipse(0, 0, 11, 3.8, 0, 0, TAU));
+    return;
+  }
+  shape(c, 0, 0, 9, '#5a4a5e', () => {
+    c.moveTo(-9, 0);
+    c.quadraticCurveTo(0, -8, 10, 0);
+    c.quadraticCurveTo(0, 8, -9, 0);
+  }, 1.4);
+  line(c, '#fff3d8', 1.6, () => {
+    c.moveTo(-5, 0);
+    c.lineTo(6, 0);
+  });
+}
+
+function wave(c: Ctx, col: string): void {
+  shape(c, 0, 2, 26, col, () => {
+    c.moveTo(-27, 22);
+    c.bezierCurveTo(-25, -10, -8, -27, 12, -23);
+    c.bezierCurveTo(25, -20, 27, -7, 19, -2);
+    c.bezierCurveTo(17, -10, 6, -11, 4, -2);
+    c.bezierCurveTo(2, 8, 14, 16, 27, 22);
+    c.closePath();
+  }, 2);
+  line(c, 'rgba(255,255,255,.85)', 3, () => {
+    c.moveTo(-18, 16);
+    c.bezierCurveTo(-16, -6, -4, -17, 10, -17);
+  });
+  for (const [x, y, r] of [[20, -15, 4], [12, -22, 4.4], [22, -5, 3.2], [3, -23, 3.6]]) flat(c, '#ffffff', () => c.arc(x, y, r, 0, TAU));
+}
+
 // ---- Icons ------------------------------------------------------------------------------------
 
 const small = (c: Ctx, x: number, y: number, s: number, rot: number, draw: () => void) => {
@@ -445,6 +628,98 @@ export function abilityIcon(c: Ctx, id: AbilityId, evolved: boolean): void {
       }
       small(c, 0, 2, evolved ? 1.05 : 1.15, evolved ? 0 : 0.12, () => mine(c, evolved ? 1 : 0));
       break;
+    case 'snowball':
+      if (evolved) {
+        flat(c, '#9fdcff', () => starPath(c, 0, 0, 28, 0.6, 8));
+        small(c, -16, 12, 0.5, 0, () => snowball(c));
+        small(c, 17, 12, 0.55, 0.6, () => snowball(c));
+        small(c, 0, -3, 1.08, 0, () => snowball(c, true));
+      } else {
+        line(c, '#b8e4ff', 4, () => {
+          c.moveTo(-27, 22);
+          c.quadraticCurveTo(-12, 24, 2, 20);
+        });
+        line(c, 'rgba(255,255,255,.9)', 2.6, () => {
+          c.moveTo(-26, -2);
+          c.lineTo(-18, 0);
+          c.moveTo(-27, 9);
+          c.lineTo(-17, 10);
+        });
+        small(c, 5, 0, 1.08, 0, () => snowball(c, true));
+      }
+      break;
+    case 'banana':
+      if (evolved) {
+        small(c, -11, 12, 0.72, 0.5, () => banana(c));
+        small(c, 12, 11, 0.72, -0.5, () => banana(c));
+        small(c, 0, -7, 1.05, 0, () => banana(c, true));
+        small(c, 0, -12, 0.3, 0, () => star(c, '#ffffff'));
+      } else {
+        line(c, 'rgba(255,255,255,.85)', 3, () => {
+          c.arc(0, 0, 25, 2.2, 3.9);
+          c.moveTo(25, 0);
+          c.arc(0, 0, 25, 0, 0.9);
+        });
+        small(c, 0, 0, 1.12, -0.5, () => banana(c));
+      }
+      break;
+    case 'puddle':
+      if (evolved) small(c, 0, 1, 1.04, 0, () => wave(c, '#4fb8ff'));
+      else {
+        c.save();
+        c.translate(0, 14);
+        c.scale(0.6, 0.3);
+        puddle(c);
+        c.restore();
+        for (const [x, y, s] of [[0, -8, 1], [-17, 1, 0.55], [17, 0, 0.6]] as const) small(c, x, y, s, 0, () => {
+          shape(c, 0, 2, 12, '#58b4ff', () => {
+            c.moveTo(0, -18);
+            c.bezierCurveTo(5, -6, 12, -1, 12, 6);
+            c.bezierCurveTo(12, 18, -12, 18, -12, 6);
+            c.bezierCurveTo(-12, -1, -5, -6, 0, -18);
+          }, 2);
+          shine(c, -5, 4, 2.2, 4.4, 0.85, 0.3);
+        });
+      }
+      break;
+    case 'thunder':
+      if (evolved) {
+        small(c, -10, 16, 0.7, 0.2, () => bolt(c));
+        small(c, 11, 16, 0.7, -0.2, () => bolt(c, '#ff9ae0'));
+        small(c, -15, -2, 0.62, 0, () => cloud(c, '#ffc8ec', 'happy'));
+        small(c, 15, -2, 0.62, 0, () => cloud(c, '#c8f0ff', 'happy'));
+        small(c, 0, -8, 0.88, 0, () => cloud(c, '#dccfff', 'happy'));
+      } else {
+        small(c, 1, 17, 0.8, 0.05, () => bolt(c));
+        small(c, 0, -6, 1.06, 0, () => cloud(c));
+      }
+      break;
+    case 'drum':
+      if (evolved) {
+        small(c, -19, -12, 0.7, -0.2, () => note(c, '#ff8ad8'));
+        small(c, 15, -16, 0.75, 0.15, () => note(c, '#6fd0ff'));
+        small(c, 0, 9, 1, 0, () => drum(c, '#c05af0'));
+        small(c, 0, 11, 0.42, 0, () => star(c));
+      } else {
+        for (const s of [-1, 1]) {
+          line(c, '#8a5a34', 4.4, () => {
+            c.moveTo(s * 22, -24);
+            c.lineTo(s * 8, -7);
+          });
+          ball(c, s * 7, -6, 4, 4, '#ffe0a8', 1.4);
+        }
+        small(c, 0, 8, 1.08, 0, () => drum(c));
+      }
+      break;
+    case 'sunflower':
+      if (evolved) {
+        for (const s of [-1, 1]) small(c, s * 17, 10, 0.6, s * 0.2, () => sunflowerHead(c));
+        small(c, 0, -3, 1.05, 0, () => sunflowerHead(c, true));
+      } else {
+        small(c, 0, 28, 1, 0, () => sunflowerStem(c));
+        small(c, 0, -5, 0.98, 0.06, () => sunflowerHead(c));
+      }
+      break;
   }
 }
 
@@ -601,6 +876,140 @@ export function passiveIcon(c: Ctx, id: PassiveId): void {
       }, 2);
       flat(c, '#ffe08a', () => starPath(c, 0, 9, 11, 0.55, 8));
       shine(c, -8, 2, 3, 6, 0.7, 0.3);
+      break;
+    case 'scarf':
+      for (const [x, r] of [[7, 0.18], [13, -0.12]] as const) small(c, x, 12, 1, r, () => {
+        shape(c, 0, 4, 12, '#ff7a8a', () => c.roundRect(-5.5, -8, 11, 23, 3), 2);
+        line(c, '#ffffff', 3, () => {
+          c.moveTo(-3.6, 3);
+          c.lineTo(3.6, 3);
+          c.moveTo(-3.6, 10);
+          c.lineTo(3.6, 10);
+        });
+      });
+      shape(c, 0, -5, 22, '#ff8a9a', () => c.ellipse(0, -5, 23, 12, 0, 0, TAU), 2);
+      flat(c, shade('#ff7a8a', -0.4), () => c.ellipse(0, -9, 14, 5, 0, 0, TAU));
+      line(c, '#ffffff', 3.4, () => {
+        for (const x of [-15, -5, 5, 15]) {
+          c.moveTo(x, -1 + (Math.abs(x) < 8 ? 3 : 0));
+          c.lineTo(x * 1.1, 5 - Math.abs(x) * 0.18);
+        }
+      });
+      break;
+    case 'twig':
+      for (const [w, col] of [[9, '#5f3d22'], [5.6, '#b57d48']] as const) line(c, col, w, () => {
+        c.moveTo(-20, 20);
+        c.quadraticCurveTo(-6, 14, 2, 0);
+        c.lineTo(18, -22);
+        c.moveTo(1, 1);
+        c.quadraticCurveTo(8, 4, 22, 1);
+      });
+      line(c, '#e0b078', 1.8, () => {
+        c.moveTo(-16, 17);
+        c.quadraticCurveTo(-5, 11, 3, -2);
+      });
+      small(c, -8, -2, 0.55, -2.4, () => leaf(c));
+      small(c, 23, -5, 0.45, -0.6, () => leaf(c, '#9fdc4a'));
+      break;
+    case 'cloud':
+      for (const [x, y] of [[-13, 18], [0, 23], [13, 18]]) line(c, '#4fa8ff', 5, () => {
+        c.moveTo(x + 1, y - 4);
+        c.lineTo(x - 2, y + 3);
+      });
+      small(c, 0, -5, 1.12, 0, () => cloud(c, '#b8cdf6', 'happy'));
+      break;
+    case 'jar':
+      shape(c, 0, 4, 20, '#cfe6ff', () => c.roundRect(-16, -13, 32, 38, 10), 2);
+      flat(c, 'rgba(120,90,220,.35)', () => c.roundRect(-13, -9, 26, 31, 8));
+      small(c, 0, 6, 0.86, 0.06, () => bolt(c));
+      shape(c, 0, -18, 14, '#b79bff', () => c.roundRect(-14, -24, 28, 10, 4), 2);
+      shine(c, -10, 3, 2.4, 9, 0.8, 0.1);
+      break;
+    case 'drumstick':
+      for (const s of [-1, 1]) {
+        line(c, '#8a5a34', 4.6, () => {
+          c.moveTo(s * 23, -22);
+          c.lineTo(s * 7, -6);
+        });
+        ball(c, s * 6, -5, 4.2, 4.2, '#ffe0a8', 1.4);
+      }
+      small(c, 0, 9, 0.98, 0, () => drum(c, '#4ab4e8'));
+      break;
+    case 'can':
+      line(c, '#2f8a66', 5, () => c.arc(13, 2, 10, -1.6, 1.6));
+      line(c, '#2f8a66', 8, () => {
+        c.moveTo(-9, 10);
+        c.lineTo(-23, -8);
+      });
+      line(c, '#63cfa0', 4.6, () => {
+        c.moveTo(-9, 10);
+        c.lineTo(-23, -8);
+      });
+      shape(c, 1, 6, 18, '#63cfa0', () => {
+        c.moveTo(-13, -8);
+        c.lineTo(14, -8);
+        c.lineTo(17, 20);
+        c.lineTo(-15, 20);
+        c.closePath();
+      }, 2);
+      small(c, 1, 7, 0.46, 0, () => heart(c));
+      for (const [x, y] of [[-27, -3], [-23, 4], [-29, 8]]) flat(c, '#58b4ff', () => c.ellipse(x, y, 2.2, 3.4, 0, 0, TAU));
+      break;
+  }
+}
+
+/** Boss perks are drawn on a medal, so they never look like an ordinary card. */
+export function perkIcon(c: Ctx, id: PerkId): void {
+  const back = { heart: '#ffd0dc', dip: '#e2d2ff', copy: '#ffeeb8', big: '#d2f2c4', nose: '#ffddb8', breeze: '#cdeeff' }[id];
+  flat(c, '#e8961a', () => starPath(c, 0, 0, 30.5, 0.9, 16));
+  flat(c, '#ffd23f', () => starPath(c, 0, 0, 28.5, 0.9, 16));
+  ball(c, 0, 0, 22, 22, back, 1.6);
+  switch (id) {
+    case 'heart':
+      small(c, 0, 1, 0.86, 0, () => {
+        heart(c);
+        face(c, 0, -2, { gap: 8, r: 3.4, mood: 'happy', mouthY: 0.6 });
+      });
+      break;
+    case 'dip':
+      [-0.42, -0.14, 0.14, 0.42].forEach((r, i) => {
+        c.save();
+        c.translate(0, 16);
+        c.rotate(r);
+        shape(c, 0, -20, 12, RAINBOW[[0, 2, 3, 4][i]], () => c.roundRect(-6.5, -31, 13, 21, 3), 1.5);
+        small(c, 0, -21, 0.22, 0, () => star(c, '#ffffff'));
+        c.restore();
+      });
+      break;
+    case 'copy':
+      small(c, -6, -3, 0.72, -0.25, () => acorn(c));
+      small(c, 7, 4, 0.72, 0.25, () => acorn(c, true));
+      break;
+    case 'big':
+      line(c, '#4f9a3f', 4, () => {
+        for (const s of [-1, 1]) {
+          c.moveTo(s * 9, 0);
+          c.lineTo(s * 17, 0);
+          c.moveTo(s * 13, -4);
+          c.lineTo(s * 17, 0);
+          c.lineTo(s * 13, 4);
+        }
+      });
+      ball(c, 0, 3, 8.5, 9.5, '#e8a05a', 1.4);
+      for (const s of [-1, 1]) ball(c, s * 6, -8, 3.4, 4.4, '#e8a05a', 1.2);
+      face(c, 0, 1, { gap: 6, r: 2.7, mood: 'happy', mouthY: 0.5 });
+      break;
+    case 'nose':
+      small(c, 0, 0, 0.82, 0, () => chest(c, 1));
+      small(c, 0, -9, 0.42, 0, () => coin(c));
+      break;
+    case 'breeze':
+      for (const [y, w, col] of [[-8, 8, '#ffffff'], [1, 14, '#6fd0f0'], [10, 6, '#ffffff']] as const)
+        for (const [lw, cc] of [[6.5, '#3a8fb8'], [4, col]] as const) line(c, cc, lw, () => {
+          c.moveTo(-16, y);
+          c.lineTo(w - 4, y);
+          c.arc(w - 4, y - 4, 4, Math.PI / 2, -Math.PI * 0.75, true);
+        });
       break;
   }
 }

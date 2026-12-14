@@ -2,11 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import type { Sound } from '../audio/Sound';
 import { abilityById, MAX_ABILITY_LEVEL, type AbilityId } from '../data/abilities';
 import { maxPassiveLevel, passiveById } from '../data/passives';
+import { perkById, type PerkId } from '../data/perks';
 import { abilityForPassive, passiveLevel, type Build, type Card, type ChestReward } from '../engine/build';
 import type { Settings } from '../progress/save';
 import { drawEvolution } from '../render/evolutionArt';
 import { chest, coinsIcon, snackIcon } from '../render/propArt';
-import { AbilityIcon, Art, CoinIcon, PassiveIcon, Recipe } from './art';
+import { AbilityIcon, Art, CoinIcon, PassiveIcon, PerkIcon, Recipe } from './art';
 import { Btn, Icon, Pips, Sheet, Slider } from './kit';
 
 /** Panels that pop up during a run: pick a power, open a chest, watch an evolution, check your stuff. */
@@ -20,8 +21,11 @@ const cardIcon = (c: Card, size: number) => {
   return <Art id={c.kind} size={size} r={31} draw={c.kind === 'snack' ? snackIcon : coinsIcon} />;
 };
 
-export function LevelUpPanel({ level, cards, build, known, shuffles, frozen, onPick, onShuffle }: { level: number; cards: Card[]; build: Build; known: readonly AbilityId[]; shuffles: number; frozen: boolean; onPick: (i: number) => void; onShuffle: () => void }) {
-  // The panel can appear under a thumb that is busy steering: ignore taps for a moment.
+/**
+ * One choice out of `n`, by tap or number key. The panel can appear under a thumb that is busy
+ * steering, so taps are ignored for a moment, and only the first one counts.
+ */
+function useCarefulPick(n: number, frozen: boolean, onPick: (i: number) => void) {
   const [live, setLive] = useState(false);
   const picked = useRef(false);
   useEffect(() => {
@@ -29,27 +33,58 @@ export function LevelUpPanel({ level, cards, build, known, shuffles, frozen, onP
     return () => clearTimeout(t);
   }, []);
   const pick = (i: number) => {
-    if (!live || frozen || picked.current || !cards[i]) return;
+    if (!live || frozen || picked.current || i < 0 || i >= n) return;
     picked.current = true;
     onPick(i);
   };
   const pickRef = useRef(pick);
   pickRef.current = pick;
   useEffect(() => {
-    const key = (e: KeyboardEvent) => {
-      const n = ['1', '2', '3'].indexOf(e.key);
-      if (n >= 0) pickRef.current(n);
-    };
+    const key = (e: KeyboardEvent) => pickRef.current(['1', '2', '3', '4'].indexOf(e.key));
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, []);
+  return { live, pick };
+}
+
+/** After a boss: one special perk for the rest of the run. */
+export function PerkPanel({ perks, frozen, onPick }: { perks: readonly PerkId[]; frozen: boolean; onPick: (i: number) => void }) {
+  const { live, pick } = useCarefulPick(perks.length, frozen, onPick);
+  return (
+    <div className="cc-scrim cc-scrim--perk">
+      <div className={`cc-level${live ? ' is-live' : ''}`} role="dialog" aria-modal="true" aria-label="Boss beaten! Pick a perk">
+        <h2>
+          <span>Boss beaten!</span> Pick a perk
+        </h2>
+        <div className="cc-cards">
+          {perks.map((id, i) => {
+            const p = perkById(id);
+            return (
+              <button key={id} type="button" className="cc-upcard cc-upcard--perk" style={{ ['--c' as string]: p.color, animationDelay: `${i * 70}ms` }} onClick={() => pick(i)} aria-label={`${p.name}. ${p.text}`}>
+                <span className="cc-upcard__pic">
+                  <PerkIcon id={id} size={88} />
+                </span>
+                <b>{p.name}</b>
+                <span className="cc-upcard__text">{p.text}</span>
+                <small className="cc-upcard__run">Lasts the whole run</small>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function LevelUpPanel({ level, cards, build, known, shuffles, frozen, onPick, onShuffle }: { level: number; cards: Card[]; build: Build; known: readonly AbilityId[]; shuffles: number; frozen: boolean; onPick: (i: number) => void; onShuffle: () => void }) {
+  const { live, pick } = useCarefulPick(cards.length, frozen, onPick);
   return (
     <div className="cc-scrim cc-scrim--level">
       <div className={`cc-level${live ? ' is-live' : ''}`} role="dialog" aria-modal="true" aria-label={`Level ${level}! Pick one`}>
         <h2>
           <span>Level {level}!</span> Pick one
         </h2>
-        <div className="cc-cards">
+        <div className={`cc-cards${cards.length > 3 ? ' cc-cards--four' : ''}`}>
           {cards.map((c, i) => {
             const partner = c.kind === 'passive' ? abilityForPassive(c.id) : undefined;
             const recipe = c.kind === 'ability' ? c.id : partner && build.abilities.some((a) => a.id === partner && !a.evolved) ? partner : undefined;
@@ -200,7 +235,7 @@ function EvolvePanel({ id, sound, calm, onDone }: { id: AbilityId; sound: Sound;
 
 // ---- My stuff (the run's own pause menu) ---------------------------------------------------------------------
 
-export function RunPanel({ build, ready, known, settings, hubSound, onSettings, onClose, onQuit }: { build: Build; /** A chest would evolve something right now. */ ready: boolean; known: readonly AbilityId[]; settings: Settings; hubSound: { sfx: boolean; music: boolean }; onSettings: (p: Partial<Settings>) => void; onClose: () => void; onQuit: () => void }) {
+export function RunPanel({ build, perks, ready, known, settings, hubSound, onSettings, onClose, onQuit }: { build: Build; perks: readonly PerkId[]; /** A chest would evolve something right now. */ ready: boolean; known: readonly AbilityId[]; settings: Settings; hubSound: { sfx: boolean; music: boolean }; onSettings: (p: Partial<Settings>) => void; onClose: () => void; onQuit: () => void }) {
   const [sure, setSure] = useState(false);
   if (sure)
     return (
@@ -252,6 +287,22 @@ export function RunPanel({ build, ready, known, settings, hubSound, onSettings, 
             </ul>
           ) : (
             <p className="cc-run__none">None yet. They show up when you level up.</p>
+          )}
+          {perks.length > 0 && (
+            <>
+              <h3>Boss perks</h3>
+              <ul className="cc-run__items">
+                {perks.map((id) => (
+                  <li key={id}>
+                    <PerkIcon id={id} size={36} />
+                    <div>
+                      <b>{perkById(id).name}</b>
+                      <small>{perkById(id).text}</small>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </>
           )}
           <p className="cc-run__tip">
             <Icon name="star" size={18} /> Full power + its helper item + a chest = evolution!

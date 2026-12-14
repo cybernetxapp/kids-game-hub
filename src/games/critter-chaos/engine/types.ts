@@ -34,6 +34,13 @@ export interface Enemy {
   /** Seconds left trapped in a bubble (for drawing; also stunned). */
   bubbled: number;
   flyCd: number;
+  /** Wait before the next bump from something that rolls or flies right through. */
+  rollCd: number;
+  /** Seconds left moving slowly, and how fast it still goes (1 = normal). */
+  slowT: number;
+  slowK: number;
+  /** Seconds left dancing (for drawing; also stunned). */
+  dance: number;
   /** Small state machine used by shooters, circlers, chargers and bosses. */
   state: number;
   st: number;
@@ -49,7 +56,8 @@ export interface Enemy {
   fire: number;
 }
 
-export type ShotKind = 'acorn' | 'berry' | 'bolt' | 'zap' | 'bubble' | 'mushroom' | 'mini' | 'mine' | 'bomblet' | 'star' | 'wave';
+export type ShotKind = 'acorn' | 'berry' | 'bolt' | 'zap' | 'bubble' | 'mushroom' | 'mini' | 'mine' | 'bomblet' | 'star' | 'wave'
+  | 'snowball' | 'banana' | 'puddle' | 'tide' | 'flower' | 'seed';
 
 /** Something the player's critter has launched. */
 export interface Shot {
@@ -71,6 +79,9 @@ export interface Shot {
   bounce: number;
   rot: number;
   spin: number;
+  /** Seconds until it does its next thing, and between two of them. */
+  tick: number;
+  rate: number;
   /** Picks a colour or shape variant when drawing. */
   tint: number;
   hits: Int32Array;
@@ -182,7 +193,10 @@ export interface Player {
 export type EventKind =
   | 'hit' | 'pop' | 'elitePop' | 'bossPop' | 'boom' | 'throw' | 'gem' | 'pickup' | 'hurt' | 'block' | 'shieldUp'
   | 'levelup' | 'evolve' | 'upgrade' | 'bossWarn' | 'bossIn' | 'stampede' | 'eliteIn' | 'revive' | 'land' | 'foeShot'
-  | 'feature' | 'evoReady' | 'bounce' | 'victory' | 'defeat' | 'bossMove' | 'trapped' | 'finalPop';
+  | 'feature' | 'evoReady' | 'bounce' | 'victory' | 'defeat' | 'bossMove' | 'trapped' | 'finalPop'
+  /** Lightning from (x, y) to (a, b). */
+  | 'arc'
+  | 'beat' | 'splash' | 'burst' | 'perk';
 
 export interface SimEvent {
   k: EventKind;

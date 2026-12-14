@@ -1,6 +1,7 @@
 import type { PassiveId } from './passives';
 
-export type AbilityId = 'acorn' | 'leaf' | 'rainbow' | 'fairy' | 'bubble' | 'star' | 'berry' | 'firefly' | 'mushroom' | 'mine';
+export type AbilityId = 'acorn' | 'leaf' | 'rainbow' | 'fairy' | 'bubble' | 'star' | 'berry' | 'firefly' | 'mushroom' | 'mine'
+  | 'snowball' | 'banana' | 'puddle' | 'thunder' | 'drum' | 'sunflower';
 
 /** Numbers one ability uses at one level. What each means depends a little on the ability. */
 export interface AbilityStats {
@@ -179,6 +180,94 @@ export const ABILITIES: readonly AbilityDef[] = [
     ],
     evo: { name: 'Acorn Apocalypse', about: 'Pop-pop-pop! Each acorn bursts into more acorns!', needs: 'sap', color: '#FF8C42', stats: { dmg: 64, cd: 0.75, count: 5, area: 112, dur: 12 } },
     locked: 'Pop 600 critters',
+  },
+  {
+    id: 'snowball',
+    name: 'Snowball Roll',
+    color: '#8FD3FF',
+    levels: [
+      { text: 'Rolls the way you run and grows as it goes', set: { dmg: 17, cd: 2.6, count: 1, area: 26, speed: 200, dur: 2.1 } },
+      { text: 'Bigger snowball', set: { area: 33 } },
+      { text: 'Stronger snowball', set: { dmg: 22 } },
+      { text: '+1 snowball', set: { count: 2 } },
+      { text: 'Bigger, and rolls further', set: { area: 40, dur: 2.6 } },
+      { text: '+1 snowball, much stronger', set: { count: 3, dmg: 30, cd: 2.1 } },
+    ],
+    evo: { name: 'Avalanche', about: 'Giant snowballs roll out every way and burst into ice!', needs: 'scarf', color: '#BFE9FF', stats: { dmg: 36, cd: 1.9, count: 5, area: 56, speed: 220, dur: 2.6 } },
+  },
+  {
+    id: 'banana',
+    name: 'Boomerang Banana',
+    color: '#FFD23F',
+    levels: [
+      { text: 'Flies out, then comes back to you', set: { dmg: 12, cd: 1.5, count: 1, area: 15, speed: 420, dur: 0.62 } },
+      { text: 'Stronger banana', set: { dmg: 16 } },
+      { text: '+1 banana', set: { count: 2 } },
+      { text: 'Bigger, and flies further', set: { dur: 0.75, area: 18 } },
+      { text: 'Faster and stronger', set: { cd: 1.2, dmg: 20 } },
+      { text: '+1 banana, much stronger', set: { count: 3, dmg: 27 } },
+    ],
+    evo: { name: 'Banana Split', about: 'Every banana splits into three on its way back!', needs: 'twig', color: '#FFE873', stats: { dmg: 44, cd: 1, count: 4, area: 25, speed: 460, dur: 0.8 } },
+  },
+  {
+    id: 'puddle',
+    name: 'Puddle Splash',
+    color: '#4FB3FF',
+    levels: [
+      { text: 'Splashy puddles that slow critters down', set: { dmg: 6, cd: 2.4, count: 1, area: 54, dur: 4 } },
+      { text: 'Bigger puddles', set: { area: 66 } },
+      { text: '+1 puddle', set: { count: 2 } },
+      { text: 'Stronger splashes', set: { dmg: 10 } },
+      { text: 'Bigger, and they last longer', set: { area: 78, dur: 5 } },
+      { text: '+1 puddle, much stronger', set: { count: 3, dmg: 15, cd: 2 } },
+    ],
+    evo: { name: 'Tidal Wave', about: 'A giant wave sweeps everybody away!', needs: 'cloud', color: '#7FD4FF', stats: { dmg: 20, cd: 1.8, count: 4, area: 92, dur: 5 } },
+    locked: 'Win an Adventure Run',
+  },
+  {
+    id: 'thunder',
+    name: 'Thunder Puff',
+    color: '#8C9BFF',
+    levels: [
+      { text: 'A little cloud that zaps from critter to critter', set: { dmg: 14, cd: 1.2, count: 1, area: 230, bounce: 1 } },
+      { text: 'Zaps 1 more critter', set: { bounce: 2 } },
+      { text: 'Stronger zaps', set: { dmg: 20 } },
+      { text: 'Zaps faster', set: { cd: 0.95 } },
+      { text: '+1 cloud', set: { count: 2 } },
+      { text: 'Stronger, and zaps 2 more critters', set: { bounce: 4, dmg: 28 } },
+    ],
+    evo: { name: 'Thunder Party', about: 'Three party clouds zap whole crowds at once!', needs: 'jar', color: '#C3A8FF', stats: { dmg: 34, cd: 0.66, count: 3, area: 280, bounce: 6 } },
+    locked: 'Win in Sugarland',
+  },
+  {
+    id: 'drum',
+    name: 'Drum Beat',
+    color: '#FF8552',
+    levels: [
+      { text: 'Boom boom boom BOOM! Beats push critters back', set: { dmg: 9, cd: 1.15, area: 105 } },
+      { text: 'Louder: reaches further', set: { area: 122 } },
+      { text: 'Stronger beats', set: { dmg: 14 } },
+      { text: 'Faster beats', set: { cd: 0.95 } },
+      { text: 'Louder and stronger', set: { area: 142, dmg: 17 } },
+      { text: 'Much stronger and faster', set: { dmg: 25, cd: 0.85 } },
+    ],
+    evo: { name: 'Rock Concert', about: 'The music is so good that everybody stops to dance!', needs: 'drumstick', color: '#FF9AE0', stats: { dmg: 42, cd: 0.7, area: 215 } },
+    locked: 'Beat 10 bosses',
+  },
+  {
+    id: 'sunflower',
+    name: 'Sunflower Buddy',
+    color: '#FFB92E',
+    levels: [
+      { text: 'Plants a flower that shoots seeds', set: { dmg: 11, cd: 4.6, count: 1, area: 230, speed: 400, dur: 7 } },
+      { text: 'Stronger seeds', set: { dmg: 15 } },
+      { text: '+1 flower', set: { count: 2 } },
+      { text: 'Stronger, and shoots further', set: { area: 265, dmg: 18 } },
+      { text: 'Seeds fly right through', set: { pierce: 1 } },
+      { text: '+1 flower, stronger seeds', set: { count: 3, dmg: 24 } },
+    ],
+    evo: { name: 'Sunflower Garden', about: 'A ring of giant flowers that shoot sunbeams!', needs: 'can', color: '#FFE04A', stats: { dmg: 26, cd: 5, count: 6, area: 290, speed: 460, pierce: 3, dur: 8 } },
+    locked: 'Reach level 25 in one run',
   },
 ];
 

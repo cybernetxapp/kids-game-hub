@@ -74,7 +74,9 @@ describe('Critter Chaos saves', () => {
     expect(endlessUnlocked(s)).toBe(false);
     expect(unlockedAbilities(s).length).toBeGreaterThanOrEqual(5);
     expect(abilityUnlocked(s, 'mine')).toBe(false);
-    const all = { ...s, wins: Object.fromEntries(WORLD_IDS.map((w) => [w, { easy: 1 }])), evolutions: [...ABILITY_IDS], book: { mushking: 1 }, stats: { ...s.stats, longest: 999, bosses: 99, pops: 9999 } };
+    // two of the newer powers are there from the start, four are earned
+    expect((['snowball', 'banana', 'puddle', 'thunder', 'drum', 'sunflower'] as const).filter((a) => abilityUnlocked(s, a))).toEqual(['snowball', 'banana']);
+    const all = { ...s, wins: Object.fromEntries(WORLD_IDS.map((w) => [w, { easy: 1 }])), evolutions: [...ABILITY_IDS], book: { mushking: 1 }, stats: { ...s.stats, longest: 999, bosses: 99, pops: 9999, wins: 4, level: 30 } };
     expect(CRITTER_IDS.every((c) => critterUnlocked(all, c))).toBe(true);
     expect(WORLD_IDS.every((w) => worldUnlocked(all, w))).toBe(true);
     expect(unlockedAbilities(all)).toEqual([...ABILITY_IDS]);

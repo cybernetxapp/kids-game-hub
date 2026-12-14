@@ -38,6 +38,13 @@ export interface Stats {
   crit: number;
   friend: number;
   boom: number;
+  /** How much a hit slows a creature (0 = not at all). */
+  chill: number;
+  reach: number;
+  ground: number;
+  spark: number;
+  push: number;
+  regen: number;
 }
 
 export const passiveLevel = (b: Build, id: PassiveId): number => b.passives.find((p) => p.id === id)?.level ?? 0;
@@ -60,13 +67,23 @@ export function computeStats(critter: CritterId, critterLevel: number, diff: Dif
     crit: 0.03 + l('stardust') * V.stardust,
     friend: 1 + l('crown') * V.crown,
     boom: 1 + l('sap') * V.sap,
+    chill: l('scarf') ? V.scarfBase + l('scarf') * V.scarf : 0,
+    reach: 1 + l('twig') * V.twig,
+    ground: 1 + l('cloud') * V.cloud,
+    spark: l('jar') * V.jar,
+    push: 1 + l('drumstick') * V.drumstick,
+    regen: 0.35 + l('can') * V.can,
   };
 }
 
 const FRIENDS: readonly AbilityId[] = ['fairy', 'firefly'];
 const BOOMS: readonly AbilityId[] = ['rainbow', 'star', 'mushroom', 'mine'];
-/** The spinning leaves and the rainbow are one big thing, so "one more" doesn't apply to them. */
-const NO_EXTRA: readonly AbilityId[] = ['leaf', 'rainbow'];
+/** Things that lie, stand or land on the ground. */
+const GROUND: readonly AbilityId[] = ['star', 'mushroom', 'mine', 'puddle', 'sunflower'];
+/** Things that fly or roll. */
+const FLYERS: readonly AbilityId[] = ['acorn', 'fairy', 'berry', 'snowball', 'banana'];
+/** The leaves, the rainbow and the drum are one big thing, so "one more" doesn't apply to them. */
+const NO_EXTRA: readonly AbilityId[] = ['leaf', 'rainbow', 'drum', 'thunder'];
 
 /** Final numbers for an ability, with every bonus included. */
 export function effective(id: AbilityId, level: number, evolved: boolean, st: Stats): AbilityStats {
@@ -78,6 +95,13 @@ export function effective(id: AbilityId, level: number, evolved: boolean, st: St
   s.area *= st.area * (1 + (boom - 1) * 0.6);
   if (id === 'bubble') s.dur /= st.haste;
   else s.dur *= st.duration;
+  if (GROUND.includes(id)) s.area *= st.ground;
+  if (FLYERS.includes(id)) {
+    s.dur *= st.reach;
+    s.speed *= st.reach;
+  }
+  // an extra cloud would be a lot: one more jump instead
+  if (id === 'thunder') s.bounce += st.amount;
   if (id === 'mushroom') s.bounce += Math.floor((st.duration - 1) * 4);
   return s;
 }
@@ -101,6 +125,9 @@ export function possibleCards(b: Build, unlocked: readonly AbilityId[]): { card:
   const out: { card: Card; w: number }[] = [];
   const owned = new Map(b.abilities.map((a) => [a.id, a]));
   const hasPassive = (id: PassiveId) => passiveLevel(b, id) > 0;
+  // However many powers a child has unlocked, "something new" turns up about as often.
+  const fresh = ABILITIES.filter((d) => !owned.has(d.id) && unlocked.includes(d.id)).length;
+  const few = Math.min(1, 6 / Math.max(1, fresh));
   for (const def of ABILITIES) {
     const have = owned.get(def.id);
     const combo = hasPassive(def.evo.needs);
@@ -108,7 +135,7 @@ export function possibleCards(b: Build, unlocked: readonly AbilityId[]): { card:
       if (have.evolved || have.level >= MAX_ABILITY_LEVEL) continue;
       out.push({ card: { kind: 'ability', id: def.id, level: have.level + 1, isNew: false, combo }, w: 12 + have.level * 2 + (combo ? 4 : 0) });
     } else if (b.abilities.length < ABILITY_SLOTS && unlocked.includes(def.id)) {
-      out.push({ card: { kind: 'ability', id: def.id, level: 1, isNew: true, combo }, w: b.abilities.length < 3 ? 13 : combo ? 9 : 6 });
+      out.push({ card: { kind: 'ability', id: def.id, level: 1, isNew: true, combo }, w: (b.abilities.length < 3 ? 13 : combo ? 9 : 6) * few });
     }
   }
   for (const def of PASSIVES) {
@@ -118,7 +145,7 @@ export function possibleCards(b: Build, unlocked: readonly AbilityId[]): { card:
     const combo = !!p && !p.evolved;
     if (level >= maxPassiveLevel(def.id)) continue;
     if (level > 0) out.push({ card: { kind: 'passive', id: def.id, level: level + 1, isNew: false, combo: false }, w: 7 });
-    else if (b.passives.length < PASSIVE_SLOTS) out.push({ card: { kind: 'passive', id: def.id, level: 1, isNew: true, combo }, w: combo ? 10 + p!.level * 2 : 3.5 });
+    else if (b.passives.length < PASSIVE_SLOTS) out.push({ card: { kind: 'passive', id: def.id, level: 1, isNew: true, combo }, w: combo ? (p!.level >= MAX_ABILITY_LEVEL ? 34 : 12 + p!.level * 2) : 2.6 });
   }
   return out;
 }

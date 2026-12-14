@@ -31,6 +31,7 @@ export class Bot {
   step(): void {
     const { sim } = this;
     if (sim.modal?.type === 'level') sim.choose(this.pick(sim.modal.cards));
+    else if (sim.modal?.type === 'perk') sim.choose(this.rng.int(sim.modal.perks.length));
     else if (sim.modal?.type === 'chest') sim.closeChest();
     if (--this.think <= 0) {
       this.think = this.skill === 'kid' ? 22 : 6;
