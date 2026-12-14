@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { MORE_HAIR } from './hairMore';
 
 /**
  * Hairstyles, drawn in head space (origin at the neck; face centre (0,-56), head top ≈ -106).
@@ -39,8 +40,25 @@ const F_SWOOP = ' C 55,-62 52,-76 44,-82 C 30,-94 10,-90 -10,-82 C -26,-76 -38,-
 const F_SHORT =
   ' C 55,-62 53,-76 47,-83 Q 39,-87 33,-82 Q 25,-91 15,-85 Q 6,-93 -4,-86 Q -14,-93 -22,-85 Q -32,-91 -39,-83 Q -46,-85 -50,-75 C -53,-66 -54,-58 -54,-50 Z';
 
+/**
+ * The crown + hairline. Only the hairline gets the full outline; the outer arc sits on the
+ * back hair, so a soft line there avoids the "helmet band" look.
+ */
+const cap = (h: HairPaint, c: string, f: string) => (
+  <g>
+    <path d={c + f} fill={h.fill} />
+    <path d={c} stroke={h.dark} strokeWidth={1.5} fill="none" opacity={0.35} />
+    <path d={`M ${c === CAP ? '57,-46' : '54,-50'}${f.replace(/Z\s*$/, '')}`} fill="none" {...sw(h)} strokeLinecap="round" />
+  </g>
+);
+
 /** A little shine streak on the crown. */
-const shine = (h: HairPaint, d = 'M -30,-104 Q -10,-114 14,-110') => <path d={d} stroke={h.light} strokeWidth={4} fill="none" strokeLinecap="round" opacity={0.7} />;
+const shine = (h: HairPaint, d = 'M -30,-104 Q -10,-114 14,-110') => (
+  <g stroke={h.light} fill="none" strokeLinecap="round">
+    <path d={d} strokeWidth={4.6} opacity={0.55} />
+    <path d={d} strokeWidth={2.4} opacity={0.3} transform="translate(1 8)" />
+  </g>
+);
 
 /** Strand lines for texture. */
 const strands = (h: HairPaint, ds: string[]) => (
@@ -97,12 +115,20 @@ function wave(x: number, y0: number, y1: number, amp: number, n: number, dir: 1 
 }
 
 const sideLock = (h: HairPaint, s: -1 | 1, bottom: number, wavy = false) => {
-  const x0 = s * 57;
-  const inner = s * 49;
-  const d = wavy
-    ? `M ${x0},-46 C ${s * 60},-20 ${s * 64},0 ${s * 58},${bottom * 0.4} Q ${s * 52},${bottom * 0.7} ${s * 60},${bottom} Q ${s * 50},${bottom + 8} ${s * 44},${bottom - 4} Q ${s * 50},${bottom * 0.7} ${s * 46},${bottom * 0.4} C ${s * 46},0 ${inner},-24 ${inner},-46 Z`
-    : `M ${x0},-46 C ${s * 59},-16 ${s * 61},${bottom * 0.5} ${s * 59},${bottom} Q ${s * 52},${bottom + 6} ${s * 45},${bottom} C ${s * 45},${bottom * 0.5} ${inner},-16 ${inner},-46 Z`;
-  return <path key={`lock${s}`} d={d} fill={h.fill} {...sw(h)} />;
+  // the top tucks under the crown with no outline, so the lock grows out of the fringe
+  const b = bottom;
+  const outer = wavy
+    ? `M ${s * 58},-52 C ${s * 61},-24 ${s * 65},0 ${s * 58},${b * 0.4} Q ${s * 52},${b * 0.7} ${s * 58},${b}`
+    : `M ${s * 58},-52 C ${s * 60},-16 ${s * 61},${b * 0.5} ${s * 56},${b}`;
+  const tip = `Q ${s * 50},${b + 12} ${s * 45},${b - 6}`;
+  const inner = wavy ? `Q ${s * 52},${b * 0.7} ${s * 47},${b * 0.4} C ${s * 45},4 ${s * 47},-26 ${s * 53},-58` : `C ${s * 43},${b * 0.4} ${s * 46},-24 ${s * 53},-58`;
+  return (
+    <g key={`lock${s}`}>
+      <path d={`${outer} ${tip} ${inner} Z`} fill={h.fill} />
+      <path d={`${outer} ${tip} ${inner}`} fill="none" {...sw(h)} strokeLinecap="round" />
+      <path d={`M ${s * 55},-30 C ${s * 55},0 ${s * 55},${b * 0.4} ${s * 52},${b * 0.8}`} stroke={h.dark} strokeWidth={1.4} fill="none" opacity={0.45} strokeLinecap="round" />
+    </g>
+  );
 };
 
 export const HAIRSTYLES: HairStyle[] = [
@@ -118,10 +144,10 @@ export const HAIRSTYLES: HairStyle[] = [
     ),
     front: (h) => (
       <g>
+        {cap(h, CAP, F_MIDDLE)}
         {sideLock(h, -1, 46)}
         {sideLock(h, 1, 46)}
-        <path d={CAP + F_MIDDLE} fill={h.fill} {...sw(h)} />
-        {strands(h, ['M 0,-100 C -16,-96 -34,-86 -44,-66', 'M 0,-100 C 16,-96 34,-86 44,-66'])}
+        {strands(h, ['M -4,-112 C -24,-108 -44,-94 -52,-70', 'M 4,-112 C 24,-108 44,-94 52,-70', 'M -2,-106 C -18,-103 -36,-94 -46,-78', 'M 2,-106 C 18,-103 36,-94 46,-78'])}
         {shine(h)}
       </g>
     ),
@@ -138,10 +164,10 @@ export const HAIRSTYLES: HairStyle[] = [
     ),
     front: (h) => (
       <g>
+        {cap(h, CAP, F_SIDE)}
         {sideLock(h, -1, 56, true)}
         {sideLock(h, 1, 56, true)}
-        <path d={CAP + F_SIDE} fill={h.fill} {...sw(h)} />
-        {strands(h, ['M -24,-96 C -6,-90 20,-86 38,-78', 'M -24,-96 C -34,-86 -44,-74 -48,-58'])}
+        {strands(h, ['M -22,-104 C -4,-95 22,-92 46,-80', 'M -18,-110 C 4,-102 30,-100 50,-86', 'M -28,-104 C -42,-96 -50,-82 -54,-66'])}
         {shine(h, 'M -6,-110 Q 14,-114 32,-104')}
       </g>
     ),
@@ -178,7 +204,7 @@ export const HAIRSTYLES: HairStyle[] = [
     back: (h) => <path d="M -58,-50 C -62,-102 -34,-121 0,-121 C 34,-121 62,-102 58,-50 L 52,-26 Q 0,-14 -52,-26 Z" fill={h.fill} {...sw(h)} />,
     front: (h) => (
       <g>
-        <path d={CAP_TIGHT + ' C 54,-66 50,-80 40,-86 C 22,-92 0,-86 -18,-76 C -30,-70 -40,-68 -48,-72 C -52,-64 -54,-58 -54,-50 Z'} fill={h.fill} {...sw(h)} />
+        {cap(h, CAP_TIGHT, ' C 54,-66 50,-80 40,-86 C 22,-92 0,-86 -18,-76 C -30,-70 -40,-68 -48,-72 C -52,-64 -54,-58 -54,-50 Z')}
         <path d="M -48,-72 Q -54,-64 -60,-70 Q -54,-76 -46,-80 Z" fill={h.fill} {...sw(h, 1.6)} />
         {strands(h, ['M 34,-104 C 20,-98 0,-90 -20,-80', 'M 44,-92 C 30,-90 18,-86 6,-82'])}
         {shine(h, 'M 10,-112 Q 28,-110 40,-98')}
@@ -192,9 +218,11 @@ export const HAIRSTYLES: HairStyle[] = [
     back: (h) => <path d="M -64,-60 C -68,-112 -34,-125 0,-125 C 34,-125 68,-112 64,-60 L 64,-10 Q 62,0 52,-1 L -52,-1 Q -62,0 -64,-10 Z" fill={h.fill} {...sw(h)} />,
     front: (h) => (
       <g>
-        <path d="M -57,-46 L -61,-6 Q -54,2 -45,-3 L -49,-46 Z" fill={h.fill} {...sw(h)} />
-        <path d="M 57,-46 L 61,-6 Q 54,2 45,-3 L 49,-46 Z" fill={h.fill} {...sw(h)} />
-        <path d={CAP + F_BANGS} fill={h.fill} {...sw(h)} />
+        {cap(h, CAP, F_BANGS)}
+        <path d="M -58,-52 L -61,-6 Q -54,2 -45,-3 L -52,-56 Z" fill={h.fill} />
+        <path d="M -58,-52 L -61,-6 Q -54,2 -45,-3 L -52,-56" fill="none" {...sw(h)} strokeLinecap="round" />
+        <path d="M 58,-52 L 61,-6 Q 54,2 45,-3 L 52,-56 Z" fill={h.fill} />
+        <path d="M 58,-52 L 61,-6 Q 54,2 45,-3 L 52,-56" fill="none" {...sw(h)} strokeLinecap="round" />
         {strands(h, ['M -20,-112 L -18,-84', 'M 20,-112 L 18,-84', 'M 0,-116 L 0,-84'])}
         {shine(h)}
       </g>
@@ -213,7 +241,7 @@ export const HAIRSTYLES: HairStyle[] = [
     ),
     front: (h) => (
       <g>
-        <path d={CAP + F_MIDDLE} fill={h.fill} {...sw(h)} />
+        {cap(h, CAP, F_MIDDLE)}
         <ellipse cx={42} cy={-104} rx={9} ry={7} fill={h.tie} stroke="#0000002a" strokeWidth={1.5} transform="rotate(-30 42 -104)" />
         {strands(h, ['M 0,-99 C 14,-104 28,-106 38,-104', 'M -36,-86 C -20,-100 10,-110 36,-106'])}
         {shine(h)}
@@ -236,7 +264,7 @@ export const HAIRSTYLES: HairStyle[] = [
     ),
     front: (h) => (
       <g>
-        <path d={CAP + F_BANGS} fill={h.fill} {...sw(h)} />
+        {cap(h, CAP, F_BANGS)}
         {[-1, 1].map((s) => (
           <g key={s}>
             <circle cx={s * 56} cy={-78} r={7} fill={h.tie} stroke="#0000002a" strokeWidth={1.5} />
@@ -256,7 +284,7 @@ export const HAIRSTYLES: HairStyle[] = [
       <g>
         {braid(h, -50, -44, -48, 64, 10, 8, 'bl')}
         {braid(h, 50, -44, 48, 64, 10, 8, 'br')}
-        <path d={CAP + F_MIDDLE} fill={h.fill} {...sw(h)} />
+        {cap(h, CAP, F_MIDDLE)}
         {strands(h, ['M 0,-100 C -20,-96 -40,-80 -50,-56', 'M 0,-100 C 20,-96 40,-80 50,-56'])}
         {shine(h)}
       </g>
@@ -276,7 +304,7 @@ export const HAIRSTYLES: HairStyle[] = [
     back: (h) => <path d="M -58,-50 C -62,-100 -34,-120 0,-120 C 34,-120 62,-100 58,-50 L 50,-36 L -50,-36 Z" fill={h.fill} {...sw(h)} />,
     front: (h) => (
       <g>
-        <path d={CAP + F_MIDDLE} fill={h.fill} {...sw(h)} />
+        {cap(h, CAP, F_MIDDLE)}
         {strands(h, ['M 0,-99 C -14,-104 -30,-100 -42,-86', 'M 0,-99 C 14,-104 30,-100 42,-86'])}
         {shine(h)}
       </g>
@@ -300,7 +328,7 @@ export const HAIRSTYLES: HairStyle[] = [
     back: (h) => <path d="M -58,-50 C -62,-100 -34,-120 0,-120 C 34,-120 62,-100 58,-50 L 54,-24 L -54,-24 Z" fill={h.fill} {...sw(h)} />,
     front: (h) => (
       <g>
-        <path d={CAP + F_BANGS} fill={h.fill} {...sw(h)} />
+        {cap(h, CAP, F_BANGS)}
         {shine(h)}
       </g>
     ),
@@ -313,7 +341,7 @@ export const HAIRSTYLES: HairStyle[] = [
     front: (h) => (
       <g>
         {braid(h, 48, -40, 56, 72, 11, 8, 'sb')}
-        <path d={CAP + F_SWOOP} fill={h.fill} {...sw(h)} />
+        {cap(h, CAP, F_SWOOP)}
         {strands(h, ['M 44,-82 C 24,-92 0,-88 -24,-78', 'M 50,-70 C 30,-84 4,-82 -14,-80'])}
         {shine(h, 'M -20,-110 Q 4,-116 26,-108')}
       </g>
@@ -331,7 +359,7 @@ export const HAIRSTYLES: HairStyle[] = [
     ),
     front: (h) => (
       <g>
-        <path d={CAP_TIGHT + F_SHORT} fill={h.fill} {...sw(h)} />
+        {cap(h, CAP_TIGHT, F_SHORT)}
         {bumps(h, 0, -66, 50, 190, 350, 10, 10, 'scf')}
         {bumps(h, 0, -66, 36, 220, 320, 5, 9, 'scg')}
         {shine(h, 'M -18,-114 Q 0,-118 18,-114')}
@@ -345,7 +373,7 @@ export const HAIRSTYLES: HairStyle[] = [
     back: (h) => <path d="M -56,-50 C -60,-100 -32,-118 0,-118 C 32,-118 60,-100 56,-50 L 50,-36 L -50,-36 Z" fill={h.fill} {...sw(h)} />,
     front: (h) => (
       <g>
-        <path d={CAP_TIGHT + F_SHORT} fill={h.fill} {...sw(h)} />
+        {cap(h, CAP_TIGHT, F_SHORT)}
         {strands(h, ['M -20,-112 C -14,-100 -10,-94 -8,-88', 'M 10,-112 C 14,-102 16,-94 16,-88', 'M 32,-106 C 36,-98 38,-92 40,-86'])}
         {shine(h, 'M -24,-108 Q -4,-114 18,-110')}
       </g>
@@ -397,7 +425,7 @@ export const HAIRSTYLES: HairStyle[] = [
             <circle cx={x * 1.04} cy={50} r={4.4} fill={h.tie} stroke="#0000002a" />
           </g>
         ))}
-        <path d={CAP + F_MIDDLE} fill={h.fill} {...sw(h)} />
+        {cap(h, CAP, F_MIDDLE)}
         <g stroke={h.dark} strokeWidth={1.4} fill="none" opacity={0.5}>
           <path d="M 0,-100 L 0,-118" />
           <path d="M -24,-94 L -30,-112" />
@@ -414,9 +442,9 @@ export const HAIRSTYLES: HairStyle[] = [
     back: (h) => <path d={`M -62,-60 C -68,-112 -34,-125 0,-125 C 34,-125 68,-112 62,-60 ${wave(66, -60, 18, 8, 4, 1).trim()} Q 34,28 0,24 Q -34,28 -66,18 ${wave(-66, 18, -60, 8, 4, -1).trim()} Z`} fill={h.fill} {...sw(h)} />,
     front: (h) => (
       <g>
+        {cap(h, CAP, F_SIDE)}
         {sideLock(h, -1, 12, true)}
         {sideLock(h, 1, 12, true)}
-        <path d={CAP + F_SIDE} fill={h.fill} {...sw(h)} />
         {strands(h, ['M -24,-96 C -6,-90 20,-86 38,-78'])}
         {shine(h, 'M -6,-110 Q 14,-114 32,-104')}
       </g>
@@ -441,9 +469,9 @@ export const HAIRSTYLES: HairStyle[] = [
     ),
     front: (h) => (
       <g>
+        {cap(h, CAP, F_BANGS)}
         {sideLock(h, -1, 40)}
         {sideLock(h, 1, 40)}
-        <path d={CAP + F_BANGS} fill={h.fill} {...sw(h)} />
         {shine(h)}
       </g>
     ),
@@ -472,9 +500,9 @@ export const HAIRSTYLES: HairStyle[] = [
     ),
     front: (h) => (
       <g>
+        {cap(h, CAP, F_SIDE)}
         {sideLock(h, -1, 70, true)}
         {sideLock(h, 1, 70, true)}
-        <path d={CAP + F_SIDE} fill={h.fill} {...sw(h)} />
         <g>
           {[-40, -24, -6, 12, 30].map((x, i) => (
             <g key={x} transform={`translate(${x} ${-108 + Math.abs(x) * 0.18 + (i % 2) * 2})`}>
@@ -506,7 +534,7 @@ export const HAIRSTYLES: HairStyle[] = [
     back: (h) => <path d="M -60,-56 C -64,-108 -34,-122 0,-122 C 34,-122 64,-108 60,-56 L 60,6 Q 0,16 -60,6 Z" fill={h.fill} {...sw(h)} />,
     front: (h) => (
       <g>
-        <path d={CAP + F_BANGS} fill={h.fill} {...sw(h)} />
+        {cap(h, CAP, F_BANGS)}
         {shine(h)}
       </g>
     ),
@@ -533,7 +561,7 @@ export const HAIRSTYLES: HairStyle[] = [
     back: (h) => <path d="M -58,-50 C -62,-100 -34,-120 0,-120 C 34,-120 62,-100 58,-50 L 54,-30 L -54,-30 Z" fill={h.fill} {...sw(h)} />,
     front: (h) => (
       <g>
-        <path d={CAP + F_SIDE} fill={h.fill} {...sw(h)} />
+        {cap(h, CAP, F_SIDE)}
         {shine(h, 'M -6,-110 Q 14,-114 32,-104')}
       </g>
     ),
@@ -548,11 +576,12 @@ export const HAIRSTYLES: HairStyle[] = [
     ),
     front: (h) => (
       <g>
-        <path d={CAP_TIGHT + ' C 54,-66 50,-80 40,-86 C 22,-92 0,-86 -18,-76 C -30,-70 -40,-68 -48,-72 C -52,-64 -54,-58 -54,-50 Z'} fill={h.fill} {...sw(h)} />
+        {cap(h, CAP_TIGHT, ' C 54,-66 50,-80 40,-86 C 22,-92 0,-86 -18,-76 C -30,-70 -40,-68 -48,-72 C -52,-64 -54,-58 -54,-50 Z')}
         <path d="M -16,-112 Q 0,-104 20,-112" stroke={h.light} strokeWidth={4} fill="none" strokeLinecap="round" opacity={0.7} />
       </g>
     ),
   },
+  ...MORE_HAIR,
 ];
 
 export function hairStyle(id: string): HairStyle {

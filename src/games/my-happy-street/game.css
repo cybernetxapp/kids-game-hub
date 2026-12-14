@@ -141,6 +141,13 @@
   animation: mhs-kick 2.4s ease-in-out infinite;
 }
 
+/* Holding an ice cream out to the side (the cone itself is turned upright in Street.tsx). */
+.mhs .mhs-holding.mhs-a-idle .mhs-arm-r,
+.mhs .mhs-holding.mhs-a-walk .mhs-arm-r {
+  animation: none;
+  transform: rotate(-66deg);
+}
+
 /* Paused by the hub, or calmer motion requested: everything holds still. */
 .mhs.mhs-paused .mhs-char *,
 .mhs.mhs-paused .mhs-anim,

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ink, mix, shade } from './color';
+import { luminance, mix, shade, skinInk } from './color';
 import { EYE_COLORS, swatchHex } from './palette';
 import type { Appearance, BrowId, EyeShapeId, Expression, FaceShapeId, MouthId, NoseId } from './types';
 
@@ -134,26 +134,42 @@ function openEye(shape: EyeShapeId, x: number, side: -1 | 1, iris: string, skin:
       );
     }
     default: {
-      const big = shape === 'doe' ? 1.12 : shape === 'wide' ? 1.06 : 1;
-      const rx = 9.2 * big;
-      const ry = 10.8 * big;
-      const ir = shape === 'wide' ? 5.2 : shape === 'doe' ? 8 : 7;
-      const pr = shape === 'wide' ? 2.6 : shape === 'doe' ? 4.4 : 4;
+      const rx = shape === 'doe' ? 11.4 : shape === 'wide' ? 11 : 10.4;
+      const ry = shape === 'doe' ? 13.4 : shape === 'wide' ? 12.2 : 12;
+      const ir = shape === 'wide' ? 6.6 : shape === 'doe' ? 9.6 : 8.6;
+      const id = `${uid}-eye${side}`;
+      const lid = `M ${x - rx - 1},${EY} C ${x - rx},${EY - ry * 1.38} ${x + rx},${EY - ry * 1.38} ${x + rx + 1},${EY} C ${x + rx - 2.4},${EY - ry * 1.14} ${x - rx + 2.4},${EY - ry * 1.14} ${x - rx - 1},${EY} Z`;
       return t(
         <g key={x}>
+          <defs>
+            <clipPath id={id}>
+              <ellipse cx={x} cy={EY} rx={rx} ry={ry} />
+            </clipPath>
+            <linearGradient id={`${id}g`} x1={0} y1={0} x2={0} y2={1}>
+              <stop offset={0} stopColor={shade(iris, -0.42)} />
+              <stop offset={0.55} stopColor={iris} />
+              <stop offset={1} stopColor={shade(iris, 0.42)} />
+            </linearGradient>
+          </defs>
           <ellipse cx={x} cy={EY} rx={rx} ry={ry} fill="#fff" />
-          <ellipse cx={x} cy={EY + 1.2} rx={ir} ry={ir * 1.15} fill={iris} />
-          <ellipse cx={x} cy={EY + 3.5} rx={ir * 0.8} ry={ir * 0.55} fill={shade(iris, 0.3)} opacity={0.5} />
-          <ellipse cx={x} cy={EY + 1.2} rx={pr} ry={pr * 1.15} fill="#24151d" />
+          <g clipPath={`url(#${id})`}>
+            <ellipse cx={x - side * 0.8} cy={EY + 1} rx={ir} ry={ir * 1.16} fill={`url(#${id}g)`} stroke={shade(iris, -0.5)} strokeWidth={1.3} />
+            <ellipse cx={x - side * 0.8} cy={EY + 0.6} rx={ir * 0.5} ry={ir * 0.6} fill="#20121c" />
+            <path d={`M ${x - rx},${EY - ry} L ${x + rx},${EY - ry} L ${x + rx},${EY - ry * 0.5} Q ${x},${EY - ry * 0.85} ${x - rx},${EY - ry * 0.5} Z`} fill="#4a3566" opacity={0.2} />
+          </g>
           {shape === 'sparkle' ? (
-            <path d={`M ${x - 2.5},${EY - 7} L ${x - 1.4},${EY - 4} L ${x + 1.6},${EY - 3} L ${x - 1.4},${EY - 2} L ${x - 2.5},${EY + 1} L ${x - 3.6},${EY - 2} L ${x - 6.6},${EY - 3} L ${x - 3.6},${EY - 4} Z`} fill="#fff" />
+            <path d={`M ${x - 3},${EY - 9} L ${x - 1.7},${EY - 5.2} L ${x + 2},${EY - 4} L ${x - 1.7},${EY - 2.8} L ${x - 3},${EY + 1} L ${x - 4.3},${EY - 2.8} L ${x - 8},${EY - 4} L ${x - 4.3},${EY - 5.2} Z`} fill="#fff" />
           ) : (
-            <circle cx={x - 2.6} cy={EY - 2.8} r={2.8} fill="#fff" />
+            <ellipse cx={x - 3.4} cy={EY - 4} rx={3} ry={3.5} fill="#fff" />
           )}
-          <circle cx={x + 2.6} cy={EY + 4} r={1.3} fill="#fff" opacity={0.9} />
-          <path d={`M ${x - rx - 0.5},${EY - 1} Q ${x - rx + 1},${EY - ry - 1.5} ${x},${EY - ry - 0.8} Q ${x + rx - 1},${EY - ry - 1.5} ${x + rx + 0.5},${EY - 1}`} stroke={lineCol} strokeWidth={2.6} fill="none" strokeLinecap="round" />
-          {shape === 'doe' && <path d={`M ${x - 5},${EY + ry + 0.5} Q ${x},${EY + ry + 2} ${x + 5},${EY + ry + 0.5}`} stroke={lineCol} strokeWidth={1.2} fill="none" opacity={0.5} />}
-          {lashes_}
+          <circle cx={x + 3.2} cy={EY + 5} r={1.7} fill="#fff" opacity={0.9} />
+          <path d={lid} fill={lineCol} stroke={lineCol} strokeWidth={1.5} strokeLinejoin="round" />
+          {lashes && (
+            <g fill={lineCol}>
+              <path d={`M ${x + side * (rx - 2)},${EY - 7.5} Q ${x + side * (rx + 3)},${EY - 9} ${x + side * (rx + 5)},${EY - 13} Q ${x + side * (rx + 5)},${EY - 6} ${x + side * rx},${EY - 3} Z`} />
+              <path d={`M ${x + side * (rx - 0.6)},${EY - 4} Q ${x + side * (rx + 4)},${EY - 4} ${x + side * (rx + 6.4)},${EY - 6.5} Q ${x + side * (rx + 5)},${EY - 0.6} ${x + side * (rx + 0.6)},${EY + 0.6} Z`} />
+            </g>
+          )}
         </g>,
       );
     }
@@ -161,7 +177,7 @@ function openEye(shape: EyeShapeId, x: number, side: -1 | 1, iris: string, skin:
 }
 
 function brow(id: BrowId, x: number, side: -1 | 1, color: string, raise: number): ReactNode {
-  const y = -71 - raise;
+  const y = -72.5 - raise;
   const o = side; // outer direction
   switch (id) {
     case 'none':
@@ -180,7 +196,8 @@ function brow(id: BrowId, x: number, side: -1 | 1, color: string, raise: number)
 }
 
 function mouth(id: MouthId, skin: string, uid: string): ReactNode {
-  const lip = '#7A2E3E';
+  // deep skin tones get a rosy line so the smile stays readable
+  const lip = luminance(skin) < 0.36 ? '#D77480' : '#8A2F42';
   const inside = '#8E2F45';
   const tongue = '#FF8FA6';
   const y = -30;
@@ -223,7 +240,6 @@ function mouth(id: MouthId, skin: string, uid: string): ReactNode {
       return <path d={`M -8,${y + 1} Q 2,${y + 5} 9,${y - 3}`} stroke={lip} strokeWidth={2.4} fill="none" strokeLinecap="round" />;
     case 'smile':
     default:
-      void skin;
       void uid;
       return <path d={`M -9,${y - 1} Q 0,${y + 8} 9,${y - 1}`} stroke={lip} strokeWidth={2.6} fill="none" strokeLinecap="round" />;
   }
@@ -275,15 +291,21 @@ export function Face({ a, skin, hairHex, expression, uid }: FaceProps) {
   }
   const blushLevel = Math.max(a.blush, expression === 'shy' || expression === 'love' ? 2 : 0);
   const m = exprMouth(expression, a.mouth);
-  const cheek = mix(skin, '#FF6F91', 0.55);
+  const cheek = mix(skin, '#FF5F7E', luminance(skin) < 0.4 ? 0.55 : 0.62);
 
   return (
     <g className="mhs-face">
       {/* blush */}
       {blushLevel > 0 && (
-        <g opacity={blushLevel === 1 ? 0.32 : 0.55}>
-          <ellipse cx={-31} cy={-35} rx={9} ry={5.5} fill={cheek} />
-          <ellipse cx={31} cy={-35} rx={9} ry={5.5} fill={cheek} />
+        <g opacity={blushLevel === 1 ? 0.7 : 1}>
+          <defs>
+            <radialGradient id={`${uid}-blush`}>
+              <stop offset={0} stopColor={cheek} stopOpacity={0.62} />
+              <stop offset={1} stopColor={cheek} stopOpacity={0} />
+            </radialGradient>
+          </defs>
+          <ellipse cx={-31} cy={-34} rx={13} ry={9} fill={`url(#${uid}-blush)`} />
+          <ellipse cx={31} cy={-34} rx={13} ry={9} fill={`url(#${uid}-blush)`} />
         </g>
       )}
       {a.freckles && (
@@ -317,8 +339,8 @@ export function Face({ a, skin, hairHex, expression, uid }: FaceProps) {
       <g className="mhs-eyes">{eyes}</g>
       {expression !== 'laugh' && expression !== 'sleepy' && expression !== 'love' && expression !== 'sing' && a.eyes !== 'happy' && (
         <g className="mhs-lids" fill={skin} opacity={0}>
-          <ellipse cx={-EX} cy={EY} rx={12} ry={13} />
-          <ellipse cx={EX} cy={EY} rx={12} ry={13} />
+          <ellipse cx={-EX} cy={EY} rx={13.5} ry={14.5} />
+          <ellipse cx={EX} cy={EY} rx={13.5} ry={14.5} />
           <path d={`M ${-EX - 9},${EY + 2} Q ${-EX},${EY + 7} ${-EX + 9},${EY + 2}`} stroke="#3A2230" strokeWidth={2.4} fill="none" strokeLinecap="round" />
           <path d={`M ${EX - 9},${EY + 2} Q ${EX},${EY + 7} ${EX + 9},${EY + 2}`} stroke="#3A2230" strokeWidth={2.4} fill="none" strokeLinecap="round" />
         </g>
@@ -326,19 +348,24 @@ export function Face({ a, skin, hairHex, expression, uid }: FaceProps) {
       {brow(a.brows, -EX, -1, browCol, raise)}
       {brow(a.brows, EX, 1, browCol, raise)}
       {/* nose */}
-      {a.nose === 'button' && <ellipse cx={0} cy={-40} rx={4} ry={3} fill={shade(skin, -0.14)} />}
+      {a.nose === 'button' && (
+        <g>
+          <ellipse cx={0} cy={-38.6} rx={4.2} ry={2.8} fill={mix(shade(skin, -0.2), '#e0604a', 0.18)} />
+          <ellipse cx={-0.6} cy={-40.4} rx={2.3} ry={1.3} fill={shade(skin, 0.4)} opacity={0.75} />
+        </g>
+      )}
       {a.nose === 'dot' && <circle cx={0} cy={-40} r={1.8} fill={shade(skin, -0.35)} />}
       {a.nose === 'soft' && <path d="M -3,-38 Q 0,-35.5 3,-38" stroke={shade(skin, -0.35)} strokeWidth={2} fill="none" strokeLinecap="round" />}
       {/* mouth */}
       {m === 'o' ? (
-        <ellipse cx={0} cy={-27} rx={5} ry={6} fill="#8E2F45" stroke="#7A2E3E" strokeWidth={1.8} />
+        <ellipse cx={0} cy={-27} rx={5} ry={6} fill="#8E2F45" stroke="#8A2F42" strokeWidth={1.8} />
       ) : m === 'O' ? (
         <g>
-          <ellipse cx={0} cy={-27} rx={6.5} ry={7.5} fill="#8E2F45" stroke="#7A2E3E" strokeWidth={1.8} />
+          <ellipse cx={0} cy={-27} rx={6.5} ry={7.5} fill="#8E2F45" stroke="#8A2F42" strokeWidth={1.8} />
           <ellipse cx={0} cy={-23.5} rx={3.6} ry={2.4} fill="#FF8FA6" />
         </g>
       ) : m === 'wobble' ? (
-        <path d="M -7,-29 Q -3.5,-26 0,-29 Q 3.5,-26 7,-29" stroke="#7A2E3E" strokeWidth={2.4} fill="none" strokeLinecap="round" />
+        <path d="M -7,-29 Q -3.5,-26 0,-29 Q 3.5,-26 7,-29" stroke={luminance(skin) < 0.36 ? '#D77480' : '#8A2F42'} strokeWidth={2.4} fill="none" strokeLinecap="round" />
       ) : (
         mouth(m, skin, uid)
       )}
@@ -408,7 +435,7 @@ export const FACE_ART: { id: Appearance['faceArt']; name: string }[] = [
 
 /** Ears, in head space. */
 export function Ears({ skin }: { skin: string }) {
-  const o = ink(skin);
+  const o = skinInk(skin);
   return (
     <g>
       {[-1, 1].map((s) => (

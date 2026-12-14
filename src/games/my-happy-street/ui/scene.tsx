@@ -33,6 +33,7 @@ export const Placed = memo(function Placed({
   lie,
   onPointerDown,
   label,
+  held,
   children,
 }: {
   x: number;
@@ -49,6 +50,8 @@ export const Placed = memo(function Placed({
   lie?: boolean;
   onPointerDown?: (e: React.PointerEvent<SVGGElement>) => void;
   label: string;
+  /** something in their hand for a while, such as an ice cream */
+  held?: ReactNode;
   children?: ReactNode;
 }) {
   const t = lie ? `translate(${x}px, ${y}px) rotate(-90deg) scale(${s}) translate(0px, 100px)` : `translate(${x}px, ${y}px) scale(${s})`;
@@ -62,7 +65,7 @@ export const Placed = memo(function Placed({
     >
       {selected && <ellipse cx={0} cy={2} rx={52} ry={12} fill="none" stroke="#FFFFFF" strokeWidth={5} strokeDasharray="10 8" className="mhs-ring" />}
       <rect x={-60} y={-300} width={120} height={305} fill="transparent" />
-      <Character look={look} outfit={outfit} anim={anim} expression={expr} pose={lie ? 'stand' : pose} />
+      <Character look={look} outfit={outfit} anim={anim} expression={expr} pose={lie ? 'stand' : pose} held={held} className={held ? 'mhs-holding' : undefined} />
       {children}
     </g>
   );

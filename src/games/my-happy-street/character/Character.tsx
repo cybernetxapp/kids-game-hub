@@ -1,7 +1,7 @@
 import { memo, useId, type ReactNode } from 'react';
 import { A, pat, SLEEVE_LEN, type PatternKind } from './anatomy';
 import { garment } from './catalog';
-import { ink, shade } from './color';
+import { ink, mix, shade, skinInk } from './color';
 import { Ears, Face, faceShapePath } from './face';
 import { hairStyle, type HairPaint } from './hair';
 import { HAIR_COLORS, SKIN_TONES, swatchHex } from './palette';
@@ -28,6 +28,8 @@ export interface CharacterProps {
   expression?: Expression;
   anim?: Anim;
   pose?: Pose;
+  /** something held for a moment (an ice cream), drawn in the hand instead of a bag */
+  held?: ReactNode;
   /** extra class on the root <g> */
   className?: string;
 }
@@ -46,7 +48,7 @@ function resolve(w: Worn | undefined, skin: string, root: string, slot: string):
   return { g, p: { c, a, skin, uid: `${root}${slot}`, root } };
 }
 
-function hairPaint(a: Appearance, root: string): { h: HairPaint; defs: ReactNode } {
+function hairPaint(a: Appearance, root: string): { h: HairPaint; hb: HairPaint; defs: ReactNode } {
   const base = a.hairColor === 'rainbow' ? '#F58BBE' : swatchHex(HAIR_COLORS, a.hairColor);
   const tipsHex = a.hairTips ? (a.hairTips === 'rainbow' ? '#7EC8FF' : swatchHex(HAIR_COLORS, a.hairTips)) : '';
   const tie = a.hairColor === 'pink' || a.hairColor === 'rose' ? '#8CCBFF' : '#FF7FB0';
@@ -56,24 +58,35 @@ function hairPaint(a: Appearance, root: string): { h: HairPaint; defs: ReactNode
     const id = `${root}-hair`;
     fill = `url(#${id})`;
     defs = (
-      <linearGradient id={id} gradientUnits="userSpaceOnUse" x1={-60} y1={-130} x2={60} y2={100}>
-        {['#FF8A8A', '#FFC26B', '#FFE97A', '#8FE39B', '#7EC8FF', '#B99BFF'].map((c, i) => (
-          <stop key={c} offset={i / 5} stopColor={c} />
+      <>
+        {[0, -0.13].map((d) => (
+          <linearGradient key={d} id={d ? `${id}b` : id} gradientUnits="userSpaceOnUse" x1={-60} y1={-130} x2={60} y2={100}>
+            {['#FF8A8A', '#FFC26B', '#FFE97A', '#8FE39B', '#7EC8FF', '#B99BFF'].map((c, i) => (
+              <stop key={c} offset={i / 5} stopColor={shade(c, d)} />
+            ))}
+          </linearGradient>
         ))}
-      </linearGradient>
+      </>
     );
   } else if (tipsHex) {
     const id = `${root}-hair`;
     fill = `url(#${id})`;
     defs = (
-      <linearGradient id={id} gradientUnits="userSpaceOnUse" x1={0} y1={-90} x2={0} y2={60}>
-        <stop offset={0} stopColor={base} />
-        <stop offset={0.45} stopColor={base} />
-        <stop offset={1} stopColor={tipsHex} />
-      </linearGradient>
+      <>
+        {[0, -0.13].map((d) => (
+          <linearGradient key={d} id={d ? `${id}b` : id} gradientUnits="userSpaceOnUse" x1={0} y1={-90} x2={0} y2={60}>
+            <stop offset={0} stopColor={shade(base, d)} />
+            <stop offset={0.45} stopColor={shade(base, d)} />
+            <stop offset={1} stopColor={shade(tipsHex, d)} />
+          </linearGradient>
+        ))}
+      </>
     );
   }
-  return { h: { fill, base, dark: shade(base, -0.28), light: shade(base, 0.45), line: ink(base), tie }, defs };
+  const h: HairPaint = { fill, base, dark: shade(base, -0.28), light: shade(base, 0.45), line: ink(base), tie };
+  // hair behind the head is a touch darker, so the fringe and face come forward
+  const hb: HairPaint = { ...h, fill: fill === base ? shade(base, -0.13) : fill.replace(')', 'b)') };
+  return { h, hb, defs };
 }
 
 // ---- Body parts -------------------------------------------------------------------------
@@ -111,6 +124,8 @@ function LegWear({ r, side }: { r: Resolved; side: -1 | 1 }) {
     <g>
       {f?.def}
       <path d={d} fill={f ? f.fill : r.p.c} stroke={ink(r.p.c)} strokeWidth={2} strokeLinejoin="round" />
+      <path d={`M -10,-6 C -9,${L * 0.35} ${-xb + 1},${L * 0.7} ${-xb + 1},${L - 1} L ${-xb + 5},${L - 0.4} C ${-xb + 5},${L * 0.7} -5,${L * 0.35} -4,-6 Z`} fill="#3a1f5c" opacity={0.13} />
+      {spec.len > 0.7 && <path d={`M -2,${L * 0.5} Q 3,${L * 0.54} 7,${L * 0.5} M -1,${L * 0.57} Q 3,${L * 0.6} 6,${L * 0.57}`} stroke={ink(r.p.c)} strokeWidth={1.3} fill="none" opacity={0.35} strokeLinecap="round" />}
       {spec.style === 'side' && <path d={`M 13,-4 C 12,${L * 0.4} ${xb},${L * 0.7} ${xb - 1},${L - 3}`} stroke={r.p.a} strokeWidth={2.6} fill="none" />}
       {spec.len < 0.5 && <path d={`M ${-xb},${L - 3} Q 0,${L - 1} ${xb},${L - 3}`} stroke={shade(r.p.c, -0.2)} strokeWidth={2.4} fill="none" />}
       {spec.len >= 0.9 && !spec.flare && <path d={`M ${-xb + 1},${L - 5} Q 0,${L - 3} ${xb - 1},${L - 5}`} stroke={shade(r.p.c, -0.15)} strokeWidth={1.6} fill="none" />}
@@ -119,13 +134,13 @@ function LegWear({ r, side }: { r: Resolved; side: -1 | 1 }) {
 }
 
 function Leg({ side, skin, wear, shoes, k }: { side: -1 | 1; skin: string; wear?: Resolved; shoes?: Resolved; k: number }) {
-  const o = ink(skin);
+  const o = skinInk(skin);
   return (
     <g transform={`translate(${side * A.hip.x} ${A.hip.y}) scale(${side} 1)`}>
       <g className={`mhs-leg mhs-leg-${side === 1 ? 'r' : 'l'}`}>
         <g transform={`scale(1 ${k})`}>
-          <path d="M -8.5,-4 L -6.8,80 Q -6.5,89 0,89 Q 6.5,89 6.8,80 L 8.5,-4 Z" fill={skin} stroke={o} strokeWidth={1.8} />
-          <path d="M 3,50 Q 5,56 3,62" stroke={shade(skin, -0.16)} strokeWidth={1.6} fill="none" strokeLinecap="round" />
+          <path d="M -9.6,-4 C -9.6,22 -7.6,36 -7,47 C -7.4,60 -5.9,74 -5.4,88 L 5.8,88 C 6.4,76 8.6,62 7.4,47 C 7.6,34 9.8,20 10,-4 Z" fill={skin} stroke={o} strokeWidth={1.8} />
+          <path d="M -3.4,47 Q 0,50 3.4,47" stroke={shade(skin, -0.18)} strokeWidth={1.5} fill="none" strokeLinecap="round" />
           {wear && <LegWear r={wear} side={side} />}
         </g>
         <g transform={`translate(0 ${A.legLen * k})`}>
@@ -150,24 +165,36 @@ function Sleeve({ r, extra = 0 }: { r: Resolved; extra?: number }) {
   const c = r.p.c;
   const style = r.g.sleeveStyle ?? 'plain';
   const bell = style === 'bell' ? 6 : 0;
-  const wd = 9.5 + extra;
-  const d = `M ${-wd},-6 C ${-wd},-14 ${wd + 1},-14 ${wd + 1},-5 L ${wd + 1 + bell},${L} Q 0.5,${L + 3} ${-wd - bell},${L} Z`;
+  const wd = 10.4 + extra;
+  const we = wd - 2.9 * (L / 62) + bell; // sleeves narrow towards the wrist
+  const d = `M ${-wd + 0.6},8 C ${-wd - 0.6},-5 ${-wd + 3},-10 -1,-10.4 C 7,-10.6 ${wd + 1},-5 ${wd + 0.6},6 C ${wd},${L * 0.5} ${we + 0.6},${L * 0.8} ${we},${L} Q 0,${L + 4} ${-we},${L} C ${-we - 0.4},${L * 0.8} ${-wd + 0.4},${L * 0.5} ${-wd + 0.6},8 Z`;
   return (
     <g>
       {style === 'puff' ? (
         <g>
-          <ellipse cx={1} cy={len === 'cap' ? 2 : 4} rx={13 + extra} ry={len === 'cap' ? 11 : 12} fill={c} stroke={ink(c)} strokeWidth={2} />
           {len !== 'cap' && <path d={d} fill={c} stroke={ink(c)} strokeWidth={2} strokeLinejoin="round" />}
-          <path d={`M -9,${len === 'cap' ? 6 : 2} Q 1,${len === 'cap' ? 14 : 10} 11,${len === 'cap' ? 6 : 2}`} stroke={shade(c, -0.18)} strokeWidth={1.4} fill="none" />
+          <path
+            d={`M -9.5,${len === 'cap' ? 10 : 13} C -18,6 -15,-12 0,-13 C 15,-13.5 20,4 11,${len === 'cap' ? 10 : 13} Q 1,${len === 'cap' ? 14 : 17} -9.5,${len === 'cap' ? 10 : 13} Z`}
+            fill={c}
+            stroke={ink(c)}
+            strokeWidth={2}
+            strokeLinejoin="round"
+          />
+          <path d={`M -5,${len === 'cap' ? 10 : 13} Q -7,5 -5,1 M 1,${len === 'cap' ? 11 : 14} Q 1,6 1,2 M 7,${len === 'cap' ? 10 : 13} Q 9,5 7,1`} stroke={ink(c)} strokeWidth={1.2} fill="none" opacity={0.4} strokeLinecap="round" />
+          <path d="M -4,-8 Q 2,-11 8,-6" stroke="#fff" strokeWidth={2.6} fill="none" opacity={0.4} strokeLinecap="round" />
         </g>
       ) : (
-        <path d={d} fill={c} stroke={ink(c)} strokeWidth={2} strokeLinejoin="round" />
+        <g>
+          <path d={d} fill={c} stroke={ink(c)} strokeWidth={2} strokeLinejoin="round" />
+          <path d={`M ${-wd + 2},-1 C ${-wd + 1.4},${L * 0.5} ${-we + 0.8},${L * 0.8} ${-we + 1},${L} L ${-we + 5},${L + 1} C ${-we + 4.6},${L * 0.8} ${-wd + 5.6},${L * 0.4} ${-wd + 2},-1 Z`} fill="#3a1f5c" opacity={0.14} />
+          {L > 40 && <path d={`M ${we - 1},29 Q 3,33 -2,30 M ${we - 1},35 Q 4,38 0,36`} stroke={ink(c)} strokeWidth={1.3} fill="none" opacity={0.4} strokeLinecap="round" />}
+        </g>
       )}
-      {style === 'cuff' && L > 20 && <path d={`M ${-wd - 0.3},${L - 6} L ${wd + 1.3},${L - 6} L ${wd + 1.4},${L} Q 0.5,${L + 3} ${-wd - 0.4},${L} Z`} fill={shade(c, -0.1)} stroke={ink(c)} strokeWidth={1.4} />}
+      {style === 'cuff' && L > 20 && <path d={`M ${-we - 1},${L - 6} Q 0,${L - 2.6} ${we + 1},${L - 6} L ${we + 1},${L} Q 0,${L + 4.4} ${-we - 1},${L} Z`} fill={shade(c, -0.1)} stroke={ink(c)} strokeWidth={1.4} />}
       {style === 'stripe' && (
-        <g stroke={r.p.a} strokeWidth={2.4}>
-          <path d={`M ${-wd},${L - 7} L ${wd + 1},${L - 7}`} />
-          <path d={`M ${-wd},${L - 3} L ${wd + 1},${L - 3}`} />
+        <g stroke={r.p.a} strokeWidth={2.4} fill="none">
+          <path d={`M ${-we - 0.2},${L - 8} Q 0,${L - 4.6} ${we + 0.2},${L - 8}`} />
+          <path d={`M ${-we},${L - 3.4} Q 0,${L} ${we},${L - 3.4}`} />
         </g>
       )}
       {style === 'ruffle' && <path d={`M ${-wd - 2},${L} Q -5,${L + 7} -1,${L} Q 3,${L + 7} 7,${L} Q 10,${L + 7} ${wd + 3},${L}`} fill={shade(c, 0.2)} stroke={ink(c)} strokeWidth={1.4} />}
@@ -175,21 +202,23 @@ function Sleeve({ r, extra = 0 }: { r: Resolved; extra?: number }) {
   );
 }
 
-function Arm({ side, skin, base, outer, wrist, hand, extraHand }: { side: -1 | 1; skin: string; base?: Resolved; outer?: Resolved; wrist?: Resolved; hand?: Resolved; extraHand?: Resolved }) {
-  const o = ink(skin);
+function Arm({ side, skin, base, outer, wrist, hand, extraHand, held }: { held?: ReactNode; side: -1 | 1; skin: string; base?: Resolved; outer?: Resolved; wrist?: Resolved; hand?: Resolved; extraHand?: Resolved }) {
+  const o = skinInk(skin);
   return (
     <g transform={`translate(${side * A.shoulder.x} ${A.shoulder.y}) scale(${side} 1)`}>
       <g className={`mhs-arm mhs-arm-${side === 1 ? 'r' : 'l'}`}>
-        <path d="M -6.8,-2 L -6.2,58 Q -6,64 0,64 Q 6,64 6.2,58 L 6.8,-2 Z" fill={skin} stroke={o} strokeWidth={1.8} />
+        <path d="M -7.6,-1 C -7.8,20 -6.4,42 -5.2,62 L 5.4,62 C 6.6,44 7.8,22 8,0 Z" fill={skin} stroke={o} strokeWidth={1.8} />
         <circle cx={0} cy={0} r={7.4} fill={skin} />
-        {base && <Sleeve r={base} />}
+        {/* a full-length jacket sleeve hides the sleeve underneath (no puffs poking out) */}
+        {base && !(outer && (outer.g.sleeve === 'long' || outer.g.sleeve === 'elbow')) && <Sleeve r={base} />}
         {outer && <Sleeve r={outer} extra={1.5} />}
         {wrist?.g.wrist?.(wrist.p, side)}
         <g className="mhs-hand">
-          <circle cx={0.5} cy={A.hand} r={8.2} fill={skin} stroke={o} strokeWidth={1.8} />
-          <path d={`M -5,${A.hand - 4} Q -8,${A.hand} -5,${A.hand + 3}`} stroke={shade(skin, -0.18)} strokeWidth={1.4} fill="none" strokeLinecap="round" />
+          <path d="M -5.2,59.5 C -9,61 -12,66 -10.6,69.6 C -9.6,71.6 -7.8,71 -7,69.6 C -6.6,74.6 -2.6,77.4 1.6,76.8 C 7,76 8.8,71.6 7.8,66.6 C 7.2,63 6.4,61 5.4,59.5" fill={skin} stroke={o} strokeWidth={1.8} strokeLinejoin="round" strokeLinecap="round" />
+          <path d="M -5,58 L 5.2,58 L 5.4,62 L -5.2,62 Z" fill={skin} />
+          <path d="M -7,69.6 Q -6.2,67.4 -5.2,66.4 M 0.6,76 L 0.8,72.8 M 4.4,75.2 L 4.2,72.2" stroke={shade(skin, -0.28)} strokeWidth={1.2} fill="none" strokeLinecap="round" />
         </g>
-        {side === 1 && hand?.g.hand?.(hand.p)}
+        {side === 1 && (held ?? hand?.g.hand?.(hand.p))}
         {side === -1 && extraHand?.g.hand?.(extraHand.p)}
       </g>
     </g>
@@ -198,11 +227,14 @@ function Arm({ side, skin, base, outer, wrist, hand, extraHand }: { side: -1 | 1
 
 // ---- Character ---------------------------------------------------------------------------
 
-function CharacterImpl({ look, outfit, expression = 'happy', anim = 'idle', pose = 'stand', className }: CharacterProps) {
+function CharacterImpl({ look, outfit, expression = 'happy', anim = 'idle', pose = 'stand', held, className }: CharacterProps) {
   const root = 'c' + ns(useId());
   const skin = swatchHex(SKIN_TONES, look.skin);
   const hair = hairStyle(look.hair);
-  const { h, defs: hairDefs } = hairPaint(look, root);
+  const { h, hb, defs: hairDefs } = hairPaint(look, root);
+
+  const sh = shade(skin, -0.16);
+  const shadowHair: HairPaint = { fill: sh, base: sh, dark: sh, light: sh, line: sh, tie: sh };
 
   const special = resolve(outfit.special, skin, root, 'sp');
   const dress = special ? undefined : resolve(outfit.dress, skin, root, 'dr');
@@ -233,6 +265,9 @@ function CharacterImpl({ look, outfit, expression = 'happy', anim = 'idle', pose
           <stop offset={0.78} stopColor="#3a1f5c" stopOpacity={0} />
           <stop offset={1} stopColor="#3a1f5c" stopOpacity={0.14} />
         </linearGradient>
+        <clipPath id={`${root}-face`}>
+          <path d={faceShapePath(look.faceShape)} />
+        </clipPath>
         {hairDefs}
       </defs>
       <ellipse className="mhs-shadow" cx={0} cy={2} rx={34} ry={7} fill="#2b1650" opacity={0.16} />
@@ -241,7 +276,7 @@ function CharacterImpl({ look, outfit, expression = 'happy', anim = 'idle', pose
           {/* hair back + hoods/brims behind the head */}
           <g transform={`translate(${A.neck.x} ${A.neck.y})`}>
             <g className="mhs-head">
-              {!hides.has('hairBack') && hair.back?.(h)}
+              {!hides.has('hairBack') && hair.back?.(hb)}
               {all.map((r) => r.g.headBack && <g key={`hb${r.g.id}`}>{r.g.headBack(r.p)}</g>)}
             </g>
           </g>
@@ -254,8 +289,8 @@ function CharacterImpl({ look, outfit, expression = 'happy', anim = 'idle', pose
         </g>
         <g transform={`translate(0 ${lift})`}>
           {/* torso */}
-          <path d={TORSO_SKIN} fill={skin} stroke={ink(skin)} strokeWidth={1.8} />
-          <ellipse cx={0} cy={-171} rx={9} ry={3.4} fill={shade(skin, -0.18)} opacity={0.6} />
+          <path d={TORSO_SKIN} fill={skin} stroke={skinInk(skin)} strokeWidth={1.8} />
+          <path d="M -7.2,-186 L 7.2,-186 L 7.2,-172 Q 0,-166 -7.2,-172 Z" fill={shade(skin, -0.2)} opacity={0.75} />
           {bottom?.g.hip?.(bottom.p)}
           {special?.g.hip?.(special.p)}
           {!special && !dress && !bottom && (
@@ -272,7 +307,7 @@ function CharacterImpl({ look, outfit, expression = 'happy', anim = 'idle', pose
           {acc.bag?.g.over?.(acc.bag.p)}
           {/* arms */}
           <Arm side={-1} skin={skin} base={baseTorso} outer={outer} wrist={acc.wrist} extraHand={special?.g.hand ? special : undefined} />
-          <Arm side={1} skin={skin} base={baseTorso} outer={outer} wrist={acc.wrist} hand={acc.bag?.g.hand ? acc.bag : undefined} />
+          <Arm side={1} skin={skin} base={baseTorso} outer={outer} wrist={acc.wrist} hand={acc.bag?.g.hand ? acc.bag : undefined} held={held} />
           {/* neck */}
           {[outer, special, dress, top].map((r) => r?.g.neck && <g key={`n${r.g.id}`}>{r.g.neck(r.p)}</g>)}
           {acc.neck?.g.neck?.(acc.neck.p)}
@@ -282,8 +317,16 @@ function CharacterImpl({ look, outfit, expression = 'happy', anim = 'idle', pose
               <Ears skin={skin} />
               {acc.ears && [-1, 1].map((s) => <g key={s}>{acc.ears!.g.ear?.(acc.ears!.p, s as -1 | 1)}</g>)}
               {!hides.has('hairTop') && hair.top?.(h)}
-              <path d={faceShapePath(look.faceShape)} fill={skin} stroke={ink(skin)} strokeWidth={2} />
-              <ellipse cx={-18} cy={-84} rx={18} ry={9} fill="#FFFFFF" opacity={0.13} />
+              <path d={faceShapePath(look.faceShape)} fill={mix(shade(skin, -0.1), '#ff6a5a', 0.06)} stroke={skinInk(skin)} strokeWidth={2} />
+              <g clipPath={`url(#${root}-face)`}>
+                <path d={faceShapePath(look.faceShape)} fill={skin} transform="translate(-1.5 -5)" />
+                {/* the fringe casts a soft shadow: the same hair drawn lower in one shadow colour */}
+                {!hides.has('hairFront') && (
+                  <g transform="translate(0 6)" opacity={0.75}>
+                    {hair.front(shadowHair)}
+                  </g>
+                )}
+              </g>
               <Face a={look} skin={skin} hairHex={h.base} expression={expression} uid={root} />
               {!hides.has('hairFront') && hair.front(h)}
               {acc.face?.g.face?.(acc.face.p)}

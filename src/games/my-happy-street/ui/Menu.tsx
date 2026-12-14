@@ -7,6 +7,7 @@ import { useGame } from '../state/context';
 import { MAX_RESIDENTS } from '../state/types';
 import { newHouse } from '../state/world';
 import { HouseArt, HouseDefs, Tree } from '../world/exterior';
+import { PetArt, type Pet } from '../world/pets';
 import { Icon } from './icons';
 import { Dialog, PillBtn, RoundBtn } from './kit';
 
@@ -52,9 +53,9 @@ export function Menu() {
   const demo = useMemo(() => {
     let seed = 11;
     const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    return [0, 1, 2].map(() => ({ look: randomLook(rnd), outfit: randomOutfit(rnd) }));
+    return [0, 1, 2].map((i) => ({ look: randomLook(rnd), outfit: randomOutfit(rnd), pet: i === 1 ? ({ kind: 'puppy', v: 0, collar: 0 } as Pet) : undefined }));
   }, []);
-  const people = w.residents.length ? w.residents.slice(0, 4).map((r) => ({ look: r.look, outfit: r.outfit })) : demo;
+  const people = w.residents.length ? w.residents.slice(0, 4).map((r) => ({ look: r.look, outfit: r.outfit, pet: r.pet })) : demo;
   const houses = useMemo(() => (w.houses.length >= 3 ? w.houses.slice(0, 3).map((h) => h.ext) : [0, 1, 2].map((i) => newHouse(i, i).ext)), [w.houses]);
   const anims: Anim[] = ['wave', 'dance', 'idle', 'cheer'];
 
@@ -95,6 +96,11 @@ export function Menu() {
         {people.map((p, i) => (
           <g key={i} transform={`translate(${(i - (people.length - 1) / 2) * Math.min(260, 900 / people.length)} 160) scale(0.62)`}>
             <Character look={p.look} outfit={p.outfit} anim={g.calm ? 'idle' : anims[i % anims.length]} />
+            {p.pet && (
+              <g transform="translate(112 10) scale(0.8)">
+                <PetArt pet={p.pet} />
+              </g>
+            )}
           </g>
         ))}
       </svg>

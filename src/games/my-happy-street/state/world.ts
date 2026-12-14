@@ -8,6 +8,9 @@ import type { Appearance, Outfit, Personality } from '../character/types';
 import { furn } from '../home/furniture';
 import { FLOORS, GROUNDS, SKIES, WALLPAPERS } from '../home/surfaces';
 import { DECOS, DOORS, FENCES, FLOWERS, HOUSE_STYLES, MAILBOXES, ROOF_COLORS, TREES, WALL_COLORS, WINDOWS } from '../world/exterior';
+import { COLLARS, PETS, petDef, type Pet, type PetKind } from '../world/pets';
+import { SEASONS } from '../world/scenery';
+import { STAGE, STREET_MIN, STREET_W, plotX } from './geometry';
 import {
   MAX_FAVORITES,
   MAX_ITEMS_PER_ROOM,
@@ -24,12 +27,7 @@ import {
   type World,
 } from './types';
 
-// ---- Geometry shared by the street and rooms ------------------------------------------------
-
-export const STAGE = { w: 1200, h: 700, wall: 440, floorMin: 470, floorMax: 690 } as const;
-export const STREET = { plotW: 600, margin: 420, h: 800, ground: 520, walkMin: 610, walkMax: 660 } as const;
-export const STREET_W = STREET.margin * 2 + STREET.plotW * PLOTS;
-export const plotX = (plot: number) => STREET.margin + STREET.plotW * (plot + 0.5);
+export { SHOP_X, STAGE, STREET, STREET_MIN, STREET_W, plotX } from './geometry';
 
 let counter = 0;
 export function newId(prefix: string): string {
@@ -112,6 +110,19 @@ export function starterRooms(theme = 0): Record<RoomId, Room> {
         item('ball', 720, 670, theme % 4),
       ],
     },
+    playroom: {
+      wallpaper: ['rainbow-stripes', 'clouds', 'stars', 'bubbles'][theme % 4],
+      floor: ['carpet-lilac', 'rainbow-carpet', 'carpet-pink', 'carpet-lilac'][theme % 4],
+      items: [
+        item('bunting', 520, 232, theme % 3),
+        item('play-tent', 170, 560, theme % 4),
+        item('easel', 410, 540, 0),
+        item('puppet-theatre', 800, 520, theme % 4),
+        item('dress-up-rail', 1080, 560, theme % 3),
+        item('ball-pit', 570, 665, theme % 4),
+        item('train-set', 1000, 686, theme % 3),
+      ],
+    },
   };
 }
 
@@ -123,6 +134,13 @@ const STARTER_EXT: Exterior[] = [
 ];
 
 export const STARTER_NAMES = ['Pink House', 'Lilac House', 'Blue House', 'Sunny House'];
+
+/** Colours that suit the storybook houses when they're first built. */
+const STORY_COLORS: Record<string, Partial<Exterior>> = {
+  cupcake: { wall: '#8FD3D0', roof: '#FF7FB0', doorColor: '#FF7FB0' },
+  treehouse: { wall: '#F4E1C6', roof: '#E5576F', doorColor: '#3F7FD8' },
+  rocket: { wall: '#FFFFFF', roof: '#7C5CFF', doorColor: '#FF7FB0' },
+};
 
 export function newHouse(plot: number, theme = plot): House {
   const ext: Exterior = theme < STARTER_EXT.length
@@ -141,6 +159,7 @@ export function newHouse(plot: number, theme = plot): House {
         deco2: 'none',
         mailbox: MAILBOXES[theme % 4].id,
         tree: TREES[theme % 5].id,
+        ...STORY_COLORS[HOUSE_STYLES[theme % HOUSE_STYLES.length].id],
       };
   return { id: newId('h'), plot, name: '', ext, rooms: starterRooms(theme) };
 }
@@ -151,6 +170,7 @@ export function newWorld(): World {
     residents: [],
     houses: [0, 1, 2, 3].map((p) => newHouse(p, p)),
     prefs: { music: true, sound: true },
+    season: 'summer',
     seenTips: [],
     createdAt: Date.now(),
   };
@@ -210,6 +230,23 @@ export function updateRoom(w: World, houseId: string, room: RoomId, fn: (r: Room
 
 export function moveResident(w: World, id: string, at: Place): World {
   return updateResident(w, id, (r) => ({ ...r, at }));
+}
+
+export function setPet(w: World, id: string, pet: Pet | undefined): World {
+  return updateResident(w, id, ({ pet: _old, ...r }) => (pet ? { ...r, pet } : r));
+}
+
+/** Puts a bakery treat on the kitchen table (or counter). Returns null if the kitchen is full. */
+export function deliverTreat(w: World, houseId: string, treat: string): World | null {
+  const kitchen = w.houses.find((h) => h.id === houseId)?.rooms.kitchen;
+  if (!kitchen || kitchen.items.length >= MAX_ITEMS_PER_ROOM) return null;
+  const find = (...ids: string[]) => kitchen.items.find((i) => ids.includes(i.id));
+  const table = find('dining-table', 'round-table');
+  const top = table ?? find('counter', 'kitchen-sink');
+  const already = kitchen.items.filter((i) => i.id.startsWith('treat-')).length;
+  const x = top ? top.x + [-85, 85, -40, 45][already % 4] * (table?.id === 'round-table' ? 0.5 : 1) : 420 + (already % 5) * 90;
+  const y = top ? top.y - (table ? (table.id === 'round-table' ? 100 : 108) : 122) : 600;
+  return updateRoom(w, houseId, 'kitchen', (r) => ({ ...r, items: [...r.items, item(treat, x, y)] }));
 }
 
 /** Removes a resident. Their house stays (with its furniture) for a new friend. */
@@ -320,6 +357,14 @@ function sanitizeExterior(raw: unknown, fallback: Exterior): Exterior {
   };
 }
 
+export function sanitizePet(raw: unknown): Pet | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const p = raw as Record<string, unknown>;
+  if (!PETS.some((k) => k.id === p.kind)) return undefined;
+  const kind = p.kind as PetKind;
+  return { kind, v: Math.floor(num(p.v, 0, petDef(kind).colors.length - 1, 0)), collar: Math.floor(num(p.collar, 0, COLLARS.length - 1, 0)) };
+}
+
 /** Turns whatever is in storage into a valid World. Never throws. */
 export function loadWorld(raw: unknown): World {
   if (!raw || typeof raw !== 'object' || (raw as { version?: unknown }).version !== 1) return newWorld();
@@ -368,9 +413,10 @@ export function loadWorld(raw: unknown): World {
           }
         }
       } else if (a && a.place === 'street') {
-        at = { place: 'street', x: num(a.x, 0, STREET_W, at.x) };
+        at = { place: 'street', x: num(a.x, STREET_MIN, STREET_W, at.x) };
       }
       const pers = PERSONALITIES.some((p) => p.id === rr.personality) ? (rr.personality as Personality) : 'cheerful';
+      const pet = sanitizePet(rr.pet);
       residents.push({
         id: rr.id,
         name: typeof rr.name === 'string' && rr.name.trim() ? rr.name.slice(0, NAME_MAX) : 'Friend',
@@ -384,6 +430,7 @@ export function loadWorld(raw: unknown): World {
               .map((f) => ({ id: f.id, outfit: sanitizeOutfit(f.outfit) }))
           : [],
         houseId: rr.houseId,
+        ...(pet ? { pet } : {}),
         at,
         createdAt: typeof rr.createdAt === 'number' ? rr.createdAt : Date.now(),
       });
@@ -395,6 +442,7 @@ export function loadWorld(raw: unknown): World {
     residents,
     houses: houses.length ? houses : newWorld().houses,
     prefs: { music: prefs.music !== false, sound: prefs.sound !== false },
+    season: pickId(w.season, SEASONS, 'summer'),
     seenTips: Array.isArray(w.seenTips) ? w.seenTips.filter((t): t is string => typeof t === 'string').slice(0, 50) : [],
     createdAt: typeof w.createdAt === 'number' ? w.createdAt : Date.now(),
   };

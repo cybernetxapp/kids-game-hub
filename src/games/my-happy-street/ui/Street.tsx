@@ -4,14 +4,21 @@ import type { Anim, Expression } from '../character/types';
 import { PERSONALITIES } from '../character/random';
 import { useGame } from '../state/context';
 import { MAX_RESIDENTS, PLOTS, type House, type Resident } from '../state/types';
-import { freePlots, houseLabel, moveResident, newHouse, plotX, removeResident, residentOf, STREET, STREET_W } from '../state/world';
-import { Deco, HouseArt, HouseDefs, styleDef, Tree } from '../world/exterior';
+import { freePlots, houseLabel, moveResident, newHouse, plotX, removeResident, residentOf, SHOP_X, STREET, STREET_MIN, STREET_W } from '../state/world';
+import { Deco, HouseArt, HouseDefs, styleDef, Tree, type Season } from '../world/exterior';
+import { Backdrop, Lawn, Pavement, SEASONS, Weather } from '../world/scenery';
+import { Bakery, Cone, IceCreamVan } from '../world/shops';
 import { PHRASES, pickOne, useReactions, useSize } from './hooks';
 import { Dialog, HoldButton, PillBtn, RoundBtn } from './kit';
+import { PetBar, PetPicker, PetSprite, usePets } from './pets';
 import { Confetti, PhotoFlash, Placed, SvgBubble } from './scene';
+import { BakeryShop, IceCreamShop } from './shops';
 
 const CHAR_S = 0.56;
-type Sel = { kind: 'resident'; id: string } | { kind: 'house'; id: string } | { kind: 'plot'; plot: number } | null;
+const PET_S = 0.46;
+/** Shared empty list, so memoised houses don't redraw while the street is being dragged. */
+const NO_FACES: ReactNode[] = [];
+type Sel = { kind: 'resident'; id: string } | { kind: 'pet'; id: string } | { kind: 'house'; id: string } | { kind: 'plot'; plot: number } | null;
 
 const laneY = (r: Resident, list: Resident[]) => STREET.walkMin + ((list.indexOf(r) * 23) % (STREET.walkMax - STREET.walkMin));
 
@@ -23,10 +30,11 @@ export function Street({ focusX, celebrate }: { focusX?: number; celebrate?: str
   const viewW = size.w / scale;
   const viewH = size.h / scale;
   const top = STREET.h - viewH;
-  const maxCam = Math.max(0, STREET_W - viewW);
+  const maxCam = Math.max(STREET_MIN, STREET_W - viewW);
+  const clampCam = (x: number) => Math.max(STREET_MIN, Math.min(maxCam, x));
   const firstPlot = focusX ?? w.residents.map((r) => w.houses.find((h) => h.id === r.houseId)?.plot ?? 0).sort((a, b) => a - b)[0] ?? 0;
   const [cam, setCam] = useState(() => plotX(firstPlot) - 400);
-  const camC = Math.max(0, Math.min(maxCam, cam));
+  const camC = clampCam(cam);
   const [sel, setSel] = useState<Sel>(null);
   const [drag, setDrag] = useState<{ id: string; x: number; y: number } | null>(null);
   const [walking, setWalking] = useState<Record<string, number>>({});
@@ -35,7 +43,12 @@ export function Street({ focusX, celebrate }: { focusX?: number; celebrate?: str
   const [photo, setPhoto] = useState(false);
   const [confetti, setConfetti] = useState(!!celebrate);
   const [bye, setBye] = useState<Resident | null>(null);
+  const [shop, setShop] = useState<'bakery' | 'van' | null>(null);
+  const [cones, setCones] = useState<Record<string, string>>({});
+  const [petFor, setPetFor] = useState<string | null>(null);
   const { reactions, react } = useReactions();
+  const { feelings, act: petAct } = usePets();
+  const season = w.season;
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const later = (fn: () => void, ms: number) => timers.current.push(setTimeout(fn, ms));
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
@@ -77,7 +90,7 @@ export function Street({ focusX, celebrate }: { focusX?: number; celebrate?: str
   const onBgDown = (e: React.PointerEvent) => {
     cancelAnimationFrame(inertia.current);
     (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
-    const target = (e.target as Element).closest?.('[data-house],[data-plot]') ?? null;
+    const target = (e.target as Element).closest?.('[data-house],[data-plot],[data-shop]') ?? null;
     pan.current = { startX: e.clientX, cam: camC, moved: false, vx: 0, lastX: e.clientX, lastT: performance.now(), target };
   };
   const onBgMove = (e: React.PointerEvent) => {
@@ -89,7 +102,7 @@ export function Street({ focusX, celebrate }: { focusX?: number; celebrate?: str
     p.vx = (e.clientX - p.lastX) / Math.max(1, now - p.lastT);
     p.lastX = e.clientX;
     p.lastT = now;
-    if (p.moved) setCam(Math.max(0, Math.min(maxCam, p.cam - dx / scale)));
+    if (p.moved) setCam(clampCam(p.cam - dx / scale));
   };
   const onBgUp = (e: React.PointerEvent) => {
     const p = pan.current;
@@ -100,7 +113,7 @@ export function Street({ focusX, celebrate }: { focusX?: number; celebrate?: str
         let v = (-p.vx / scale) * 16;
         const step = () => {
           v *= 0.92;
-          setCam((c) => Math.max(0, Math.min(maxCam, c + v)));
+          setCam((c) => clampCam(c + v));
           if (Math.abs(v) > 0.5) inertia.current = requestAnimationFrame(step);
         };
         inertia.current = requestAnimationFrame(step);
@@ -113,6 +126,11 @@ export function Street({ focusX, celebrate }: { focusX?: number; celebrate?: str
     if (hid) {
       g.sfx('tap');
       setSel({ kind: 'house', id: hid });
+      return;
+    }
+    const shopId = p.target?.getAttribute('data-shop');
+    if (shopId) {
+      openShop(shopId as 'bakery' | 'van');
       return;
     }
     if (plot) {
@@ -138,7 +156,7 @@ export function Street({ focusX, celebrate }: { focusX?: number; celebrate?: str
       }
       if (dragging) {
         const p = toWorld(ev.clientX, ev.clientY);
-        setDrag({ id: r.id, x: Math.max(40, Math.min(STREET_W - 40, p.x)), y: Math.max(STREET.walkMin - 20, Math.min(STREET.walkMax + 30, p.y)) });
+        setDrag({ id: r.id, x: Math.max(STREET_MIN + 40, Math.min(STREET_W - 40, p.x)), y: Math.max(STREET.walkMin - 20, Math.min(STREET.walkMax + 30, p.y)) });
       }
     };
     const up = (ev: PointerEvent) => {
@@ -157,6 +175,68 @@ export function Street({ focusX, celebrate }: { focusX?: number; celebrate?: str
   };
 
   // ---- Actions ------------------------------------------------------------------------------
+  /** Glides the camera so that `x` is in the middle. */
+  const glideTo = (x: number) => {
+    cancelAnimationFrame(inertia.current);
+    const to = clampCam(x - viewW / 2);
+    if (g.calm) {
+      setCam(to);
+      return;
+    }
+    const from = camC;
+    const t0 = performance.now();
+    const ms = Math.min(1100, 350 + Math.abs(to - from) * 0.25);
+    const step = (now: number) => {
+      const t = Math.min(1, (now - t0) / ms);
+      setCam(from + (to - from) * (1 - (1 - t) ** 3));
+      if (t < 1) inertia.current = requestAnimationFrame(step);
+    };
+    inertia.current = requestAnimationFrame(step);
+  };
+
+  const openShop = (id: 'bakery' | 'van') => {
+    g.sfx(id === 'van' ? 'jingle' : 'doorbell');
+    setSel(null);
+    setShop(id);
+  };
+
+  /** Everyone with a cone strolls over to the van to enjoy it. */
+  const closeVan = () => {
+    setShop(null);
+    const eaters = outside.filter((r) => cones[r.id]);
+    if (!eaters.length) return;
+    eaters.forEach((r, i) => {
+      const x = SHOP_X.van + 225 + i * 128;
+      const from = r.at.place === 'street' ? r.at.x : x;
+      const ms = Math.min(2600, Math.max(300, Math.abs(from - x) * 1.6));
+      setWalking((m) => ({ ...m, [r.id]: ms }));
+      react(r.id, { anim: 'walk', expr: 'happy' }, ms);
+      g.update((wd) => moveResident(wd, r.id, { place: 'street', x }));
+      later(() => {
+        setWalking((m) => {
+          const n = { ...m };
+          delete n[r.id];
+          return n;
+        });
+        react(r.id, { anim: 'idle', expr: 'love', bubble: pickOne(PHRASES.eat) }, 2600);
+      }, ms + i * 120);
+    });
+    glideTo(SHOP_X.van + 120 + eaters.length * 64);
+    later(() => setCones({}), 45000);
+  };
+
+  const nextSeason = () => {
+    const i = SEASONS.findIndex((x) => x.id === season);
+    const next = SEASONS[(i + 1) % SEASONS.length].id;
+    g.sfx(next === 'winter' || next === 'night' ? 'sparkle' : 'whoosh');
+    g.update((wd) => ({ ...wd, season: next }));
+  };
+
+  const openPet = (r: Resident) => {
+    if (r.pet) setSel({ kind: 'pet', id: r.id });
+    else setPetFor(r.id);
+  };
+
   const tapResident = (r: Resident) => {
     setSel({ kind: 'resident', id: r.id });
     const p = PERSONALITIES.find((x) => x.id === r.personality) ?? PERSONALITIES[0];
@@ -248,6 +328,7 @@ export function Street({ focusX, celebrate }: { focusX?: number; celebrate?: str
     setParty(true);
     setConfetti(true);
     g.sfx('cheer');
+    outside.forEach((r) => petAct(r, 'party'));
     outside.forEach((r, i) => later(() => react(r.id, { anim: i % 3 === 2 ? 'spin' : 'dance', expr: i % 2 ? 'laugh' : 'happy', bubble: i % 2 ? undefined : pickOne(PHRASES.dance) }, 4200), i * 120));
     later(() => {
       setParty(false);
@@ -285,7 +366,7 @@ export function Street({ focusX, celebrate }: { focusX?: number; celebrate?: str
     const anim: Anim = isDrag ? 'jump' : re?.anim ?? (party ? 'dance' : 'idle');
     const expr: Expression = isDrag ? 'surprised' : re?.expr ?? 'happy';
     return (
-      <Placed key={r.id} x={x} y={y} s={CHAR_S} look={r.look} outfit={r.outfit} anim={anim} expr={expr} selected={sel?.kind === 'resident' && sel.id === r.id} walkMs={isDrag ? undefined : walking[r.id]} onPointerDown={onResidentDown(r)} label={r.name}>
+      <Placed key={r.id} x={x} y={y} s={CHAR_S} look={r.look} outfit={r.outfit} anim={anim} expr={expr} selected={sel?.kind === 'resident' && sel.id === r.id} walkMs={isDrag ? undefined : walking[r.id]} onPointerDown={onResidentDown(r)} label={r.name} held={cones[r.id] ? <HeldCone id={cones[r.id]} /> : undefined}>
         {re?.bubble && <SvgBubble x={0} y={-330} text={re.bubble} size={40} />}
         <g transform="translate(0 30)" pointerEvents="none">
           <rect x={-r.name.length * 11 - 16} y={-4} width={r.name.length * 22 + 32} height={40} rx={20} fill="#FFFFFFdd" />
@@ -297,6 +378,34 @@ export function Street({ focusX, celebrate }: { focusX?: number; celebrate?: str
     );
   };
 
+  const petNode = (r: Resident) => {
+    if (!r.pet) return null;
+    const isDrag = drag?.id === r.id;
+    const x = (isDrag ? drag.x : r.at.place === 'street' ? r.at.x : 0) + 62;
+    if (!visible(x, 200)) return null;
+    const moving = walking[r.id] !== undefined && reactions[r.id]?.anim === 'walk';
+    return (
+      <PetSprite
+        key={`pet-${r.id}`}
+        r={r}
+        x={x}
+        y={laneY(r, w.residents) + 7}
+        s={PET_S}
+        feeling={feelings[r.id]}
+        mood={moving ? 'walk' : undefined}
+        walkMs={walking[r.id]}
+        selected={sel?.kind === 'pet' && sel.id === r.id}
+        onTap={() => {
+          setSel({ kind: 'pet', id: r.id });
+          petAct(r, 'stroke');
+        }}
+      />
+    );
+  };
+
+  const petOwner = sel?.kind === 'pet' ? w.residents.find((r) => r.id === sel.id && r.pet) : undefined;
+  const petBuyer = petFor ? w.residents.find((r) => r.id === petFor) : undefined;
+  const night = season === 'night';
   const selResident = sel?.kind === 'resident' ? w.residents.find((r) => r.id === sel.id) : undefined;
   const selHouse = sel?.kind === 'house' ? w.houses.find((h) => h.id === sel.id) : undefined;
 
@@ -320,33 +429,22 @@ export function Street({ focusX, celebrate }: { focusX?: number; celebrate?: str
         aria-label="Your street. Drag to look around."
       >
         <HouseDefs />
-        <defs>
-          <linearGradient id="mhs-sky" x1={0} y1={0} x2={0} y2={1}>
-            <stop offset={0} stopColor="#8FD0FF" />
-            <stop offset={1} stopColor="#E3F5FF" />
-          </linearGradient>
-          <pattern id="mhs-grass" width={60} height={30} patternUnits="userSpaceOnUse">
-            <rect width={60} height={30} fill="#8FD67E" />
-            <path d="M 10,22 l 3,-8 l 3,8 M 40,12 l 3,-8 l 3,8" stroke="#79C46A" strokeWidth={2.4} fill="none" />
-          </pattern>
-        </defs>
-        <rect x={camC - 10} y={top - 10} width={viewW + 20} height={viewH + 20} fill="url(#mhs-sky)" />
-        <Sky camX={camC} top={top} w={viewW} />
-        {/* distant hills (parallax) */}
-        <g transform={`translate(${camC * 0.6} 0)`}>
-          {Array.from({ length: 14 }, (_, i) => (
-            <ellipse key={i} cx={i * 520 - 200} cy={STREET.ground + 10} rx={360} ry={150} fill={i % 2 ? '#BDE8B0' : '#A9DE9C'} />
-          ))}
-        </g>
-        <rect x={-50} y={STREET.ground - 50} width={STREET_W + 100} height={150} fill="url(#mhs-grass)" />
+        <Backdrop season={season} camX={camC} top={top} w={viewW} h={viewH} />
+        <Lawn season={season} camX={camC} w={viewW} />
+        {/* the shops */}
+        {visible(SHOP_X.bakery) && (
+          <g className="mhs-house-hit" data-shop="bakery" role="button" aria-label="Bakery" transform={`translate(${SHOP_X.bakery} ${STREET.ground})`}>
+            <Bakery />
+          </g>
+        )}
         {/* houses & plots */}
         {Array.from({ length: PLOTS }, (_, plot) => {
           const cx = plotX(plot);
           if (!visible(cx, 500)) return null;
           const h = w.houses.find((x) => x.plot === plot);
-          if (!h || plotsFree.has(plot)) return <EmptyPlot key={plot} plot={plot} x={cx} selected={sel?.kind === 'plot' && sel.plot === plot} />;
+          if (!h || plotsFree.has(plot)) return <EmptyPlot key={plot} plot={plot} x={cx} season={season} selected={sel?.kind === 'plot' && sel.plot === plot} />;
           const inside = insideOf(h);
-          const faces: ReactNode[] = inside.slice(0, styleDef(h.ext.style).windows.length).map((r) => (
+          const faces: ReactNode[] = !inside.length ? NO_FACES : inside.slice(0, styleDef(h.ext.style).windows.length).map((r) => (
             <g key={r.id} transform="translate(0 96) scale(0.4)" className="mhs-static">
               <Character look={r.look} outfit={r.outfit} anim="none" />
             </g>
@@ -361,41 +459,67 @@ export function Street({ focusX, celebrate }: { focusX?: number; celebrate?: str
               role="button"
               aria-label={houseLabel(w, h)}
             >
-              <HouseArt ext={h.ext} name={h.name || (owner ? owner.name : undefined)} doorOpen={doorOpen === h.id} faces={faces} />
+              <HouseArt ext={h.ext} name={h.name || (owner ? owner.name : undefined)} doorOpen={doorOpen === h.id} faces={faces} season={season} />
             </g>
           );
         })}
-        {/* sidewalk & road */}
-        <rect x={-50} y={STREET.ground + 64} width={STREET_W + 100} height={84} fill="#EDE6F2" />
-        <path d={`M -50,${STREET.ground + 64} L ${STREET_W + 50},${STREET.ground + 64}`} stroke="#D8CFE2" strokeWidth={6} />
-        {Array.from({ length: Math.ceil(STREET_W / 80) }, (_, i) => (
-          <path key={i} d={`M ${i * 80},${STREET.ground + 66} L ${i * 80 - 16},${STREET.ground + 146}`} stroke="#DED5E8" strokeWidth={3} />
-        ))}
-        <rect x={-50} y={STREET.ground + 148} width={STREET_W + 100} height={14} fill="#C9BFD6" />
-        <rect x={-50} y={STREET.ground + 162} width={STREET_W + 100} height={200} fill="#8D88A6" />
-        <path d={`M -50,${STREET.ground + 220} L ${STREET_W + 50},${STREET.ground + 220}`} stroke="#FFF3B0" strokeWidth={8} strokeDasharray="50 40" />
+        {/* street ends */}
+        <g transform={`translate(0 ${STREET.ground})`}>
+          <Tree kind="round" x={STREET_MIN + 10} season={season} />
+          <Tree kind="apple" x={STREET.margin - 290} season={season} />
+          <Tree kind="blossom" x={STREET_W - STREET.margin + 200} season={season} />
+        </g>
+        <g transform={`translate(${STREET.margin - 130} ${STREET.ground + 30})`}>
+          <WelcomeSign />
+        </g>
+        <Pavement season={season} camX={camC} w={viewW} />
+        {visible(SHOP_X.van) && (
+          <g className="mhs-house-hit" data-shop="van" role="button" aria-label="Ice cream van" transform={`translate(${SHOP_X.van} ${STREET.ground + 78})`}>
+            <IceCreamVan />
+          </g>
+        )}
+        {/* night falls over the houses, then their windows light up */}
+        {night && (
+          <g pointerEvents="none">
+            {/* the shade has a hole where the moon is, so it stays bright */}
+            <path
+              fillRule="evenodd"
+              d={`M ${camC - 10},${top - 10} h ${viewW + 20} v ${viewH + 20} h ${-viewW - 20} Z M ${camC + viewW - 224},${Math.max(top + 130, 130)} a 62 62 0 1 0 124 0 a 62 62 0 1 0 -124 0 Z`}
+              fill="#1C2260"
+              opacity={0.36}
+            />
+            {w.houses.map((h) => {
+              const st = styleDef(h.ext.style);
+              const cx = plotX(h.plot);
+              if (!visible(cx)) return null;
+              return st.windows.map(([wx, wy], k) => {
+                const z = 33 * (st.ws ?? 1);
+                return (
+                  <g key={`${h.id}${k}`} transform={`translate(${cx + wx} ${STREET.ground + wy})`}>
+                    <circle r={z * 2.5} fill="url(#mhs-lamp-glow)" />
+                    <rect x={-z} y={-z} width={z * 2} height={z * 2} rx={z * 0.4} fill="#FFE48A" opacity={insideOf(h)[k] ? 0.32 : 0.55} />
+                  </g>
+                );
+              });
+            })}
+            <rect x={SHOP_X.bakery - 150} y={STREET.ground - 150} width={176} height={100} rx={6} fill="#FFE48A" opacity={0.5} />
+            <circle cx={SHOP_X.bakery - 62} cy={STREET.ground - 100} r={170} fill="url(#mhs-lamp-glow)" />
+          </g>
+        )}
         {/* lamp posts between plots */}
         {Array.from({ length: PLOTS + 1 }, (_, i) => {
           const x = STREET.margin + STREET.plotW * i;
           return visible(x) ? (
             <g key={i} transform={`translate(${x} ${STREET.ground + 80})`}>
               <Deco kind="lamp" x={0} />
+              {night && <circle cy={-134} r={110} fill="url(#mhs-lamp-glow)" pointerEvents="none" />}
             </g>
           ) : null;
         })}
-        {/* street ends */}
-        <g transform={`translate(0 ${STREET.ground})`}>
-          <Tree kind="round" x={STREET.margin - 260} />
-        </g>
-        <g transform={`translate(${STREET.margin - 160} ${STREET.ground + 30})`}>
-          <WelcomeSign />
-        </g>
-        <g transform={`translate(0 ${STREET.ground})`}>
-          <Tree kind="blossom" x={STREET_W - STREET.margin + 200} />
-        </g>
         {/* residents */}
-        {sorted.map(residentNode)}
+        {sorted.flatMap((r) => [residentNode(r), petNode(r)])}
       </svg>
+      <Weather season={season} />
 
       {confetti && <Confetti />}
       {photo && <PhotoFlash />}
@@ -403,15 +527,17 @@ export function Street({ focusX, celebrate }: { focusX?: number; celebrate?: str
       {/* top bar */}
       <div className="mhs-topbar">
         <RoundBtn icon="home" label="Main menu" onClick={() => g.go({ name: 'menu' })} />
+        <RoundBtn icon="shop" label="Go to the shops" onClick={() => { setSel(null); glideTo((SHOP_X.bakery + SHOP_X.van) / 2); }} />
         <div className="mhs-topbar__spacer" />
+        <RoundBtn icon={SEASONS.find((x) => x.id === season)!.icon} label={`Change the weather (${SEASONS.find((x) => x.id === season)!.name})`} tone="green" sfx={null} onClick={nextSeason} />
         <RoundBtn icon="person-plus" label="Make a new friend" tone="pink" disabled={w.residents.length >= MAX_RESIDENTS} onClick={() => g.go({ name: 'studio', residentId: null, back: { name: 'street' } })} />
         <RoundBtn icon="people" label="Everyone come outside" tone="blue" onClick={everyoneOut} />
         <RoundBtn icon="party" label="Street party" tone="yellow" disabled={!outside.length || party} sfx={null} onClick={doParty} />
         <RoundBtn icon="camera" label="Take a photo" tone="purple" disabled={!outside.length} sfx={null} onClick={doPhoto} />
       </div>
       <div className="mhs-pan">
-        <RoundBtn icon="left" label="Look left" size="s" onClick={() => setCam(Math.max(0, camC - viewW * 0.6))} />
-        <RoundBtn icon="right" label="Look right" size="s" onClick={() => setCam(Math.min(maxCam, camC + viewW * 0.6))} />
+        <RoundBtn icon="left" label="Look left" size="s" onClick={() => setCam(clampCam(camC - viewW * 0.6))} />
+        <RoundBtn icon="right" label="Look right" size="s" onClick={() => setCam(clampCam(camC + viewW * 0.6))} />
       </div>
 
       {!w.residents.length && !sel && (
@@ -461,6 +587,7 @@ export function Street({ focusX, celebrate }: { focusX?: number; celebrate?: str
                 if (h) enterHouse(selResident, h);
               }}
             />
+            <RoundBtn icon="paw" label={selResident.pet ? 'Pet' : 'Choose a pet'} size="s" tone="yellow" onClick={() => openPet(selResident)} />
             <RoundBtn icon="shirt" label="Change clothes" size="s" tone="pink" onClick={() => g.go({ name: 'studio', residentId: selResident.id, tab: 'tops', back: { name: 'street', focusX: w.houses.find((h) => h.id === selResident.houseId)?.plot } })} />
             <RoundBtn icon="face" label="Change looks" size="s" tone="purple" onClick={() => g.go({ name: 'studio', residentId: selResident.id, tab: 'hair', back: { name: 'street', focusX: w.houses.find((h) => h.id === selResident.houseId)?.plot } })} />
             <RoundBtn icon="trash" label={`Say goodbye to ${selResident.name}`} size="s" tone="ghost" onClick={() => setBye(selResident)} />
@@ -468,6 +595,7 @@ export function Street({ focusX, celebrate }: { focusX?: number; celebrate?: str
           <RoundBtn icon="close" label="Close" size="s" tone="ghost" onClick={() => setSel(null)} />
         </div>
       )}
+      {petOwner && <PetBar r={petOwner} napping={feelings[petOwner.id]?.mood === 'nap'} onAct={(a) => petAct(petOwner, a)} onChange={() => setPetFor(petOwner.id)} onClose={() => setSel(null)} />}
       {selHouse && (
         <HouseBar
           house={selHouse}
@@ -497,6 +625,9 @@ export function Street({ focusX, celebrate }: { focusX?: number; celebrate?: str
         </div>
       )}
 
+      {petBuyer && <PetPicker r={petBuyer} onClose={() => setPetFor(null)} />}
+      {shop === 'bakery' && <BakeryShop onClose={() => setShop(null)} />}
+      {shop === 'van' && <IceCreamShop friends={outside} cones={cones} onGive={(id, f) => setCones((c) => ({ ...c, [id]: f }))} onCallOut={everyoneOut} onDone={closeVan} />}
       {bye && (
         <Dialog onClose={() => setBye(null)}>
           <div className="mhs-dialog__pic">
@@ -552,7 +683,14 @@ function HouseBar({ house, onClose, onEnter }: { house: House; onClose: () => vo
   );
 }
 
-function EmptyPlot({ x, plot, selected }: { x: number; plot: number; selected: boolean }) {
+/** An ice cream held out to the side: the arm is raised, so the cone is turned back upright. */
+const HeldCone = ({ id }: { id: string }) => (
+  <g transform="translate(0 70) rotate(66) translate(0 8) scale(1.25)">
+    <Cone id={id} />
+  </g>
+);
+
+function EmptyPlot({ x, plot, selected, season }: { x: number; plot: number; selected: boolean; season: Season }) {
   return (
     <g
       transform={`translate(${x} ${STREET.ground})`}
@@ -561,7 +699,7 @@ function EmptyPlot({ x, plot, selected }: { x: number; plot: number; selected: b
       role="button"
       aria-label="Empty lot. Build a house here."
     >
-      <rect x={-220} y={-60} width={440} height={100} rx={30} fill="#9EDB8A" opacity={0.6} />
+      <rect x={-220} y={-60} width={440} height={100} rx={30} fill={season === 'winter' ? '#D9E8F8' : season === 'autumn' ? '#D8CF7E' : '#A8E394'} opacity={0.75} />
       <g className="mhs-bob">
         <rect x={-6} y={-150} width={12} height={150} fill="#B97A4E" />
         <rect x={-90} y={-200} width={180} height={90} rx={16} fill="#FFF6E0" stroke="#B97A4E" strokeWidth={6} />
@@ -588,31 +726,6 @@ function WelcomeSign() {
       <text x={-10} y={-155} textAnchor="middle" fontSize={28} fontWeight={800} fill="#FFF3B0" fontFamily="Fredoka Variable, Fredoka, sans-serif">
         Happy Street
       </text>
-    </g>
-  );
-}
-
-function Sky({ camX, top, w }: { camX: number; top: number; w: number }) {
-  // Sun and clouds move slower than the street (parallax) and drift gently.
-  return (
-    <g>
-      <g transform={`translate(${camX + w - 160} ${Math.max(top + 120, 120)})`}>
-        <circle r={70} fill="#FFE97A" opacity={0.4} />
-        <circle r={52} fill="#FFE14D" />
-      </g>
-      <g transform={`translate(${camX * 0.85} 0)`}>
-        {Array.from({ length: 12 }, (_, i) => (
-          <g key={i} className="mhs-cloud" style={{ animationDelay: `${-i * 3}s` }} transform={`translate(${i * 640 + (i % 3) * 120} ${110 + (i % 3) * 70})`}>
-            <ellipse cx={0} cy={0} rx={70} ry={30} fill="#FFFFFF" />
-            <circle cx={-28} cy={-18} r={28} fill="#FFFFFF" />
-            <circle cx={20} cy={-26} r={34} fill="#FFFFFF" />
-          </g>
-        ))}
-      </g>
-      <g className="mhs-birds" transform={`translate(${camX * 0.9 + 300} 220)`}>
-        <path d="M 0,0 q 10,-10 20,0 q 10,-10 20,0" stroke="#5A4E78" strokeWidth={4} fill="none" strokeLinecap="round" />
-        <path d="M 60,30 q 8,-8 16,0 q 8,-8 16,0" stroke="#5A4E78" strokeWidth={3.4} fill="none" strokeLinecap="round" />
-      </g>
     </g>
   );
 }

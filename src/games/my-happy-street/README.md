@@ -11,11 +11,14 @@ Web Audio, so there are no image or audio files to download and the game works f
 
 | Area | Content |
 | --- | --- |
-| Character creator | 12 skin tones, 5 face shapes, 8 eye styles × 10 eye colours, 6 brows, lashes on/off, 4 noses, 8 mouths, blush (3 levels), freckles, beauty marks, 7 face paints, **22 hairstyles** × 19 hair colours (incl. rainbow) + ombré tips, name (on-screen letters only) and 8 personalities |
-| Wardrobe | 16 tops, 14 bottoms, 14 dresses, 13 pairs of shoes, 9 coats/jackets, 35 accessories in 7 slots (hats & hair, glasses, earrings, necklaces & scarves, bracelets, bags, belts), 15 costumes (fairy, bunny, kitty, bear, dino, unicorn, pyjamas, football, super hero, wizard, space explorer, snow suit, elf, pumpkin, chef). Most items have 3–7 colour variants. Mix and match, random outfit, undo, up to 8 saved outfits per character |
+| Character creator | 12 skin tones, 5 face shapes, 8 eye styles × 10 eye colours, 6 brows, lashes on/off, 4 noses, 8 mouths, blush (3 levels), freckles, beauty marks, 7 face paints, **25 hairstyles** × 19 hair colours (incl. rainbow) + ombré tips, name (on-screen letters only) and 8 personalities |
+| Wardrobe | 16 tops, 14 bottoms, 15 dresses, 13 pairs of shoes, 9 coats/jackets, 36 accessories in 7 slots (hats & hair, glasses, earrings, necklaces & scarves, bracelets, bags, belts), 20 costumes (pet doctor, firefighter, bumble bee, butterfly queen, jungle explorer, fairy, bunny, kitty, bear, dino, unicorn, pyjamas, football, super hero, wizard, space explorer, snow suit, elf, pumpkin, chef). Most items have 3–7 colour variants. Mix and match, random outfit, undo, up to 8 saved outfits per character |
 | Street | 10 plots, 4 starter houses, build more, up to 10 residents (each with their own house). Drag to look around, tap/drag residents, tap a spot to walk there, street party and group photo |
-| Houses | 7 house shapes, 14 wall + 12 roof colours, 6 doors, 6 windows, 5 fences, 6 flower beds, 6 trees, 10 garden decorations (two spots), 5 mailboxes, a house name |
-| Rooms | Living room, bedroom, kitchen, bathroom, garden. 79 furniture and decoration items in 12 categories, 15 wallpapers, 10 floors, 4 skies and 4 garden grounds |
+| Pets | Puppy, kitten, bunny and baby dragon, 4 coats × 6 collars. One per resident; it follows them, naps when they sleep, and can be stroked, fed, put to bed or asked for a trick |
+| Shops | Ice cream van (8 flavours, given to friends who then gather to eat) and bakery (6 treats delivered to a friend's kitchen). The shop button glides the camera there |
+| Seasons | One button cycles sunny → autumn → snowy → night time (lit windows, moon and lamps). Saved; never tied to the real date |
+| Houses | 10 house shapes (incl. Cupcake Cottage, Treehouse and Rocket House), 14 wall + 12 roof colours, 6 doors, 6 windows, 5 fences, 6 flower beds, 6 trees, 10 garden decorations (two spots), 5 mailboxes, a house name |
+| Rooms | Living room, bedroom, kitchen, bathroom, playroom, garden. 92 furniture and decoration items in 12 categories, 15 wallpapers, 10 floors, 4 skies and 4 garden grounds |
 | Interaction | Characters wave, dance, jump, laugh, twirl, clap, smile, walk, sit, sleep in beds, bathe, swing, slide and bounce. Friends greet each other when they meet. Party, group photo, meal/picnic and birthday (blow out the candles). Objects: lamps, TV, radio, fireplace, fridge, oven, toaster, tea pot, sinks, shower, wardrobe, drawers, toy box, dollhouse, curtains, plants to water, pets to stroke, piano / xylophone / music box, rocking horse, ball, apple tree, fountain, BBQ… |
 
 ## Folder map
@@ -37,15 +40,23 @@ my-happy-street/
     palette.ts            skin, eye, hair and clothing colours
     catalog.ts            all garments, wear()/takeOff() rules, sanitizeOutfit, randomOutfit
     random.ts             default/random looks, personalities, name ideas
-    clothes/              tops, bottoms, dresses, shoes, outer, accessories, special (+ kit helpers)
+    hairMore.tsx          extra hairstyles (locs, braid crown, bouncy waves)
+    clothes/              storybook (newest costumes), tops, bottoms, dresses, shoes, outer, accessories, special (+ kit helpers)
   world/exterior.tsx      house art + all exterior options (also trees, decorations, mailboxes)
+  world/landmarks.tsx     houses that aren't wall + roof (cupcake, treehouse, rocket)
+  world/scenery.tsx       sky, hills, lawn, pavement and weather for each season
+  world/shops.tsx         bakery, ice cream van, cones
+  world/pets.tsx          pet art, colours, food, tricks (also the Pet save type)
+  home/art.tsx            furniture drawing helpers: puff, wood, and the shaded Rect/Circle/Ellipse/Path
+  home/playroom.tsx       playroom furniture and bakery treats
   home/furniture.tsx      furniture art, categories, interactions and seats
   home/surfaces.tsx       wallpapers, floors, skies, garden grounds
   state/types.ts          the save format (World, Resident, House, Room, PlacedItem)
+  state/geometry.ts       stage and street measurements (shops sit at negative x, left of plot 1)
   state/world.ts          starter content, geometry, helpers, loadWorld() (safe loading)
   state/context.ts        Screen type + game context (world, update, sfx, go)
   audio/Sound.ts          Web Audio synth: effects, melodies and the background tune
-  ui/                     screens: Menu, Studio (creator+wardrobe), Street, Room, ExteriorEditor,
+  ui/                     pets.tsx (usePets, PetSprite, PetBar, PetPicker), shops.tsx (dialogs) and screens: Menu, Studio (creator+wardrobe), Street, Room, ExteriorEditor,
                           shared kit (buttons, dialogs, hold-to-delete, keyboard), icons, hooks
   MyHappyStreet.test.tsx  catalogue, renderer, saving, flows, pause, profiles, offline
 ```
@@ -141,13 +152,22 @@ Add to `FURNITURE` in `home/furniture.tsx`. Draw with the origin at the **bottom
   w: 300, h: 220,            // hit area / thumbnail size
   colors: ['#FF7FB0', '#7EC8FF'],
   act: 'lie',                // optional: sit | lie | bathe | swing | slide | jump | toggle | open |
-                             //   music | water | pet | bounce | shake | cook
+                             //   music | water | pet | bounce | shake | cook |
+                             //   paint (easel) | dress (opens costumes) | eat (treats)
   seats: [{ x: -10, y: -82 }], // where a character's feet (or hips, for lie) go
   sfx: 'pop',
   draw: (c, on) => …,        // `on` = switched on / opened / watered
   front: (c, on) => …,       // optional: drawn over a character using it (blankets, bath water)
 }
 ```
+
+Use `Rect`, `Circle`, `Ellipse` and `Path` from `home/art.tsx` for solid parts (they add the shared light-from-above
+shading) and plain lowercase SVG for flat details. The floor shadow is added by the room.
+
+### A pet
+
+Add to `PETS` (coats, food, sound, trick) and a case in `parts()` in `world/pets.tsx`: only the ears, tail, markings and
+face are new; the body, collar and every mood are shared. Trick animations are in `ui.css` (`.mhs-pet--trick`).
 
 ### Wallpapers, floors, house parts
 
@@ -164,14 +184,17 @@ predefined: there is no free text chat anywhere, and names can only be typed wit
 ```ts
 World {
   version: 1,
-  residents: [{ id, name, look: Appearance, outfit: Outfit, personality, favorites: [{ id, outfit }],
+  season: 'summer' | 'autumn' | 'winter' | 'night',
+  residents: [{ id, name, pet?: { kind, v, collar }, look: Appearance, outfit: Outfit, personality, favorites: [{ id, outfit }],
                 houseId, at: { place: 'street', x } | { place: 'house', houseId, room, x, y, on?, seat? } }],
   houses: [{ id, plot, name, ext: Exterior,
-             rooms: { living|bedroom|kitchen|bathroom|garden: { wallpaper, floor,
+             rooms: { living|bedroom|kitchen|bathroom|playroom|garden: { wallpaper, floor,
                       items: [{ uid, id, x, y, flip, v, on? }] } } }],
   prefs: { music, sound }, seenTips, createdAt
 }
 ```
+
+Saves from before 2.0 (no playroom, pets or season) load as they are and gain a starter playroom.
 
 `loadWorld()` validates everything: unknown ids fall back to defaults, items that no longer exist are
 dropped, plots and houses can't be shared, and a resident always has their own house. If you change

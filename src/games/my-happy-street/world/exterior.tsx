@@ -1,12 +1,15 @@
 import { memo, type ReactNode } from 'react';
 import { ink, mix, shade } from '../character/color';
 import type { Exterior } from '../state/types';
+import { Landmark } from './landmarks';
 
 /**
  * House exteriors. Drawn with the origin at the bottom-centre of the house front (ground).
  * A plot is 600 wide: the house sits in the middle, garden decorations either side,
  * the fence along the front edge (y ≈ 34) and the mailbox by the path.
  */
+
+export type Season = 'summer' | 'autumn' | 'winter' | 'night';
 
 export interface Option {
   id: string;
@@ -21,19 +24,26 @@ interface StyleDef extends Option {
   W: number;
   H: number;
   roofH: number;
-  roof: 'gable' | 'flat' | 'hip' | 'steep' | 'gambrel' | 'round' | 'castle';
+  roof: 'gable' | 'flat' | 'hip' | 'steep' | 'gambrel' | 'round' | 'castle' | 'landmark';
   windows: [number, number][];
   chimney?: number;
+  /** window size (1 = full) */
+  ws?: number;
+  /** name plate height above the ground (default: just under the roof) */
+  plate?: number;
 }
 
 export const HOUSE_STYLES: StyleDef[] = [
   { id: 'cottage', name: 'Cottage', W: 300, H: 190, roofH: 120, roof: 'gable', windows: [[-92, -110], [92, -110]], chimney: 70 },
-  { id: 'townhouse', name: 'Town House', W: 260, H: 300, roofH: 40, roof: 'flat', windows: [[-72, -130], [72, -130], [-72, -230], [72, -230], [0, -230]] },
+  { id: 'townhouse', name: 'Town House', W: 260, H: 300, roofH: 40, roof: 'flat', windows: [[-88, -112], [88, -112], [-88, -214], [88, -214], [0, -214]], ws: 0.74, plate: -320 },
   { id: 'bungalow', name: 'Bungalow', W: 350, H: 170, roofH: 90, roof: 'hip', windows: [[-112, -95], [112, -95]], chimney: -100 },
-  { id: 'tower', name: 'Tall House', W: 240, H: 280, roofH: 160, roof: 'steep', windows: [[-62, -120], [62, -120], [0, -220]] },
+  { id: 'tower', name: 'Tall House', W: 240, H: 280, roofH: 160, roof: 'steep', windows: [[-80, -112], [80, -112], [0, -206]], ws: 0.82 },
   { id: 'barn', name: 'Farm House', W: 310, H: 200, roofH: 120, roof: 'gambrel', windows: [[-96, -110], [96, -110], [0, -250]] },
   { id: 'mushroom', name: 'Mushroom House', W: 270, H: 180, roofH: 140, roof: 'round', windows: [[-80, -100], [80, -100]] },
-  { id: 'castle', name: 'Little Castle', W: 290, H: 230, roofH: 30, roof: 'castle', windows: [[-82, -130], [82, -130], [0, -190]] },
+  { id: 'castle', name: 'Little Castle', W: 290, H: 230, roofH: 30, roof: 'castle', windows: [[-92, -112], [92, -112], [0, -172]], ws: 0.78 },
+  { id: 'cupcake', name: 'Cupcake Cottage', W: 300, H: 170, roofH: 240, roof: 'landmark', windows: [[-80, -88], [80, -88]], ws: 0.78, plate: -196 },
+  { id: 'treehouse', name: 'Treehouse', W: 260, H: 320, roofH: 110, roof: 'landmark', windows: [[50, -256]], ws: 0.76, plate: -172 },
+  { id: 'rocket', name: 'Rocket House', W: 280, H: 290, roofH: 110, roof: 'landmark', windows: [[0, -188]], ws: 0.88, plate: -256 },
 ];
 
 export const DOORS: Option[] = [
@@ -103,30 +113,68 @@ const o = (c: string, w = 3) => ({ stroke: ink(c), strokeWidth: w, strokeLinejoi
 
 // ---- Roofs -------------------------------------------------------------------------------
 
-function Roof({ s, c }: { s: StyleDef; c: string }) {
+/** Light from the top left, soft shade to the right: the same overlay on every surface. */
+export const Lit = ({ d, op = 1 }: { d: string; op?: number }) => <path d={d} fill="url(#mhs-lit)" opacity={op} />;
+
+/** Roof outline per style, shared by the fill and its shading. */
+function roofPath(s: StyleDef): string | null {
+  const hw = s.W / 2;
+  const { H, roofH } = s;
+  if (s.roof === 'gable') return `M ${-hw - 26},${-H + 4} L 0,${-H - roofH} L ${hw + 26},${-H + 4} Z`;
+  if (s.roof === 'steep') return `M ${-hw - 22},${-H + 4} L 0,${-H - roofH} L ${hw + 22},${-H + 4} Z`;
+  if (s.roof === 'hip') return `M ${-hw - 30},${-H + 4} L ${-hw + 60},${-H - roofH} L ${hw - 60},${-H - roofH} L ${hw + 30},${-H + 4} Z`;
+  if (s.roof === 'gambrel') return `M ${-hw - 24},${-H + 4} L ${-hw + 10},${-H - roofH * 0.6} L ${-hw * 0.4},${-H - roofH} L ${hw * 0.4},${-H - roofH} L ${hw - 10},${-H - roofH * 0.6} L ${hw + 24},${-H + 4} Z`;
+  if (s.roof === 'round') return `M ${-hw - 40},${-H + 10} C ${-hw - 50},${-H - roofH * 1.2} ${hw + 50},${-H - roofH * 1.2} ${hw + 40},${-H + 10} Q 0,${-H + 30} ${-hw - 40},${-H + 10} Z`;
+  return null;
+}
+
+/** Rows of rounded shingles, with a few lighter ones, clipped to the roof. */
+function Shingles({ s, c }: { s: StyleDef; c: string }) {
+  const d = roofPath(s);
+  if (!d || s.roof === 'round') return null;
+  const id = `shg-${s.id}`;
+  const rows: ReactNode[] = [];
+  const hw = s.W / 2 + 34;
+  let r = 0;
+  for (let y = -s.H - s.roofH + 16; y < -s.H + 6; y += 19, r++) {
+    let line = '';
+    for (let x = -hw - (r % 2 ? 14 : 0); x < hw; x += 28) {
+      line += `M ${x},${y - 12} L ${x},${y - 5} Q ${x},${y + 5} ${x + 14},${y + 5} Q ${x + 28},${y + 5} ${x + 28},${y - 5} L ${x + 28},${y - 12} `;
+      const k = Math.abs(Math.round(x * 7 + r * 31)) % 9;
+      if (k < 2) rows.push(<path key={`t${r}${x}`} d={`M ${x},${y - 14} L ${x},${y - 5} Q ${x},${y + 5} ${x + 14},${y + 5} Q ${x + 28},${y + 5} ${x + 28},${y - 5} L ${x + 28},${y - 14} Z`} fill={shade(c, k ? 0.12 : -0.08)} />);
+    }
+    rows.push(<path key={`l${r}`} d={line} stroke={shade(c, -0.2)} strokeWidth={2} fill="none" />);
+  }
+  return (
+    <g>
+      <defs>
+        <clipPath id={id}>
+          <path d={d} />
+        </clipPath>
+      </defs>
+      <g clipPath={`url(#${id})`}>{rows}</g>
+    </g>
+  );
+}
+
+function Roof({ s, c, wall }: { s: StyleDef; c: string; wall: string }) {
   const { W, H, roofH } = s;
   const hw = W / 2;
-  const dark = shade(c, -0.15);
-  const tiles = (top: number, bottom: number, left: number, right: number, key: string) => {
-    const rows: ReactNode[] = [];
-    for (let y = top + 22; y < bottom - 4; y += 22) {
-      const t = (y - top) / (bottom - top);
-      const xl = left * t;
-      const xr = right * t;
-      let d = `M ${xl},${y}`;
-      const n = Math.max(2, Math.round((xr - xl) / 26));
-      for (let i = 0; i < n; i++) d += ` q ${(xr - xl) / n / 2},10 ${(xr - xl) / n},0`;
-      rows.push(<path key={`${key}${y}`} d={d} stroke={dark} strokeWidth={2.4} fill="none" />);
-    }
-    return rows;
-  };
+  const face = roofPath(s);
+  const shaded = face && (
+    <>
+      <Shingles s={s} c={c} />
+      <Lit d={face} />
+    </>
+  );
   switch (s.roof) {
     case 'gable':
       return (
         <g>
           <path d={`M ${-hw - 26},${-H + 4} L 0,${-H - roofH} L ${hw + 26},${-H + 4} Z`} fill={c} {...o(c)} />
-          {tiles(-H - roofH, -H, -hw - 20, hw + 20, 'g')}
-          <path d={`M ${-hw - 30},${-H + 6} L 0,${-H - roofH - 4} L ${hw + 30},${-H + 6}`} stroke={shade(c, -0.25)} strokeWidth={9} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+          {shaded}
+          <path d={`M ${-hw - 30},${-H + 6} L 0,${-H - roofH - 4} L ${hw + 30},${-H + 6}`} stroke={ink(c)} strokeWidth={13} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+          <path d={`M ${-hw - 30},${-H + 6} L 0,${-H - roofH - 4} L ${hw + 30},${-H + 6}`} stroke="#FFFDFA" strokeWidth={8} fill="none" strokeLinecap="round" strokeLinejoin="round" />
           <circle cx={0} cy={-H - roofH * 0.45} r={18} fill="#FFF6D8" {...o('#FFF6D8', 3)} />
           <path d={`M -18,${-H - roofH * 0.45} L 18,${-H - roofH * 0.45} M 0,${-H - roofH * 0.45 - 18} L 0,${-H - roofH * 0.45 + 18}`} stroke={ink('#FFF6D8')} strokeWidth={3} />
         </g>
@@ -135,8 +183,9 @@ function Roof({ s, c }: { s: StyleDef; c: string }) {
       return (
         <g>
           <path d={`M ${-hw - 22},${-H + 4} L 0,${-H - roofH} L ${hw + 22},${-H + 4} Z`} fill={c} {...o(c)} />
-          {tiles(-H - roofH, -H, -hw - 16, hw + 16, 's')}
-          <path d={`M ${-hw - 26},${-H + 6} L 0,${-H - roofH - 4} L ${hw + 26},${-H + 6}`} stroke={shade(c, -0.25)} strokeWidth={9} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+          {shaded}
+          <path d={`M ${-hw - 26},${-H + 6} L 0,${-H - roofH - 4} L ${hw + 26},${-H + 6}`} stroke={ink(c)} strokeWidth={13} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+          <path d={`M ${-hw - 26},${-H + 6} L 0,${-H - roofH - 4} L ${hw + 26},${-H + 6}`} stroke="#FFFDFA" strokeWidth={8} fill="none" strokeLinecap="round" strokeLinejoin="round" />
           <path d={`M 0,${-H - roofH - 4} L 0,${-H - roofH - 34}`} stroke="#8B5A3C" strokeWidth={4} />
           <path d={`M 0,${-H - roofH - 34} L 22,${-H - roofH - 27} L 0,${-H - roofH - 20} Z`} fill="#FF7FB0" stroke="#C2306A" strokeWidth={2} />
         </g>
@@ -145,8 +194,9 @@ function Roof({ s, c }: { s: StyleDef; c: string }) {
       return (
         <g>
           <path d={`M ${-hw - 30},${-H + 4} L ${-hw + 60},${-H - roofH} L ${hw - 60},${-H - roofH} L ${hw + 30},${-H + 4} Z`} fill={c} {...o(c)} />
-          {tiles(-H - roofH, -H, -hw - 24, hw + 24, 'h')}
-          <path d={`M ${-hw - 34},${-H + 6} L ${hw + 34},${-H + 6}`} stroke={shade(c, -0.25)} strokeWidth={10} strokeLinecap="round" />
+          {shaded}
+          <path d={`M ${-hw - 34},${-H + 6} L ${hw + 34},${-H + 6}`} stroke={ink(c)} strokeWidth={13} strokeLinecap="round" />
+          <path d={`M ${-hw - 34},${-H + 6} L ${hw + 34},${-H + 6}`} stroke="#FFFDFA" strokeWidth={8} strokeLinecap="round" />
         </g>
       );
     case 'flat':
@@ -163,23 +213,37 @@ function Roof({ s, c }: { s: StyleDef; c: string }) {
       return (
         <g>
           <path d={`M ${-hw - 24},${-H + 4} L ${-hw + 10},${-H - roofH * 0.6} L ${-hw * 0.4},${-H - roofH} L ${hw * 0.4},${-H - roofH} L ${hw - 10},${-H - roofH * 0.6} L ${hw + 24},${-H + 4} Z`} fill={c} {...o(c)} />
-          {tiles(-H - roofH, -H, -hw - 18, hw + 18, 'b')}
-          <path d={`M ${-hw - 28},${-H + 6} L ${hw + 28},${-H + 6}`} stroke={shade(c, -0.25)} strokeWidth={9} strokeLinecap="round" />
+          {shaded}
+          <path d={`M ${-hw - 28},${-H + 6} L ${hw + 28},${-H + 6}`} stroke={ink(c)} strokeWidth={13} strokeLinecap="round" />
+          <path d={`M ${-hw - 28},${-H + 6} L ${hw + 28},${-H + 6}`} stroke="#FFFDFA" strokeWidth={8} strokeLinecap="round" />
         </g>
       );
     case 'round':
       return (
         <g>
           <path d={`M ${-hw - 40},${-H + 10} C ${-hw - 50},${-H - roofH * 1.2} ${hw + 50},${-H - roofH * 1.2} ${hw + 40},${-H + 10} Q 0,${-H + 30} ${-hw - 40},${-H + 10} Z`} fill={c} {...o(c)} />
-          {[
-            [-90, -H - 60, 22],
-            [-10, -H - 110, 26],
-            [80, -H - 70, 20],
-            [40, -H - 30, 14],
-            [-60, -H - 18, 12],
-          ].map(([x, y, r]) => (
-            <circle key={`${x}`} cx={x} cy={y} r={r} fill="#FFFFFF" opacity={0.92} />
-          ))}
+          <defs>
+            <clipPath id="mhs-mush">
+              <path d={face!} />
+            </clipPath>
+          </defs>
+          <g clipPath="url(#mhs-mush)" fill="#FFF8F0" stroke={shade(c, -0.18)} strokeWidth={2.5}>
+            {[
+              [-104, -H - 50, 25, 21],
+              [-34, -H - 106, 27, 19],
+              [84, -H - 74, 25, 21],
+              [28, -H - 38, 17, 14],
+              [-58, -H - 8, 14, 11],
+              [154, -H - 16, 18, 20],
+              [-164, -H - 2, 13, 16],
+              [48, -H - 128, 16, 8],
+              [98, -H + 2, 12, 9],
+            ].map(([x, y, rx, ry]) => (
+              <ellipse key={`${x}`} cx={x} cy={y} rx={rx} ry={ry} />
+            ))}
+          </g>
+          <Lit d={face!} />
+          <path d={`M ${-hw - 22},${-H - 30} C ${-hw - 6},${-H - 88} ${-hw + 50},${-H - 116} ${-hw + 92},${-H - 122}`} stroke="#fff" strokeWidth={7} opacity={0.3} fill="none" strokeLinecap="round" />
         </g>
       );
     case 'castle': {
@@ -190,8 +254,12 @@ function Roof({ s, c }: { s: StyleDef; c: string }) {
           {merlons}
           {[-1, 1].map((sd) => (
             <g key={sd} transform={`translate(${sd * (hw + 8)} 0)`}>
-              <rect x={-30} y={-H - 70} width={60} height={H + 70} rx={6} fill="var(--mhs-wall)" {...o('#B8A8D8', 3)} />
+              <rect x={-30} y={-H - 70} width={60} height={H + 70} rx={6} fill={wall} {...o(wall, 3)} />
+              <rect x={-30} y={-H - 70} width={60} height={H + 70} rx={6} fill="url(#mhs-lit)" />
+              <path d={`M -30,${-18} L 30,${-18}`} stroke={shade(wall, -0.16)} strokeWidth={3} />
               <path d={`M -38,${-H - 66} L 0,${-H - 150} L 38,${-H - 66} Z`} fill={c} {...o(c)} />
+              <Lit d={`M -38,${-H - 66} L 0,${-H - 150} L 38,${-H - 66} Z`} />
+              <path d={`M -28,${-H - 82} Q 0,${-H - 74} 28,${-H - 82} M -18,${-H - 104} Q 0,${-H - 97} 18,${-H - 104}`} stroke={shade(c, -0.2)} strokeWidth={2} fill="none" />
               <path d={`M 0,${-H - 150} L 0,${-H - 178}`} stroke="#8B5A3C" strokeWidth={3} />
               <path d={`M 0,${-H - 178} L 20,${-H - 171} L 0,${-H - 164} Z`} fill="#FFD54F" stroke="#C99A1A" strokeWidth={2} />
               <rect x={-10} y={-H - 40} width={20} height={30} rx={10} fill="#5A4E78" {...o('#5A4E78', 2)} />
@@ -205,7 +273,7 @@ function Roof({ s, c }: { s: StyleDef; c: string }) {
 
 // ---- Doors & windows ----------------------------------------------------------------------------
 
-function Door({ kind, c, open }: { kind: string; c: string; open: boolean }) {
+export function Door({ kind, c, open }: { kind: string; c: string; open: boolean }) {
   const frame = '#FFFFFF';
   const w = kind === 'double' ? 92 : 66;
   const h = 116;
@@ -221,6 +289,8 @@ function Door({ kind, c, open }: { kind: string; c: string; open: boolean }) {
       <path d={shape} fill="#5A3D6E" />
       <g className={open ? 'mhs-door-leaf mhs-door-open' : 'mhs-door-leaf'}>
         <path d={shape} fill={c} {...o(c)} />
+        <path d={shape} fill="url(#mhs-lit)" opacity={0.8} />
+        {(kind === 'arch' || kind === 'heart' || kind === 'round') && <path d={`M ${-w / 6},-52 L ${-w / 6},-4 M ${w / 6},-52 L ${w / 6},-4`} stroke={shade(c, -0.18)} strokeWidth={2.4} strokeLinecap="round" />}
         {kind === 'panel' && (
           <g fill="none" stroke={shade(c, -0.2)} strokeWidth={3}>
             <rect x={-22} y={-102} width={44} height={36} rx={4} />
@@ -240,12 +310,13 @@ function Door({ kind, c, open }: { kind: string; c: string; open: boolean }) {
         )}
         <circle cx={kind === 'double' ? -8 : 22} cy={-54} r={5} fill="#F2C14E" {...o('#F2C14E', 2)} />
       </g>
-      <rect x={-w / 2 - 14} y={-4} width={w + 28} height={10} rx={4} fill="#D8CFC4" {...o('#D8CFC4', 2)} />
+      <rect x={-w / 2 - 14} y={-4} width={w + 28} height={11} rx={4} fill="#E2DACF" {...o('#D8CFC4', 2.5)} />
+      <rect x={-w / 2 - 12} y={-2.6} width={w + 24} height={3.6} rx={2} fill="#fff" opacity={0.6} />
     </g>
   );
 }
 
-function Window({ kind, x, y, trim, face }: { kind: string; x: number; y: number; trim: string; face?: ReactNode }) {
+export function Window({ kind, x, y, trim, face, curtain = '#FFFFFF', scale = 1 }: { kind: string; x: number; y: number; trim: string; face?: ReactNode; curtain?: string; scale?: number }) {
   const glass = '#CDEBFF';
   const r = 34;
   const clipId = `win${Math.round(x)}${Math.round(y)}${kind}`;
@@ -264,7 +335,7 @@ function Window({ kind, x, y, trim, face }: { kind: string; x: number; y: number
       shape = `M ${-r},${-r} L ${r},${-r} L ${r},${r} L ${-r},${r} Z`;
   }
   return (
-    <g transform={`translate(${x} ${y})`}>
+    <g transform={`translate(${x} ${y}) scale(${scale})`}>
       {kind === 'shutters' && (
         <g>
           {[-1, 1].map((s) => (
@@ -277,6 +348,7 @@ function Window({ kind, x, y, trim, face }: { kind: string; x: number; y: number
           ))}
         </g>
       )}
+      <path d={shape} transform="translate(3 5) scale(1.2)" fill="#3a1f5c" opacity={0.14} />
       <path d={shape} transform="scale(1.18)" fill={trim === '#FFFFFF' ? '#FFFFFF' : trim} {...o(trim, 3)} />
       <defs>
         <clipPath id={clipId}>
@@ -285,17 +357,29 @@ function Window({ kind, x, y, trim, face }: { kind: string; x: number; y: number
       </defs>
       <path d={shape} fill={glass} />
       <g clipPath={`url(#${clipId})`}>
+        <path d={shape} fill="url(#mhs-glass)" />
         {face}
-        <path d={`M ${-r},${-r + 10} L ${-r + 40},${-r - 10} M ${-r},${-r + 30} L ${-r + 50},${-r}`} stroke="#FFFFFF" strokeWidth={6} opacity={0.5} />
-        <path d={`M ${-r - 4},${-r} Q 0,${-r + 18} ${r + 4},${-r} L ${r + 4},${-r - 4} L ${-r - 4},${-r - 4} Z`} fill="#FFFFFF" opacity={0.85} />
+        {/* curtains tied to each side */}
+        {[-1, 1].map((k) => (
+          <g key={k} transform={`scale(${k} 1)`}>
+            <path d={`M ${r + 4},${-r - 4} L 2,${-r - 4} C 6,-14 16,-2 ${r - 7},5 C ${r - 12},14 ${r - 10},26 ${r - 12},${r + 4} L ${r + 4},${r + 4} Z`} fill={curtain} stroke={shade(curtain, -0.22)} strokeWidth={1.6} />
+            <path d={`M 14,${-r} C 18,-14 22,-6 ${r - 4},2 M ${r - 4},10 L ${r - 5},${r}`} stroke={shade(curtain, -0.16)} strokeWidth={1.6} fill="none" />
+          </g>
+        ))}
+        <path d={`M ${-r},2 L -2,${-r} L 10,${-r} L ${-r},14 Z`} fill="#FFFFFF" opacity={0.28} />
+        <path d={shape} fill="none" stroke="#3a1f5c" strokeWidth={5} opacity={0.14} />
       </g>
       {kind !== 'heart' && kind !== 'round' && <path d={`M 0,${-r} L 0,${r} M ${-r},0 L ${r},0`} stroke={trim === '#FFFFFF' ? '#FFFFFF' : trim} strokeWidth={5} />}
       {kind === 'round' && <path d={`M 0,${-r} L 0,${r} M ${-r},0 L ${r},0`} stroke={trim === '#FFFFFF' ? '#FFFFFF' : trim} strokeWidth={4} />}
+      {kind !== 'flowerbox' && kind !== 'heart' && kind !== 'round' && <rect x={-r - 11} y={r + 5} width={r * 2 + 22} height={8} rx={3} fill="#FFFFFF" {...o('#E8E0F4', 2.5)} />}
       {kind === 'flowerbox' && (
         <g>
           <rect x={-r - 8} y={r + 4} width={r * 2 + 16} height={16} rx={4} fill="#B97A4E" {...o('#B97A4E', 2.5)} />
+          {[-34, -24, -12, 0, 12, 24, 34].map((lx, i) => (
+            <ellipse key={`l${lx}`} cx={lx} cy={r + 5 + (i % 2) * 3} rx={9} ry={6} fill={i % 2 ? '#4FA66A' : '#6CC77A'} />
+          ))}
           {[-28, -14, 0, 14, 28].map((fx, i) => (
-            <g key={fx} transform={`translate(${fx} ${r + 2})`}>
+            <g key={fx} transform={`translate(${fx} ${r + (i % 2 ? 2 : -3)})`}>
               {[0, 72, 144, 216, 288].map((a) => (
                 <ellipse key={a} cx={0} cy={-4} rx={3.6} ry={5} fill={['#FF7FB0', '#FFD54F', '#B99BFF', '#FF8A73', '#8CCBFF'][i]} transform={`rotate(${a})`} />
               ))}
@@ -310,99 +394,159 @@ function Window({ kind, x, y, trim, face }: { kind: string; x: number; y: number
 
 // ---- Garden -----------------------------------------------------------------------------------
 
-export function Tree({ kind, x, sway = true }: { kind: string; x: number; sway?: boolean }) {
+/** Leafy crown: overlapping blobs with one clean outline, shaded below and lit from the top left. */
+export function Crown({ c, children }: { c: string; children?: ReactNode }) {
+  const B: [number, number, number][] = [
+    [-60, -158, 42],
+    [-44, -202, 42],
+    [0, -232, 50],
+    [46, -204, 43],
+    [62, -160, 42],
+    [24, -134, 40],
+    [-24, -132, 40],
+    [0, -180, 60],
+  ];
+  const tuft = (x: number, y: number, r: number, k: number) => (
+    <path key={`${x}${y}`} d={`M ${x - r},${y} q ${r * 0.12},${-r * 0.75} ${r * 0.7},${-r * 0.55} q ${r * 0.55},${-r * 0.5} ${r * 0.85},${r * 0.12} q ${r * 0.5},${r * 0.05} ${r * 0.45},${r * 0.45}`} stroke={shade(c, k)} strokeWidth={3} fill="none" strokeLinecap="round" />
+  );
+  return (
+    <g>
+      {B.map(([x, y, r]) => (
+        <circle key={`o${x}${y}`} cx={x} cy={y} r={r} fill={c} stroke={ink(c)} strokeWidth={6} />
+      ))}
+      {B.map(([x, y, r]) => (
+        <circle key={`b${x}${y}`} cx={x} cy={y} r={r} fill={shade(c, -0.13)} />
+      ))}
+      {B.map(([x, y, r]) => (
+        <circle key={`m${x}${y}`} cx={x - 5} cy={y - 9} r={r - 8} fill={c} />
+      ))}
+      {[
+        [-52, -214, 24],
+        [-8, -250, 28],
+        [34, -222, 20],
+        [-68, -170, 18],
+      ].map(([x, y, r]) => (
+        <circle key={`h${x}`} cx={x} cy={y} r={r} fill={shade(c, 0.2)} />
+      ))}
+      {tuft(-34, -178, 18, -0.2)}
+      {tuft(30, -184, 18, -0.2)}
+      {tuft(0, -146, 17, -0.22)}
+      {tuft(62, -150, 14, -0.22)}
+      {tuft(-62, -142, 14, -0.22)}
+      {tuft(4, -220, 17, -0.14)}
+      {children}
+    </g>
+  );
+}
+
+export const Trunk = ({ h }: { h: number }) => (
+  <g>
+    <path d={`M -22,2 Q -12,-8 -11,-30 L -9,${-h} L 10,${-h} L 12,-30 Q 13,-8 24,2 Q 10,-3 2,3 Q -8,-3 -22,2 Z`} fill="#A87450" {...o('#9C6B45', 3)} />
+    <path d={`M 3,-6 L 5,${-h} L 10,${-h} L 12,-30 Q 13,-12 18,-2 Q 8,-4 3,-6 Z`} fill="#3a1f5c" opacity={0.16} />
+    <path d="M -5,-22 Q -3,-34 -5,-46 M 3,-40 Q 5,-52 3,-64" stroke="#7E5336" strokeWidth={2.4} fill="none" strokeLinecap="round" />
+  </g>
+);
+
+/** A little grass where things meet the lawn, so nothing looks pasted on. */
+export const Tufts = ({ x = 0, w = 30 }: { x?: number; w?: number }) => (
+  <g stroke="#5FB35A" strokeWidth={3} fill="none" strokeLinecap="round">
+    {[-1, -0.55, 0.5, 1].map((k) => (
+      <path key={k} d={`M ${x + k * w - 4},3 q 0,-8 -3,-11 M ${x + k * w},3 q 0,-10 1,-14 M ${x + k * w + 4},3 q 1,-7 5,-10`} />
+    ))}
+  </g>
+);
+
+export const Tree = memo(function Tree({ kind, x, sway = true, season = 'summer' }: { kind: string; x: number; sway?: boolean; season?: Season }) {
   if (kind === 'none') return null;
-  const trunk = (h = 120) => <path d={`M -12,0 L -9,${-h} L 9,${-h} L 12,0 Z`} fill="#9C6B45" {...o('#9C6B45', 3)} />;
-  let crown: ReactNode;
-  switch (kind) {
-    case 'pine':
-      crown = (
-        <g>
-          {[0, 1, 2].map((i) => (
-            <path key={i} d={`M ${-80 + i * 16},${-60 - i * 60} L 0,${-170 - i * 60} L ${80 - i * 16},${-60 - i * 60} Z`} fill={shade('#3E9B5E', i * 0.08)} {...o('#3E9B5E')} />
-          ))}
+  const snow = season === 'winter';
+  let art: ReactNode;
+  if (kind === 'pine') {
+    const c = '#3E9B5E';
+    art = (
+      <g>
+        <Trunk h={60} />
+        {[0, 1, 2].map((i) => {
+          const w = 82 - i * 17;
+          const y = -46 - i * 62;
+          const top = y - 104;
+          const d = `M 0,${top} C ${w * 0.3},${top + 40} ${w * 0.7},${y - 24} ${w},${y - 4} Q ${w * 0.86},${y + 9} ${w * 0.62},${y - 2} Q ${w * 0.45},${y + 13} ${w * 0.22},${y + 1} Q 0,${y + 15} ${-w * 0.22},${y + 1} Q ${-w * 0.45},${y + 13} ${-w * 0.62},${y - 2} Q ${-w * 0.86},${y + 9} ${-w},${y - 4} C ${-w * 0.7},${y - 24} ${-w * 0.3},${top + 40} 0,${top} Z`;
+          const f = shade(c, i * 0.09);
+          return (
+            <g key={i}>
+              <path d={d} fill={f} {...o(c)} />
+              <path d={`M 0,${top + 4} C ${w * 0.3},${top + 40} ${w * 0.7},${y - 24} ${w - 2},${y - 4} Q ${w * 0.86},${y + 8} ${w * 0.62},${y - 3} Q ${w * 0.45},${y + 11} ${w * 0.26},${y} C ${w * 0.3},${y - 40} ${w * 0.1},${top + 40} 0,${top + 4} Z`} fill="#1f4a5c" opacity={0.17} />
+              <path d={`M ${-w * 0.2},${y - 52} Q ${-w * 0.36},${y - 34} ${-w * 0.56},${y - 22}`} stroke={shade(f, 0.3)} strokeWidth={4} fill="none" strokeLinecap="round" opacity={0.7} />
+              {snow && <path d={`M 0,${top - 3} C ${w * 0.22},${top + 30} ${w * 0.4},${y - 44} ${w * 0.5},${y - 34} Q ${w * 0.3},${y - 46} ${w * 0.16},${y - 34} Q 0,${y - 48} ${-w * 0.16},${y - 34} Q ${-w * 0.3},${y - 46} ${-w * 0.5},${y - 34} C ${-w * 0.4},${y - 44} ${-w * 0.22},${top + 30} 0,${top - 3} Z`} fill="#FFFFFF" stroke="#C9DDF2" strokeWidth={2} />}
+            </g>
+          );
+        })}
+      </g>
+    );
+  } else if (kind === 'palm') {
+    const c = '#4FB86A';
+    const frond = (a: number, k: number) => (
+      <g key={a} transform={`translate(13 -222) rotate(${a}) scale(${k})`}>
+        <path d="M 0,0 C 26,-34 78,-36 116,6 L 102,2 L 98,14 L 86,2 L 78,14 L 66,0 L 56,12 L 46,0 L 34,10 L 26,2 Z" fill={c} {...o(c, 2.5)} />
+        <path d="M 4,-4 C 34,-24 74,-22 106,2" stroke={shade(c, 0.35)} strokeWidth={2.6} fill="none" strokeLinecap="round" />
+      </g>
+    );
+    art = (
+      <g>
+        <path d="M -14,2 C -4,-80 10,-160 4,-222 L 22,-222 C 28,-160 14,-80 14,2 Z" fill="#C79A64" {...o('#B98A55', 3)} />
+        <path d="M -10,-26 Q 2,-18 14,-28 M -6,-62 Q 4,-54 17,-64 M -1,-98 Q 8,-90 20,-100 M 3,-134 Q 12,-126 23,-136 M 5,-170 Q 13,-162 24,-172" stroke="#8F6739" strokeWidth={2.6} fill="none" />
+        {frond(-150, 0.92)}
+        {frond(-30, 0.92)}
+        {frond(-108, 0.8)}
+        {frond(-70, 0.8)}
+        {frond(160, 0.95)}
+        {frond(18, 0.95)}
+        {[[4, -210], [22, -208], [13, -200]].map(([cx, cy]) => (
+          <g key={cx}>
+            <circle cx={cx} cy={cy} r={9.5} fill="#8B5A3C" {...o('#8B5A3C', 2.4)} />
+            <circle cx={cx - 3} cy={cy - 3} r={2.4} fill="#fff" opacity={0.4} />
           </g>
-      );
-      return (
-        <g transform={`translate(${x} 0)`}>
-          <g className={sway ? 'mhs-sway' : undefined}>
-          {trunk(70)}
-          {crown}
-          </g>
-        </g>
-      );
-    case 'palm':
-      return (
-        <g transform={`translate(${x} 0)`}>
-          <g className={sway ? 'mhs-sway' : undefined}>
-          <path d="M -10,0 C -4,-80 10,-160 6,-220 L 20,-220 C 26,-160 12,-80 12,0 Z" fill="#B98A55" {...o('#B98A55', 3)} />
-          {[-150, -110, -60, -20, 20].map((a) => (
-            <path key={a} d="M 0,0 C 30,-30 80,-20 110,20 C 80,0 40,-6 0,10 Z" fill="#4FB86A" {...o('#4FB86A', 2.5)} transform={`translate(13 -220) rotate(${a + 60})`} />
-          ))}
-          <circle cx={6} cy={-206} r={9} fill="#8B5A3C" />
-          <circle cx={20} cy={-204} r={9} fill="#8B5A3C" />
-          </g>
-        </g>
-      );
-    default: {
-      const leaf = kind === 'blossom' ? '#FFB8D6' : '#5DBB6E';
-      crown = (
-        <g>
-          {[
-            [-50, -170, 56],
-            [50, -170, 56],
-            [0, -220, 64],
-            [-20, -140, 50],
-            [30, -130, 46],
-          ].map(([cx, cy, r]) => (
-            <circle key={`${cx}${cy}`} cx={cx} cy={cy} r={r} fill={leaf} {...o(leaf, 3)} />
-          ))}
-          {[
-            [-50, -170, 46],
-            [50, -170, 46],
-            [0, -220, 54],
-            [-20, -140, 40],
-            [30, -130, 36],
-          ].map(([cx, cy, r]) => (
-            <circle key={`i${cx}${cy}`} cx={cx} cy={cy} r={r} fill={leaf} />
-          ))}
-          <circle cx={-14} cy={-236} r={18} fill="#FFFFFF" opacity={0.18} />
-          {kind === 'apple' &&
-            [
-              [-60, -160],
-              [40, -190],
-              [10, -140],
-              [-20, -210],
-              [64, -150],
-            ].map(([ax, ay]) => (
-              <g key={`${ax}${ay}`}>
-                <circle cx={ax} cy={ay} r={9} fill="#E5484D" {...o('#E5484D', 2)} />
-                <circle cx={ax - 3} cy={ay - 3} r={2.4} fill="#fff" opacity={0.6} />
+        ))}
+      </g>
+    );
+  } else {
+    const c = kind === 'blossom' ? (season === 'autumn' ? '#E4693F' : snow ? '#E9C6DA' : '#FFB0D0') : season === 'autumn' ? (kind === 'apple' ? '#E9803F' : '#F0A73C') : snow ? '#7FBF9A' : '#62C06D';
+    art = (
+      <g>
+        <Trunk h={150} />
+        <path d="M 4,-84 Q 22,-96 30,-118" stroke={ink('#9C6B45')} strokeWidth={10} fill="none" strokeLinecap="round" />
+        <path d="M 4,-84 Q 22,-96 30,-118" stroke="#A87450" strokeWidth={5} fill="none" strokeLinecap="round" />
+        <Crown c={c}>
+          {kind === 'apple' && !snow &&
+            [[-62, -168], [38, -196], [8, -140], [-18, -214], [70, -158], [-34, -132]].map(([ax, ay]) => (
+              <g key={`${ax}${ay}`} transform={`translate(${ax} ${ay})`}>
+                <path d="M 0,-7 Q 1,-13 4,-15" stroke="#6B4630" strokeWidth={2.2} fill="none" strokeLinecap="round" />
+                <path d="M 2,-11 q 8,-6 11,-1 q -5,5 -11,1 Z" fill="#8FE07E" stroke="#3B7F48" strokeWidth={1.2} />
+                <path d="M 0,-7 C 4,-12 12,-9 11,0 C 10,8 4,11 0,9 C -4,11 -10,8 -11,0 C -12,-9 -4,-12 0,-7 Z" fill="#EC4A52" {...o('#E5484D', 2)} />
+                <ellipse cx={-5} cy={-3} rx={2} ry={3.4} fill="#fff" opacity={0.65} transform="rotate(20 -5 -3)" />
               </g>
             ))}
-          {kind === 'blossom' &&
-            [
-              [-60, -170],
-              [40, -200],
-              [10, -150],
-              [-20, -230],
-              [60, -150],
-              [-40, -130],
-              [20, -250],
-            ].map(([ax, ay]) => <circle key={`${ax}${ay}`} cx={ax} cy={ay} r={5} fill="#FFFFFF" />)}
-          </g>
-      );
-      return (
-        <g transform={`translate(${x} 0)`}>
-          <g className={sway ? 'mhs-sway' : undefined}>
-          {trunk(140)}
-          {crown}
-          </g>
-        </g>
-      );
-    }
+          {kind === 'blossom' && !snow && season !== 'autumn' &&
+            [[-62, -172, 1], [42, -204, 1.1], [8, -152, 1], [-18, -236, 1.15], [66, -156, 0.9], [-38, -134, 0.9], [26, -250, 0.8], [-42, -206, 0.8], [30, -122, 0.85]].map(([ax, ay, k]) => (
+              <g key={`${ax}${ay}`} transform={`translate(${ax} ${ay}) scale(${k})`}>
+                {[0, 72, 144, 216, 288].map((r) => (
+                  <ellipse key={r} cx={0} cy={-5.4} rx={4} ry={5.4} fill="#FFF7FB" stroke="#E98BB4" strokeWidth={1} transform={`rotate(${r})`} />
+                ))}
+                <circle r={2.8} fill="#FFC93D" />
+              </g>
+            ))}
+          {snow && <path d="M -92,-196 C -86,-236 -50,-246 -44,-250 C -34,-288 34,-288 44,-254 C 74,-254 96,-228 96,-194 Q 78,-210 64,-196 Q 46,-214 28,-200 Q 8,-222 -12,-202 Q -32,-216 -50,-198 Q -72,-212 -92,-196 Z" fill="#FFFFFF" stroke="#C9DDF2" strokeWidth={2.5} />}
+        </Crown>
+      </g>
+    );
   }
-}
+  return (
+    <g transform={`translate(${x} 0)`}>
+      <ellipse cx={6} cy={4} rx={58} ry={9} fill="#2b5a2e" opacity={0.18} />
+      <g className={sway ? 'mhs-sway' : undefined}>{art}</g>
+      {!snow && <Tufts w={26} />}
+    </g>
+  );
+});
 
 function FlowerBed({ kind, W }: { kind: string; W: number }) {
   if (kind === 'none') return null;
@@ -441,7 +585,14 @@ function FlowerBed({ kind, W }: { kind: string; W: number }) {
       </g>,
     );
   }
-  return <g>{out}</g>;
+  const base: ReactNode[] = [];
+  for (let x = -W / 2 + 10; x < W / 2 - 4; x += 15) if (Math.abs(x) > 50) base.push(<ellipse key={x} cx={x} cy={-3} rx={12} ry={9} fill={Math.round(x / 15) % 2 ? '#4FA66A' : '#68C077'} />);
+  return (
+    <g>
+      {out}
+      {base}
+    </g>
+  );
 }
 
 export function Deco({ kind, x }: { kind: string; x: number }) {
@@ -637,6 +788,27 @@ export function Mailbox({ kind, x }: { kind: string; x: number }) {
 
 // ---- The house ---------------------------------------------------------------------------------
 
+/** Snow lying along the ridge and dripping down the roof. */
+function RoofSnow({ s }: { s: StyleDef }) {
+  const hw = s.W / 2;
+  const { H, roofH } = s;
+  let d: string;
+  if (s.roof === 'gable' || s.roof === 'steep' || s.roof === 'gambrel') {
+    const k = s.roof === 'gambrel' ? 1.05 : 0.6;
+    const y = -H - roofH * (s.roof === 'gambrel' ? 0.62 : 0.42);
+    const top = -H - roofH - 8;
+    const w = hw * k;
+    const ridge = s.roof === 'gambrel' ? `L ${-hw * 0.4},${top} L ${hw * 0.4},${top}` : `L 0,${top - 3}`;
+    d = `M ${-w},${y} ${ridge} L ${w},${y} Q ${w * 0.84},${y + 12} ${w * 0.66},${y - 4} Q ${w * 0.5},${y + 20} ${w * 0.3},${y} Q ${w * 0.1},${y + 26} ${-w * 0.1},${y + 2} Q ${-w * 0.3},${y + 20} ${-w * 0.5},${y - 2} Q ${-w * 0.8},${y + 14} ${-w},${y} Z`;
+  } else {
+    const w = s.roof === 'round' ? hw * 0.94 : s.roof === 'hip' ? hw - 46 : hw + 16;
+    const top = -H - roofH - (s.roof === 'round' ? -16 : 9);
+    const y = top + (s.roof === 'flat' || s.roof === 'castle' ? 16 : 30);
+    d = `M ${-w},${y} Q ${-w * 0.96},${top} ${-w * 0.6},${top} L ${w * 0.6},${top} Q ${w * 0.96},${top} ${w},${y} Q ${w * 0.84},${y + 12} ${w * 0.66},${y - 2} Q ${w * 0.5},${y + 18} ${w * 0.3},${y} Q ${w * 0.1},${y + 22} ${-w * 0.1},${y} Q ${-w * 0.3},${y + 18} ${-w * 0.5},${y - 2} Q ${-w * 0.8},${y + 14} ${-w},${y} Z`;
+  }
+  return <path d={d} fill="#FFFFFF" stroke="#C4D8EE" strokeWidth={3} strokeLinejoin="round" />;
+}
+
 export interface HouseArtProps {
   ext: Exterior;
   name?: string;
@@ -645,9 +817,10 @@ export interface HouseArtProps {
   faces?: ReactNode[];
   /** draw garden/fence/mailbox around the house (false for small previews) */
   garden?: boolean;
+  season?: Season;
 }
 
-function HouseArtImpl({ ext, name, doorOpen = false, faces = [], garden = true }: HouseArtProps) {
+function HouseArtImpl({ ext, name, doorOpen = false, faces = [], garden = true, season = 'summer' }: HouseArtProps) {
   const s = styleDef(ext.style);
   const { W, H } = s;
   const hw = W / 2;
@@ -656,35 +829,54 @@ function HouseArtImpl({ ext, name, doorOpen = false, faces = [], garden = true }
     <g className="mhs-house" style={{ ['--mhs-wall' as string]: wall }}>
       {garden && (
         <g>
-          <Tree kind={ext.tree} x={-hw - 110} />
+          {/* the treehouse is its own tree */}
+          {s.id !== 'treehouse' && <Tree kind={ext.tree} x={-hw - 110} season={season} />}
           <Deco kind={ext.deco} x={hw + 90} />
           <Deco kind={ext.deco2} x={-hw - 30} />
         </g>
       )}
-      {s.chimney !== undefined && s.roof !== 'flat' && (
-        <g>
-          <rect x={s.chimney - 18} y={-H - s.roofH * 0.9} width={36} height={s.roofH * 0.7} fill="#C9776A" {...o('#C9776A', 3)} />
-          <rect x={s.chimney - 24} y={-H - s.roofH * 0.9 - 10} width={48} height={14} rx={4} fill="#B0655A" {...o('#B0655A', 3)} />
-          <g className="mhs-smoke">
-            <circle cx={s.chimney} cy={-H - s.roofH - 24} r={10} fill="#FFFFFF" opacity={0.7} />
-            <circle cx={s.chimney + 12} cy={-H - s.roofH - 44} r={13} fill="#FFFFFF" opacity={0.5} />
+      {s.roof === 'landmark' ? (
+        <Landmark id={s.id} ext={ext} doorOpen={doorOpen} faces={faces} season={season} />
+      ) : (
+        <>
+          {s.chimney !== undefined && s.roof !== 'flat' && (
+            <g>
+              <rect x={s.chimney - 18} y={-H - s.roofH * 0.9} width={36} height={s.roofH * 0.7} fill="#C9776A" {...o('#C9776A', 3)} />
+              <rect x={s.chimney - 24} y={-H - s.roofH * 0.9 - 10} width={48} height={14} rx={4} fill="#B0655A" {...o('#B0655A', 3)} />
+              <path d={`M ${s.chimney - 16},${-H - s.roofH * 0.72} h 14 M ${s.chimney + 3},${-H - s.roofH * 0.6} h 13 M ${s.chimney - 15},${-H - s.roofH * 0.48} h 12`} stroke="#9C5448" strokeWidth={2.4} strokeLinecap="round" />
+              <g className="mhs-smoke">
+                <circle cx={s.chimney} cy={-H - s.roofH - 24} r={10} fill="#FFFFFF" opacity={0.7} />
+                <circle cx={s.chimney + 12} cy={-H - s.roofH - 44} r={13} fill="#FFFFFF" opacity={0.5} />
+              </g>
+            </g>
+          )}
+          {/* walls */}
+          <rect x={-hw} y={-H} width={W} height={H} rx={s.roof === 'round' ? 30 : 6} fill={wall} {...o(wall, 3.5)} />
+                <path d={`M ${-hw},${-H + 4} L ${hw},${-H + 4} L ${hw},${-H + 26} Q 0,${-H + 18} ${-hw},${-H + 26} Z`} fill="#3a1f5c" opacity={0.14} />
+          <rect x={-hw} y={-H} width={W} height={H} rx={6} fill="url(#mhs-lit)" />
+          {/* a few picked-out bricks instead of an all-over grid */}
+          {[[-0.42, 0.3], [-0.2, 0.74], [0.36, 0.56], [0.24, 0.2], [-0.44, 0.66], [0.43, 0.82], [0.18, 0.44]].map(([bx, by]) => (
+            <path key={`${bx}${by}`} d={`M ${bx * W - 13},${-H * by} h 26 M ${bx * W - 20},${-H * by + 11} h 18 M ${bx * W + 4},${-H * by + 11} h 14`} stroke={shade(wall, -0.2)} strokeWidth={2.6} strokeLinecap="round" opacity={0.6} />
+          ))}
+          {s.roof !== 'round' && s.roof !== 'castle' && [-1, 1].map((k) => <rect key={k} x={k === 1 ? hw - 10 : -hw} y={-H + 6} width={10} height={H - 24} fill="#FFFDFA" {...o('#E8E0F4', 2)} />)}
+          <rect x={-hw - 4} y={-20} width={W + 8} height={20} rx={4} fill="#CFC6D8" {...o('#BDB2CC', 2.5)} />
+          <path d={Array.from({ length: Math.floor(W / 30) }, (_, i) => `M ${-hw + 14 + i * 30},-18 l 0,16`).join(' ')} stroke="#A99DBC" strokeWidth={2} />
+          {s.roof === 'flat' && <path d={`M ${-hw},${-H / 2 - 20} L ${hw},${-H / 2 - 20}`} stroke={shade(wall, -0.12)} strokeWidth={6} />}
+          <Roof s={s} c={ext.roof} wall={wall} />
+          {season === 'winter' && <RoofSnow s={s} />}
+          {s.windows.map(([wx, wy], i) => (
+            <Window key={i} kind={ext.window} x={wx} y={wy} trim="#FFFFFF" face={faces[i]} curtain={mix(ext.roof, '#FFFFFF', 0.62)} scale={s.ws} />
+          ))}
+          <Door kind={ext.door} c={ext.doorColor} open={doorOpen} />
+          {/* porch light */}
+          <g transform={`translate(${ext.door === 'double' ? 66 : 49} -96)`}>
+            <circle r={13} fill="#FFF3B0" opacity={0.35} />
+            <path d="M 0,-12 L 0,-7 M -6,-7 L 6,-7 L 5,6 L -5,6 Z" fill="#FFF3B0" stroke="#5A4E78" strokeWidth={2.4} strokeLinejoin="round" />
           </g>
-        </g>
+        </>
       )}
-      {/* walls */}
-      <rect x={-hw} y={-H} width={W} height={H} rx={s.roof === 'round' ? 30 : 6} fill={wall} {...o(wall, 3.5)} />
-      <rect x={-hw} y={-H} width={W} height={H} rx={s.roof === 'round' ? 30 : 6} fill={`url(#mhs-wall-tex)`} opacity={0.5} />
-      <rect x={-hw} y={-18} width={W} height={18} fill={shade(wall, -0.12)} {...o(wall, 2)} />
-      {s.roof === 'flat' && <path d={`M ${-hw},${-H / 2 - 20} L ${hw},${-H / 2 - 20}`} stroke={shade(wall, -0.12)} strokeWidth={6} />}
-      <Roof s={s} c={ext.roof} />
-      {s.windows.map(([wx, wy], i) => (
-        <Window key={i} kind={ext.window} x={wx} y={wy} trim={ext.doorColor === wall ? '#FFFFFF' : '#FFFFFF'} face={faces[i]} />
-      ))}
-      <Door kind={ext.door} c={ext.doorColor} open={doorOpen} />
-      {/* porch light */}
-      <circle cx={52} cy={-100} r={7} fill="#FFF3B0" {...o('#E0C26A', 2)} />
       {name && (
-        <g transform={`translate(0 ${-H + 26})`}>
+        <g transform={`translate(0 ${s.plate ?? -H + 26})`}>
           <rect x={-Math.max(40, name.length * 8 + 14)} y={-14} width={Math.max(80, name.length * 16 + 28)} height={28} rx={14} fill="#FFFFFF" {...o('#E8E0F4', 2.5)} />
           <text x={0} y={7} textAnchor="middle" fontSize={20} fontWeight={700} fill="#5A3D8A" fontFamily="Fredoka Variable, Fredoka, sans-serif">
             {name}
@@ -693,8 +885,9 @@ function HouseArtImpl({ ext, name, doorOpen = false, faces = [], garden = true }
       )}
       {garden && (
         <g>
-          <path d="M -40,6 L 40,6 L 56,40 L -56,40 Z" fill="#E8D9C4" {...o('#E8D9C4', 2)} />
-          <FlowerBed kind={ext.flowers} W={W} />
+          <path d="M -40,6 L 40,6 L 58,66 L -58,66 Z" fill="#E9DAC6" />
+          <path d="M -34,12 h 30 l -2,11 h -32 Z M 2,12 h 32 l 4,11 h -35 Z M -42,28 h 22 l -2,13 h -24 Z M -14,28 h 32 l 2,13 h -36 Z M 24,28 h 18 l 5,13 h -21 Z M -48,46 h 40 l 0,14 h -44 Z M -2,46 h 48 l 5,14 h -53 Z" fill="#F7ECDC" stroke="#CDB79C" strokeWidth={2} strokeLinejoin="round" />
+          {season === 'winter' ? <path d={`M ${-hw - 8},4 Q ${-hw + 14},-16 ${-hw * 0.6},-9 Q ${-hw * 0.45},-18 -50,4 Z M 50,4 Q ${hw * 0.45},-18 ${hw * 0.6},-9 Q ${hw - 14},-16 ${hw + 8},4 Z`} fill="#FFFFFF" stroke="#C9DDF2" strokeWidth={2.5} /> : <FlowerBed kind={ext.flowers} W={W} />}
           <g transform="translate(0 40)">
             <Fence kind={ext.fence} c={ext.fenceColor} half={290} />
           </g>
@@ -713,6 +906,16 @@ export const HouseArt = memo(HouseArtImpl);
 export function HouseDefs() {
   return (
     <defs>
+      <linearGradient id="mhs-lit" x1={0} y1={0} x2={1} y2={0.25}>
+        <stop offset={0} stopColor="#FFFFFF" stopOpacity={0.24} />
+        <stop offset={0.35} stopColor="#FFFFFF" stopOpacity={0} />
+        <stop offset={0.65} stopColor="#3a1f5c" stopOpacity={0} />
+        <stop offset={1} stopColor="#3a1f5c" stopOpacity={0.17} />
+      </linearGradient>
+      <linearGradient id="mhs-glass" x1={0} y1={0} x2={0} y2={1}>
+        <stop offset={0} stopColor="#8CC8F2" stopOpacity={0.7} />
+        <stop offset={1} stopColor="#FFFFFF" stopOpacity={0.1} />
+      </linearGradient>
       <pattern id="mhs-wall-tex" width={40} height={24} patternUnits="userSpaceOnUse">
         <path d="M 0,23 L 40,23 M 20,11 L 20,23 M 0,11 L 40,11 M 0,0 L 0,11" stroke="#00000010" strokeWidth={2} fill="none" />
       </pattern>

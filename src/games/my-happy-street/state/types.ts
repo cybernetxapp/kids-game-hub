@@ -1,4 +1,6 @@
 import type { Appearance, Outfit, Personality } from '../character/types';
+import type { Season } from '../world/exterior';
+import type { Pet } from '../world/pets';
 
 /** Everything saved for one child. Stored with sdk.progress (one save per profile). */
 export interface World {
@@ -6,13 +8,15 @@ export interface World {
   residents: Resident[];
   houses: House[];
   prefs: { music: boolean; sound: boolean };
+  /** how the street looks: sunny, autumn, snowy or night time */
+  season: Season;
   /** first visit tips shown */
   seenTips: string[];
   createdAt: number;
 }
 
-export type RoomId = 'living' | 'bedroom' | 'kitchen' | 'bathroom' | 'garden';
-export const ROOM_IDS: RoomId[] = ['living', 'bedroom', 'kitchen', 'bathroom', 'garden'];
+export type RoomId = 'living' | 'bedroom' | 'kitchen' | 'bathroom' | 'playroom' | 'garden';
+export const ROOM_IDS: RoomId[] = ['living', 'bedroom', 'kitchen', 'bathroom', 'playroom', 'garden'];
 
 export type Place =
   | { place: 'street'; x: number }
@@ -32,6 +36,8 @@ export interface Resident {
   personality: Personality;
   favorites: SavedOutfit[];
   houseId: string;
+  /** goes wherever its owner goes */
+  pet?: Pet;
   at: Place;
   createdAt: number;
 }

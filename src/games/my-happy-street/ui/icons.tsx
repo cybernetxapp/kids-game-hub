@@ -62,7 +62,15 @@ export type IconName =
   | 'skin'
   | 'save'
   | 'mouth'
-  | 'eraser';
+  | 'eraser'
+  | 'sun'
+  | 'leaf'
+  | 'snow'
+  | 'moon'
+  | 'paw'
+  | 'food'
+  | 'shop'
+  | 'blocks';
 
 export function Icon({ name, size }: { name: IconName; size?: number }) {
   switch (name) {
@@ -414,6 +422,63 @@ export function Icon({ name, size }: { name: IconName; size?: number }) {
         <I size={size}>
           <path d="M2.5 20 6 10h12l3.5 10Z" />
           <path d="M9 10l-1.5 10M15 10l1.5 10M4 15h16" />
+        </I>
+      );
+    case 'sun':
+      return (
+        <I size={size}>
+          <circle cx="12" cy="12" r="4.2" fill="currentColor" />
+          <path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7" />
+        </I>
+      );
+    case 'leaf':
+      return (
+        <I size={size}>
+          <path d="M5 19C4 9 10 4 20 4c0 10-5 16-13 14" />
+          <path d="M4 21c3-6 6-9 11-12" />
+        </I>
+      );
+    case 'snow':
+      return (
+        <I size={size}>
+          <path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9" />
+          <path d="M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5" />
+        </I>
+      );
+    case 'moon':
+      return (
+        <I size={size}>
+          <path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10Z" fill="currentColor" />
+        </I>
+      );
+    case 'paw':
+      return (
+        <I size={size}>
+          <path d="M12 12c2.6 0 5 2.7 4.6 5-.4 2-2.8 1.6-4.6 1.6S7.800 19 7.400 17c-.4-2.300 2-5 4.600-5Z" fill="currentColor" />
+          <path d="M5.200 10.500v.8M9.300 6v1.200M14.700 6v1.200M18.800 10.500v.8" strokeWidth={4} />
+        </I>
+      );
+    case 'food':
+      return (
+        <I size={size}>
+          <path d="M3.500 11h17l-1.700 7.200a2 2 0 0 1-2 1.500H7.200a2 2 0 0 1-2-1.500Z" fill="currentColor" />
+          <path d="M7.500 7.500a2 2 0 0 1 3.500-1.200 2 2 0 0 1 3.400.4 1.700 1.700 0 0 1 2.600 1.600" />
+        </I>
+      );
+    case 'shop':
+      return (
+        <I size={size}>
+          <path d="M4 10v10h16V10" />
+          <path d="M3 9.500 5 4h14l2 5.500a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0Z" />
+          <path d="M10 20v-5h4v5" />
+        </I>
+      );
+    case 'blocks':
+      return (
+        <I size={size}>
+          <rect x="3.500" y="12.500" width="8" height="8" rx="1.500" />
+          <rect x="12.500" y="12.500" width="8" height="8" rx="1.500" fill="currentColor" />
+          <path d="M12 3.500 16.500 10.500h-9Z" />
         </I>
       );
   }

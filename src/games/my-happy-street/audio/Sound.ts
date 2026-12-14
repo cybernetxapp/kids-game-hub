@@ -56,6 +56,11 @@ export type Sfx =
   | 'rustle'
   | 'flush'
   | 'bubble'
+  | 'woof'
+  | 'purr'
+  | 'chirp'
+  | 'munch'
+  | 'jingle'
   | 'doorbell'
   | 'build'
   | 'piano'
@@ -311,6 +316,26 @@ export class Sound {
         break;
       case 'meow':
         this.tone(700, t, 0.4, 0.18, 'sawtooth', 500);
+        break;
+      case 'woof':
+        [0, 0.2].forEach((d) => {
+          this.tone(320, t + d, 0.12, 0.26, 'triangle', 190);
+          this.hiss(t + d, 0.08, 0.12, 900, 0.7, 400);
+        });
+        break;
+      case 'purr':
+        for (let i = 0; i < 9; i++) this.tone(86 + (i % 2) * 8, t + i * 0.085, 0.07, 0.2, 'triangle', 70);
+        this.tone(640, t + 0.1, 0.26, 0.08, 'triangle', 820);
+        break;
+      case 'chirp':
+        [900, 1250, 1050].forEach((f, i) => this.tone(f, t + i * 0.1, 0.11, 0.14, 'triangle', f * 1.35));
+        break;
+      case 'munch':
+        [0, 0.16, 0.32].forEach((d) => this.hiss(t + d, 0.09, 0.24, 1500, 0.8, 700));
+        this.bell(84, t + 0.5, 0.5, 0.1, this.master);
+        break;
+      case 'jingle':
+        [79, 84, 83, 79, 76, 79, 84].forEach((n, i) => this.bell(n, t + i * 0.16, 0.5, 0.12, this.master!));
         break;
       case 'tweet':
         [2400, 2800, 2400].forEach((f, i) => this.tone(f, t + i * 0.09, 0.07, 0.12, 'sine', f * 1.3));

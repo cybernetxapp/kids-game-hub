@@ -36,3 +36,6 @@ export function luminance(hex: string): number {
   const [r, g, b] = parse(hex);
   return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
 }
+
+/** Warm outline for skin (the storybook ink goes grey on peach tones). */
+export const skinInk = (skin: string) => mix(shade(skin, -0.45), '#8a3a2a', luminance(skin) > 0.45 ? 0.3 : 0.05);

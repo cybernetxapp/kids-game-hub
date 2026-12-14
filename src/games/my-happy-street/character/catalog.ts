@@ -1,12 +1,17 @@
-import { ACCESSORIES } from './clothes/accessories';
+import { ACCESSORIES as BASE_ACCESSORIES } from './clothes/accessories';
 import { BOTTOMS } from './clothes/bottoms';
-import { DRESSES } from './clothes/dresses';
+import { DRESSES as BASE_DRESSES } from './clothes/dresses';
 import { OUTER } from './clothes/outer';
 import { SHOES } from './clothes/shoes';
-import { SPECIALS } from './clothes/special';
+import { SPECIALS as BASE_SPECIALS } from './clothes/special';
+import { HEAD_SCARF, STORY_DRESSES, STORY_SPECIALS } from './clothes/storybook';
 import { TOPS } from './clothes/tops';
 import type { AccSlot, ClothCat, Garment, Outfit, Worn } from './types';
 import { ACC_SLOTS } from './types';
+
+const DRESSES = [...BASE_DRESSES, ...STORY_DRESSES];
+const SPECIALS = [...BASE_SPECIALS, ...STORY_SPECIALS];
+const ACCESSORIES = [...BASE_ACCESSORIES, HEAD_SCARF];
 
 /** Every garment in the game, keyed by id. */
 export const ALL_GARMENTS: Garment[] = [...TOPS, ...BOTTOMS, ...DRESSES, ...SHOES, ...OUTER, ...ACCESSORIES, ...SPECIALS];

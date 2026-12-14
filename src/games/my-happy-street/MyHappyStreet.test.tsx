@@ -17,7 +17,9 @@ import { FURNITURE, furn } from './home/furniture';
 import { FLOORS, WALLPAPERS } from './home/surfaces';
 import { HOUSE_STYLES, HouseArt } from './world/exterior';
 import type { World } from './state/types';
-import { emptyHouses, loadWorld, newHouse, newResident, newWorld, plotX, removeHouse, removeResident, starterRooms } from './state/world';
+import { deliverTreat, emptyHouses, loadWorld, newHouse, newResident, newWorld, plotX, removeHouse, removeResident, SHOP_X, starterRooms, STREET_MIN } from './state/world';
+import { PETS, PetArt } from './world/pets';
+import { TREATS } from './home/playroom';
 
 const folderName = import.meta.url.split('?')[0].split('/').slice(-2, -1)[0];
 const svg = (node: React.ReactNode) => renderToStaticMarkup(<svg>{node}</svg>);
@@ -56,7 +58,7 @@ describe('content catalogue', () => {
 
   it('has a substantial furniture collection for every room', () => {
     expect(FURNITURE.length).toBeGreaterThanOrEqual(60);
-    for (const room of ['living', 'bedroom', 'kitchen', 'bathroom', 'garden'] as const) {
+    for (const room of ['living', 'bedroom', 'kitchen', 'bathroom', 'playroom', 'garden'] as const) {
       expect(FURNITURE.filter((f) => f.rooms.includes(room)).length).toBeGreaterThanOrEqual(10);
     }
     expect(FURNITURE.filter((f) => f.act).length).toBeGreaterThanOrEqual(30);
@@ -132,7 +134,13 @@ describe('modular character renderer', () => {
   });
 
   it('draws every house style and every furniture item', () => {
-    for (const s of HOUSE_STYLES) expect(() => svg(<HouseArt ext={{ ...newHouse(0).ext, style: s.id }} />)).not.toThrow();
+    for (const s of HOUSE_STYLES) {
+      for (const season of ['summer', 'autumn', 'winter', 'night'] as const) {
+        const html = svg(<HouseArt ext={{ ...newHouse(0).ext, style: s.id }} name="Emma" season={season} />);
+        expect(html, s.id).toContain('mhs-door');
+        expect(html, s.id).toContain('Emma');
+      }
+    }
     for (const f of FURNITURE) {
       f.colors.forEach((c) => {
         expect(() => svg(<g>{f.draw(c, false)}{f.draw(c, true)}{f.front?.(c, true)}</g>), f.id).not.toThrow();
@@ -141,7 +149,60 @@ describe('modular character renderer', () => {
   });
 });
 
+describe('pets', () => {
+  it('draws every pet in every colour and mood', () => {
+    for (const p of PETS)
+      p.colors.forEach((_, v) => {
+        for (const mood of ['sit', 'walk', 'happy', 'eat', 'nap', 'trick'] as const) expect(svg(<PetArt pet={{ kind: p.id, v, collar: 1 }} mood={mood} />), `${p.id}/${v}/${mood}`).toContain(`mhs-pet--${mood}`);
+      });
+  });
+});
+
 describe('saving', () => {
+  it('upgrades a street saved before pets, seasons and playrooms without losing anything', () => {
+    const w = worldWith(['Emma', 'Lily']);
+    const old = JSON.parse(JSON.stringify(w));
+    delete old.season;
+    for (const h of old.houses) delete h.rooms.playroom;
+    old.houses[0].rooms.living.items = old.houses[0].rooms.living.items.slice(0, 2);
+    const back = loadWorld(old);
+    expect(back.season).toBe('summer');
+    expect(back.residents.map((r) => [r.name, r.look, r.outfit])).toEqual(w.residents.map((r) => [r.name, r.look, r.outfit]));
+    expect(back.residents[0].pet).toBeUndefined();
+    expect(back.houses[0].rooms.living.items).toEqual(old.houses[0].rooms.living.items);
+    expect(back.houses[0].rooms.playroom.items.length).toBeGreaterThan(3);
+  });
+
+  it('keeps pets, the season and friends who are at the shops, and drops nonsense pets', () => {
+    const w = worldWith(['Emma', 'Lily']);
+    w.season = 'winter';
+    w.residents[0] = { ...w.residents[0], pet: { kind: 'dragon', v: 2, collar: 4 }, at: { place: 'street', x: SHOP_X.van } };
+    expect(loadWorld(JSON.parse(JSON.stringify(w)))).toEqual(w);
+    const raw = JSON.parse(JSON.stringify(w));
+    raw.season = 'monsoon';
+    raw.residents[0].pet = { kind: 'shark', v: 1 };
+    raw.residents[1].pet = { kind: 'bunny', v: 99, collar: 'x' };
+    raw.residents[1].at = { place: 'street', x: -99999 };
+    const fixed = loadWorld(raw);
+    expect(fixed.season).toBe('summer');
+    expect(fixed.residents[0].pet).toBeUndefined();
+    expect(fixed.residents[1].pet).toEqual({ kind: 'bunny', v: 3, collar: 0 });
+    expect(fixed.residents[1].at).toEqual({ place: 'street', x: STREET_MIN });
+  });
+
+  it('delivers bakery treats to the kitchen until it is full', () => {
+    let w = worldWith(['Emma']);
+    const id = w.houses[0].id;
+    const before = w.houses[0].rooms.kitchen.items.length;
+    for (const t of TREATS) w = deliverTreat(w, id, t.id)!;
+    const items = w.houses[0].rooms.kitchen.items;
+    expect(items.length).toBe(before + TREATS.length);
+    expect(loadWorld(JSON.parse(JSON.stringify(w)))).toEqual(w);
+    let full: World | null = w;
+    for (let i = 0; i < 60 && full; i++) full = deliverTreat(full, id, TREATS[0].id);
+    expect(full).toBeNull();
+  });
+
   it('starts a new player with a few empty houses and no residents', () => {
     const w = loadWorld(null);
     expect(w.residents).toEqual([]);
@@ -339,6 +400,98 @@ describe('playing the game', () => {
       vi.advanceTimersByTime(1000);
     });
     expect(count()).toBe(w.houses[0].rooms.living.items.length + 1);
+    vi.useRealTimers();
+  });
+
+  /** Opens the street with one friend standing outside. */
+  async function streetWith(name: string, patch: (w: World) => void = () => {}) {
+    vi.useFakeTimers();
+    const mock = createMockSdk({ gameId: 'my-happy-street' });
+    const w = worldWith([name]);
+    patch(w);
+    mock.sdk.progress.save(w);
+    const view = render(<MyHappyStreet sdk={mock.sdk} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+    const tick = (ms = 1000) => act(async () => void vi.advanceTimersByTime(ms));
+    const saved = () => loadWorld(mock.sdk.progress.load());
+    return { ...view, tick, saved };
+  }
+  const tap = (el: Element) => {
+    fireEvent.pointerDown(el);
+    fireEvent.pointerUp(el);
+  };
+
+  it('adopts a pet, plays with it and keeps it', async () => {
+    const { container, tick, saved } = await streetWith('Ivy');
+    tap(screen.getByRole('button', { name: 'Ivy' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Choose a pet' }));
+    fireEvent.click(screen.getByRole('option', { name: 'Kitten' }));
+    fireEvent.click(screen.getByRole('option', { name: 'Colour 2' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Adopt!' }));
+    await tick();
+    expect(saved().residents[0].pet).toEqual({ kind: 'kitten', v: 1, collar: 0 });
+    fireEvent.click(screen.getByRole('button', { name: "Ivy's Kitten" }));
+    expect(container.querySelector('.mhs-petspot .mhs-pet--happy')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Nap time' }));
+    await tick(20000);
+    expect(container.querySelector('.mhs-petspot .mhs-pet--nap')).toBeTruthy(); // stays asleep
+    fireEvent.click(screen.getByRole('button', { name: 'Wake up' }));
+    expect(container.querySelector('.mhs-petspot .mhs-pet--sit')).toBeTruthy();
+    vi.useRealTimers();
+  });
+
+  it('changes the season with one button and remembers it', async () => {
+    const { container, tick, saved } = await streetWith('Ivy');
+    for (const [label, id] of [['Sunny', 'autumn'], ['Autumn', 'winter'], ['Snowy', 'night'], ['Night time', 'summer']] as const) {
+      fireEvent.click(screen.getByRole('button', { name: `Change the weather (${label})` }));
+      await tick();
+      expect(saved().season).toBe(id);
+      expect(!!container.querySelector('.mhs-weather')).toBe(id === 'autumn' || id === 'winter');
+    }
+    vi.useRealTimers();
+  });
+
+  it('buys an ice cream at the van and a cake at the bakery', async () => {
+    const { container, tick, saved } = await streetWith('Ivy', (w) => void (w.residents[0].at = { place: 'street', x: SHOP_X.van + 100 }));
+    fireEvent.click(screen.getByRole('button', { name: 'Go to the shops' }));
+    await tick(2000);
+    tap(screen.getByRole('button', { name: 'Ice cream van' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Mint' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Yum!' }));
+    expect(container.querySelector('.mhs-holding')).toBeTruthy();
+    await tick(4000);
+    tap(screen.getByRole('button', { name: 'Bakery' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Doughnuts' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send to Ivy' }));
+    expect(screen.getByRole('status')).toHaveTextContent('Delivered to Ivy’s kitchen!');
+    await tick();
+    expect(saved().houses[0].rooms.kitchen.items.some((i) => i.id === 'treat-donuts')).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Go and see' }));
+    expect(screen.getByRole('application', { name: /kitchen of ivy's house/i })).toBeInTheDocument();
+    vi.useRealTimers();
+  });
+
+  it('plays in the playroom: paint a picture, sit in the tent, dress up', async () => {
+    const { tick, saved } = await streetWith('Ivy', (w) => void (w.residents[0].at = { place: 'house', houseId: w.houses[0].id, room: 'playroom', x: 500, y: 600 }));
+    tap(screen.getByRole('button', { name: "Ivy's House" }));
+    fireEvent.click(screen.getByRole('button', { name: /go inside/i }));
+    await tick(3500);
+    fireEvent.click(screen.getByRole('tab', { name: 'Playroom' }));
+    const play = (name: string) => {
+      fireEvent.pointerDown(screen.getByRole('button', { name }));
+      fireEvent.pointerUp(window);
+    };
+    play('Art Easel');
+    await tick(2500); // painting takes a moment…
+    await tick(); // …and then it saves
+    const room = () => saved().houses[0].rooms.playroom;
+    expect(room().items.find((i) => i.id === 'easel')?.on).toBe(true);
+    play('Play Tent');
+    await tick();
+    expect(saved().residents[0].at).toMatchObject({ room: 'playroom', on: room().items.find((i) => i.id === 'play-tent')!.uid });
+    play('Dress-up Rail');
+    expect(screen.getByRole('tab', { name: 'Costumes' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('option', { name: 'Firefighter' })).toBeInTheDocument();
     vi.useRealTimers();
   });
 

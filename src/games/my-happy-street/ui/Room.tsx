@@ -11,14 +11,17 @@ import { houseLabel, moveResident, newId, plotX, residentOf, STAGE, updateRoom }
 import { Icon, type IconName } from './icons';
 import { PHRASES, pickOne, useReactions, useSize } from './hooks';
 import { Dialog, PillBtn, RoundBtn } from './kit';
+import { PetBar, PetPicker, PetSprite, usePets } from './pets';
 import { Confetti, PhotoFlash, Placed, SvgBubble } from './scene';
 
 const CS = 0.8; // character scale in rooms
+const PS = 0.66; // pet scale in rooms
 const ROOM_META: Record<RoomId, { name: string; icon: IconName }> = {
   living: { name: 'Living room', icon: 'sofa' },
   bedroom: { name: 'Bedroom', icon: 'bed' },
   kitchen: { name: 'Kitchen', icon: 'kitchen' },
   bathroom: { name: 'Bathroom', icon: 'bath' },
+  playroom: { name: 'Playroom', icon: 'blocks' },
   garden: { name: 'Garden', icon: 'tree' },
 };
 const TABLE_TOP: Record<string, number> = { 'dining-table': -112, 'round-table': -104, 'picnic-table': -112, 'coffee-table': -68, desk: -122 };
@@ -151,6 +154,9 @@ export function Room({ houseId, room }: { houseId: string; room: RoomId }) {
   const [undo, setUndo] = useState<RoomData[]>([]);
   const [selItem, setSelItem] = useState<string | null>(null);
   const [selChar, setSelChar] = useState<string | null>(null);
+  const [selPet, setSelPet] = useState<string | null>(null);
+  const [petFor, setPetFor] = useState<string | null>(null);
+  const { feelings, act: petAct } = usePets();
   const [cat, setCat] = useState<FurnCat | 'wallpaper' | 'floor'>('seats');
   const [drag, setDrag] = useState<{ kind: 'item' | 'char' | 'new'; id: string; x: number; y: number } | null>(null);
   const [temp, setTemp] = useState<Record<string, boolean>>({});
@@ -170,11 +176,12 @@ export function Room({ houseId, room }: { houseId: string; room: RoomId }) {
   useEffect(() => {
     setSelItem(null);
     setSelChar(null);
+    setSelPet(null);
     setEvent(null);
     setUndo([]);
   }, [room]);
 
-  const decorItems = useMemo(() => (cat === 'wallpaper' || cat === 'floor' ? [] : FURNITURE.filter((f) => f.cat === cat)), [cat]);
+  const decorItems = useMemo(() => (cat === 'wallpaper' || cat === 'floor' ? [] : FURNITURE.filter((f) => f.cat === cat).sort((a, b) => Number(b.rooms.includes(room)) - Number(a.rooms.includes(room)))), [cat, room]);
   const catOrder = useMemo(() => {
     const score = (c: FurnCat) => (FURNITURE.some((f) => f.cat === c && f.rooms.includes(room)) ? 0 : 1);
     return [...FURN_CATS].sort((a, b) => score(a.id) - score(b.id));
@@ -255,15 +262,16 @@ export function Room({ houseId, room }: { houseId: string; room: RoomId }) {
   const seatOn = (r: Resident, it: PlacedItem, def: FurnitureDef, s: number) => {
     moveChar(r, { on: it.uid, seat: s });
     const act = def.act!;
+    const say = (phrases: readonly string[]) => pickOne(def.say ?? phrases);
     g.sfx(def.sfx ?? (act === 'lie' ? 'pop' : 'place'));
     if (act === 'lie') react(r.id, { anim: 'sleep', expr: 'sleepy', bubble: pickOne(PHRASES.sleep) }, 2600);
-    else if (act === 'bathe') react(r.id, { anim: 'idle', expr: 'laugh', bubble: pickOne(PHRASES.bath) }, 2600);
+    else if (act === 'bathe') react(r.id, { anim: 'idle', expr: 'laugh', bubble: say(PHRASES.bath) }, 2600);
     else if (act === 'slide') {
       react(r.id, { anim: 'idle', expr: 'surprised', bubble: 'Wheee!' }, 1600);
       later(() => moveChar(r, { on: undefined, x: it.x + (it.flip ? -170 : 170), y: Math.min(STAGE.floorMax, it.y + 10) }), 1500);
     } else if (act === 'jump') react(r.id, { anim: 'jump', expr: 'laugh', bubble: pickOne(PHRASES.jump) }, 3000);
     else if (act === 'swing') react(r.id, { anim: 'swing', expr: 'laugh', bubble: 'Higher!' }, 2600);
-    else react(r.id, { anim: 'idle', expr: 'happy', bubble: pickOne(PHRASES.sit) }, 2200);
+    else react(r.id, { anim: 'idle', expr: 'happy', bubble: say(PHRASES.sit) }, 2200);
   };
 
   const greetNearby = (r: Resident, x: number, y: number) => {
@@ -311,6 +319,30 @@ export function Room({ houseId, room }: { houseId: string; room: RoomId }) {
       g.sfx(def.sfx === 'ding' ? 'sizzle' : def.sfx ?? 'sizzle');
       if (def.sfx === 'ding') later(() => g.sfx('ding'), 2600);
       here.slice(0, 2).forEach((r) => later(() => react(r.id, { anim: 'clap', expr: 'love', bubble: pickOne(PHRASES.eat) }, 2000), 2700));
+      return;
+    }
+    if (act === 'paint') {
+      // a dab of paint, then ta-da: a new picture on the easel
+      g.sfx('swap');
+      const artist = (selChar && here.find((r) => r.id === selChar)) || here.find((r) => r.at.place === 'house' && !r.at.on);
+      if (artist) react(artist.id, { anim: 'wave', expr: 'happy', bubble: 'Swish swish!' }, 1000);
+      later(() => {
+        setItem(it.uid, { on: !it.on }, false);
+        g.sfx('sparkle');
+        if (artist) react(artist.id, { anim: 'clap', expr: 'proud', bubble: 'Ta-da!' }, 2200);
+      }, 1000);
+      return;
+    }
+    if (act === 'dress') {
+      const who = (selChar && here.find((r) => r.id === selChar)) || here[0] || owner;
+      g.sfx('sparkle');
+      if (who) g.go({ name: 'studio', residentId: who.id, tab: 'special', back: { name: 'house', houseId, room } });
+      return;
+    }
+    if (act === 'eat') {
+      flash(it.uid, 1400);
+      g.sfx('munch');
+      here.slice(0, 3).forEach((r, i) => later(() => react(r.id, { anim: 'idle', expr: 'love', bubble: pickOne(PHRASES.eat) }, 2200), 200 + i * 350));
       return;
     }
     // music, pet, bounce, shake
@@ -391,6 +423,7 @@ export function Room({ houseId, room }: { houseId: string; room: RoomId }) {
       window.removeEventListener('pointerup', up);
       window.removeEventListener('pointercancel', up);
       if (!moved) {
+        setSelPet(null);
         setSelChar(r.id);
         const p = PERSONALITIES.find((x) => x.id === r.personality) ?? PERSONALITIES[0];
         g.sfx('hello');
@@ -547,8 +580,9 @@ export function Room({ houseId, room }: { houseId: string; room: RoomId }) {
     g.sfx('sparkle');
     setDecor(true);
     setSelChar(null);
+    setSelPet(null);
     setUndo([]);
-    setCat(room === 'garden' ? 'outdoor' : room === 'kitchen' ? 'kitchen' : room === 'bathroom' ? 'bath' : room === 'bedroom' ? 'beds' : 'seats');
+    setCat(room === 'garden' ? 'outdoor' : room === 'kitchen' ? 'kitchen' : room === 'bathroom' ? 'bath' : room === 'bedroom' ? 'beds' : room === 'playroom' ? 'fun' : 'seats');
   };
   const doUndo = () => {
     const prev = undo[undo.length - 1];
@@ -582,8 +616,53 @@ export function Room({ houseId, room }: { houseId: string; room: RoomId }) {
     const expr: Expression = isDrag ? 'surprised' : re?.expr ?? (lie ? 'sleepy' : 'happy');
     return (
       <Placed key={r.id} x={x} y={y} s={CS} look={r.look} outfit={r.outfit} anim={anim} expr={expr} pose={pose} lie={lie} selected={selChar === r.id && !decor} onPointerDown={startCharPointer(r)} label={r.name}>
-        {re?.bubble && <SvgBubble x={lie ? 0 : 0} y={lie ? -330 : -330} text={re.bubble} size={34} />}
+        {re?.bubble &&
+          (lie ? (
+            // lying down turns the character on their side; turn the bubble back upright
+            <g transform="translate(0 -220) rotate(90)">
+              <SvgBubble x={0} y={-66} text={re.bubble} size={34} />
+            </g>
+          ) : (
+            <SvgBubble x={0} y={-330} text={re.bubble} size={34} />
+          ))}
       </Placed>
+    );
+  };
+
+  /** Pets sit beside their owner, or next to whatever the owner is using. */
+  const petSpot = (r: Resident) => {
+    const at = r.at as { x: number; y: number; on?: string };
+    const dragging = drag?.kind === 'char' && drag.id === r.id;
+    const it = !dragging && at.on ? data.items.find((i) => i.uid === at.on) : undefined;
+    const base = dragging ? { x: drag.x, y: Math.max(STAGE.floorMin, drag.y) } : it ? { x: it.x, y: Math.min(STAGE.floorMax, it.y + 16) } : { x: at.x, y: at.y };
+    const gap = it ? (furn(it.id)?.w ?? 100) / 2 + 46 : 92;
+    const x = base.x + gap > STAGE.w - 50 ? base.x - gap : base.x + gap;
+    return { x: Math.max(50, x), y: Math.min(STAGE.floorMax, base.y + 5) };
+  };
+  const petNode = (r: Resident) => {
+    const p = petSpot(r);
+    const at = r.at as { on?: string };
+    const bed = at.on ? furn(data.items.find((i) => i.uid === at.on)?.id ?? '')?.act === 'lie' : false;
+    return (
+      <PetSprite
+        key={`pet-${r.id}`}
+        r={r}
+        x={p.x}
+        y={p.y}
+        s={PS}
+        feeling={feelings[r.id]}
+        mood={event === 'party' ? 'happy' : bed ? 'nap' : undefined}
+        selected={selPet === r.id && !decor}
+        onTap={
+          decor || event
+            ? undefined
+            : () => {
+                setSelChar(null);
+                setSelPet(r.id);
+                petAct(r, 'stroke');
+              }
+        }
+      />
     );
   };
 
@@ -603,6 +682,7 @@ export function Room({ houseId, room }: { houseId: string; room: RoomId }) {
     return (
       <g key={it.uid} transform={`translate(${it.x} ${it.y}) scale(${it.flip ? -1 : 1} 1)`} className={`mhs-item${isSel ? ' is-selected' : ''}${decor ? ' is-decor' : ''}`} onPointerDown={startItemPointer(it, def)} role="button" aria-label={def.name}>
         <rect x={-def.w / 2} y={-def.h} width={def.w} height={def.h} fill="transparent" />
+        {(def.place === 'floor' || def.place === 'free') && <ellipse cx={4} cy={1} rx={def.w * 0.5} ry={Math.max(5, def.w * 0.04)} fill="#3a1f5c" opacity={0.15} />}
         {def.draw(c, on)}
         {def.act === 'swing' ? (
           <g className={busy ? 'mhs-swing-seat is-swinging' : 'mhs-swing-seat'}>
@@ -613,7 +693,17 @@ export function Room({ houseId, room }: { houseId: string; room: RoomId }) {
           <g className="mhs-sliding">{seatChars}</g>
         ) : (
           <>
-            {seatChars}
+            {def.act === 'bathe' && users.length > 0 ? (
+              // long skirts stay inside the bath, pool or ball pit
+              <g clipPath={`url(#dip-${it.uid})`}>
+                <clipPath id={`dip-${it.uid}`}>
+                  <rect x={-600} y={-1000} width={1200} height={994} />
+                </clipPath>
+                {seatChars}
+              </g>
+            ) : (
+              seatChars
+            )}
             {def.front?.(c, on || users.length > 0)}
           </>
         )}
@@ -639,6 +729,7 @@ export function Room({ houseId, room }: { houseId: string; room: RoomId }) {
       const y = isDrag ? drag.y : at.y;
       return { y: y + 1, node: charNode(r, x, y) };
     }),
+    ...here.filter((r) => r.pet).map((r) => ({ y: petSpot(r).y + 2, node: petNode(r) })),
   ].sort((a, b) => a.y - b.y);
 
   const tableItem = data.items.find((i) => TABLE_TOP[i.id] !== undefined);
@@ -689,6 +780,7 @@ export function Room({ houseId, room }: { houseId: string; room: RoomId }) {
           onPointerDown={(e) => {
             setSelItem(null);
             setSelChar(null);
+            setSelPet(null);
             if (maxPan > 0) panRef.current = { x: e.clientX, start: pan };
           }}
           onPointerMove={(e) => {
@@ -843,12 +935,23 @@ export function Room({ houseId, room }: { houseId: string; room: RoomId }) {
               )}
               <RoundBtn icon="smile" label="Smile" size="s" sfx="sparkle" onClick={() => react(r.id, { anim: 'idle', expr: pickOne(['love', 'wink', 'proud'] as const), bubble: 'Hee hee!' }, 1800)} />
               <span className="mhs-actionbar__sep" />
+              <RoundBtn icon="paw" label={r.pet ? 'Pet' : 'Choose a pet'} size="s" tone="yellow" onClick={() => { if (r.pet) { setSelChar(null); setSelPet(r.id); } else setPetFor(r.id); }} />
               <RoundBtn icon="shirt" label="Change clothes" size="s" tone="pink" onClick={() => g.go({ name: 'studio', residentId: r.id, tab: 'tops', back: { name: 'house', houseId, room } })} />
               <RoundBtn icon="outside" label="Go outside" size="s" tone="green" onClick={() => sendOutside(r)} />
             </div>
             <RoundBtn icon="close" label="Close" size="s" tone="ghost" onClick={() => setSelChar(null)} />
           </div>
         );
+      })()}
+
+      {/* selected pet actions */}
+      {!decor && selPet && (() => {
+        const r = here.find((x) => x.id === selPet && x.pet);
+        return r && <PetBar r={r} napping={feelings[r.id]?.mood === 'nap'} onAct={(a) => petAct(r, a)} onChange={() => setPetFor(r.id)} onClose={() => setSelPet(null)} />;
+      })()}
+      {petFor && (() => {
+        const r = g.world.residents.find((x) => x.id === petFor);
+        return r && <PetPicker r={r} onClose={() => setPetFor(null)} />;
       })()}
 
       {/* decorate: catalogue */}
