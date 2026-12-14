@@ -67,7 +67,12 @@ data/                 everything you would edit to change content (plain TypeScr
   missions.ts         the activity types and the mission recipes
   rewards.ts          camp treasures, explorer options
 engine/               rules, no React: mastery, review planner, questions, progress, save repair, tracing
-art/                  SVG art: animals, pictures, scenes, explorer, camp items
+art/                  SVG art
+  animalKit.tsx       shared fur shading, eyes, legs and shadows
+  animals*.tsx        the 26 animals, one file per place; animals.tsx puts them together
+  sceneKit.tsx        shared trees, plants, clouds and the hiding bush
+  scenes.tsx          the four places, the map and the camp (keep the main features near x = 400)
+  explorer, camp, pictures.tsx
 ui/                   React screens and activities
 audio/clips.ts        the list of every clip (lines, names, sounds, words, facts)
 audio/clips/*.mp3     the bundled recordings (generated, see below)
@@ -98,8 +103,8 @@ the letter's main sound.
 
 Change the animal in `data/animals.ts` (name, letter, environment, habitat, two short facts that are
 true), set `animal` on the letter in `data/letters.ts`, add the word to `data/words.ts`, and draw it in
-`art/animals.tsx` (a 200 x 200 SVG using the shared parts and the `lsa-*` group classes so it can
-animate). Then regenerate the audio (the name, the "You discovered..." line and both facts are clips).
+the `art/animals*.tsx` file for its place (a 200 x 200 SVG using `animalKit.tsx` and the `lsa-*` group
+classes so it can animate). Then regenerate the audio (the name, the "You discovered..." line and both facts are clips).
 
 ### Add a phonics stage or a digraph
 

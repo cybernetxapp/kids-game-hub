@@ -9,7 +9,7 @@ export default defineGame({
   category: 'learning',
   section: 'learning',
   ageRange: { min: 4, max: 7 },
-  version: '1.0.0',
+  version: '1.1.0',
   status: 'available',
   orientation: 'any',
   theme: { background: '#FFD889', accent: '#35D0A5' },

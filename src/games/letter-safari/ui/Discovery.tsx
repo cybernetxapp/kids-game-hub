@@ -6,6 +6,7 @@ import { ENV_BY_ID } from '../data/environments';
 import { CAMP_ITEM_BY_ID } from '../data/rewards';
 import { AnimalArt } from '../art/animals';
 import { CampItemArt } from '../art/camp';
+import { HidingBush } from '../art/sceneKit';
 import type { RunOutcome } from '../engine/progress';
 import { Icon, RoundButton, Sparkles, Stars } from './kit';
 
@@ -37,14 +38,7 @@ export function Discovery({ animalId, audio, onDone }: { animalId: string; audio
     return (
       <div className="ls-discover ls-discover--hidden">
         <button type="button" className="ls-bush" onClick={() => setPhase('reveal')} aria-label="Peek in the bush">
-          <svg viewBox="0 0 200 150" aria-hidden="true">
-            <circle cx={60} cy={95} r={50} fill="#3E9550" />
-            <circle cx={140} cy={95} r={50} fill="#3E9550" />
-            <circle cx={100} cy={65} r={55} fill="#4FAE5F" />
-            <circle cx={70} cy={60} r={6} fill="#FF7096" />
-            <circle cx={128} cy={84} r={6} fill="#FFD54F" />
-            <circle cx={104} cy={40} r={6} fill="#FF7096" />
-          </svg>
+          <HidingBush />
         </button>
         <p className="ls-discover__hint">Something is hiding…</p>
       </div>

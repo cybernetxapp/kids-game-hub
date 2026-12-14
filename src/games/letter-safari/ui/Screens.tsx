@@ -9,6 +9,7 @@ import { PHONICS_STAGES } from '../data/sequence';
 import { AnimalArt, type AnimalBehaviour } from '../art/animals';
 import { Explorer } from '../art/explorer';
 import { Picture } from '../art/pictures';
+import { HidingBush } from '../art/sceneKit';
 import { MapScene, SavannahScene, SCENES } from '../art/scenes';
 import { letterState } from '../engine/mastery';
 import { envUnlocked, missionsDoneIn, stageUnlocked, totalStars, trailUnlocked, TRAIL_UNLOCK_ANIMALS } from '../engine/progress';
@@ -40,7 +41,7 @@ export function Title({ save, audio, onPlay, onLetters, onBook, onCamp, onProgre
   return (
     <div className="ls-title">
       <div className="ls-bg">
-        <SavannahScene />
+        <SavannahScene jeep={false} />
       </div>
       <div className="ls-title__animals" aria-hidden="true">
         <span className="ls-walker ls-walker--1"><AnimalArt id="elephant" behaviour="walk" /></span>
@@ -182,7 +183,7 @@ export function WorldMap({ save, audio, onHome, onEnv, onCamp, onTrail, onPracti
             <span className="ls-marker__name">{env.name}</span>
             <span className="ls-marker__dots" aria-hidden="true">
               {env.letters.map((l) => (
-                <i key={l} className={found.includes(ANIMAL_BY_LETTER[l].id) ? 'is-on' : ''} />
+                <i key={l} className={found.includes(l) ? 'is-on' : ''} />
               ))}
             </span>
           </button>
@@ -266,13 +267,7 @@ export function Environment({ env, save, audio, onBack, onMission }: { env: Envi
               </span>
             ) : (
               <span className="ls-spot__bush" aria-hidden="true">
-                <svg viewBox="0 0 120 90">
-                  <circle cx={34} cy={60} r={30} fill="#3E9550" />
-                  <circle cx={86} cy={60} r={30} fill="#3E9550" />
-                  <circle cx={60} cy={40} r={34} fill="#4FAE5F" />
-                  <circle cx={46} cy={30} r={4} fill="#FF7096" />
-                  <circle cx={80} cy={48} r={4} fill="#FFD54F" />
-                </svg>
+                <HidingBush />
               </span>
             )}
             <span className="ls-spot__sign">
@@ -492,7 +487,7 @@ export function TrailMap({ save, audio, onBack, onStage }: { save: SafariSave; a
   }, [audio]);
   return (
     <div className="ls-trail ls-theme--savannah">
-      <div className="ls-bg"><SavannahScene /></div>
+      <div className="ls-bg"><SavannahScene jeep={false} /></div>
       <TopBar save={save} onHome={onBack} title="Sound Trail" />
       <div className="ls-trail__path">
         {PHONICS_STAGES.map((s, i) => {

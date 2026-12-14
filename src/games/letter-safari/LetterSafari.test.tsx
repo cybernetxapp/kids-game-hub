@@ -14,7 +14,7 @@ import { PHONEMES, PHONEME_BY_ID } from './data/phonemes';
 import { CAMP_ITEMS, PRESET_EXPLORERS } from './data/rewards';
 import { LETTER_TEACHING_ORDER, PHONICS_STAGES, PLAYABLE_STAGES, soundsUpTo } from './data/sequence';
 import { WORDS, WORD_BY_ID } from './data/words';
-import { ANIMAL_ART_IDS } from './art/animals';
+import { ANIMAL_ART_IDS, AnimalArt } from './art/animals';
 import { PICTURE_IDS } from './art/pictures';
 import { DAY, HOUR, letterState, recordSkill, REVIEW_INTERVALS, skillState } from './engine/mastery';
 import { buildMissionSteps, buildPracticeSteps, buildTrailSteps, lettersNeedingPractice, reviewCandidates } from './engine/planner';
@@ -515,6 +515,21 @@ describe('Letter Safari: the game', () => {
     expect(screen.getByRole('heading', { name: 'Letter Safari' })).toBeInTheDocument();
     expect(saved().explorer).not.toBeNull();
     expect(saved().sessions).toBe(1);
+  });
+
+  it('lights a dot on the map for each animal found', () => {
+    const { view } = setup({ ...defaultSave(), explorer: PRESET_EXPLORERS[1], discovered: ['ant', 'lion'] });
+    fireEvent.click(screen.getByRole('button', { name: /Play/ }));
+    expect(view.container.querySelectorAll('.ls-marker--savannah .is-on')).toHaveLength(2);
+    expect(view.container.querySelectorAll('.ls-marker__dots .is-on')).toHaveLength(2);
+  });
+
+  it('gives every copy of an animal its own gradient ids', () => {
+    const { container } = render(<>{[...ANIMAL_ART_IDS, ...ANIMAL_ART_IDS].map((id, i) => <AnimalArt key={i} id={id} />)}</>);
+    const ids = [...container.querySelectorAll('[id]')].map((e) => e.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    const used = [...container.innerHTML.matchAll(/url\(#([^)]+)\)/g)].map((m) => m[1]);
+    expect(used.filter((u) => !ids.includes(u))).toEqual([]);
   });
 
   it('plays a mission step and saves what the child got right straight away', async () => {

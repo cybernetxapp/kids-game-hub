@@ -2395,9 +2395,6 @@
 .letter-safari .lss-shimmer {
   animation: lss-shimmer calc(4s * var(--speed)) ease-in-out infinite;
 }
-.letter-safari .lss-fall {
-  animation: lss-fall calc(10s * var(--speed)) linear infinite;
-}
 .letter-safari .lss-glow {
   transform-box: fill-box;
   transform-origin: 50% 50%;
@@ -2581,11 +2578,6 @@
 @keyframes lss-shimmer {
   0%, 100% { opacity: 0.35; }
   50% { opacity: 0.85; }
-}
-@keyframes lss-fall {
-  0% { transform: translate(0, -40px) rotate(0); opacity: 0; }
-  10% { opacity: 1; }
-  100% { transform: translate(-80px, 480px) rotate(320deg); opacity: 0.6; }
 }
 @keyframes lss-glow {
   0%, 100% { transform: scale(1); opacity: 0.85; }
