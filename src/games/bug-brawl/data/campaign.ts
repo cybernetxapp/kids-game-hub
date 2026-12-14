@@ -1,5 +1,5 @@
 /**
- * The championship: six tiers of battles. Battles in a tier unlock one after another; beating
+ * The championship: nine tiers of battles. Battles in a tier unlock one after another; beating
  * the last battle of a tier (its champion, from tier 2 on) opens the next tier.
  *
  * A battle has one or more waves. Each wave is a list of opponents that fight together.
@@ -37,6 +37,9 @@ export const TIERS: TierDef[] = [
   { tier: 4, name: 'Meadow Elite', subtitle: 'Flyers and sprayers in the meadow', color: '#E86AA8', unlocks: ['Flower Meadow', 'New cosmetics'] },
   { tier: 5, name: 'Jungle Champion', subtitle: 'Elite bugs and giant bosses', color: '#2EA84A', unlocks: ['Jungle Clearing', 'Bulldog Ant'] },
   { tier: 6, name: 'Ultimate Bug Champion', subtitle: 'The strongest insects of all', color: '#7A5ADF', unlocks: ['Ancient Hollow', "Devil's Flower Mantis"] },
+  { tier: 7, name: 'Pond Explorer', subtitle: 'Splashy battles on a giant lily pad', color: '#2FA8C8', unlocks: ['Lily Pond', 'Pond Skater'] },
+  { tier: 8, name: 'Dune Ranger', subtitle: 'Speedy bugs and slippery sand', color: '#E8964A', unlocks: ['Sunny Dunes', 'New cosmetics'] },
+  { tier: 9, name: 'Moonlight Legend', subtitle: 'The garden again, after dark', color: '#5A6AD8', unlocks: ['Moonlit Garden', 'Luna Moth'] },
 ];
 
 const f = (opp: string, level: number): Foe => ({ opp, level });
@@ -82,7 +85,27 @@ export const BATTLES: BattleDef[] = [
   { id: 't6-3', tier: 6, name: 'Three Horns', arena: 'hollow', waves: [[f('atlas-beetle', 28)]] },
   { id: 't6-4', tier: 6, name: 'Titanic', arena: 'hollow', waves: [[f('titan-beetle', 29)]] },
   { id: 't6-5', tier: 6, name: 'Champion Tournament', arena: 'hollow', waves: [[f('jewel-beetle', 27)], [f('giant-weta', 27)], [f('atlas-beetle', 28)]], hint: 'Three rounds in a row! You get some health back between rounds.' },
-  { id: 't6-6', tier: 6, name: 'Legend: The Ancient Rhinoceros Beetle', arena: 'hollow', waves: [[f('ancient-rhino', 30)]], boss: true, hint: 'The final champion. It has three phases. Watch for the warnings and never give up!' },
+  { id: 't6-6', tier: 6, name: 'Legend: The Ancient Rhinoceros Beetle', arena: 'hollow', waves: [[f('ancient-rhino', 30)]], boss: true, hint: 'The guardian of the hollow. It has three phases. Watch for the warnings and never give up!' },
+  // Tier 7
+  { id: 't7-1', tier: 7, name: 'Row Your Boat', arena: 'pond', waves: [[f('water-boatman', 30)]], hint: 'Ripples roll along in a straight line. Step up or down to let them pass!' },
+  { id: 't7-2', tier: 7, name: 'Pond Patrol', arena: 'pond', waves: [[f('broad-chaser', 31)]] },
+  { id: 't7-3', tier: 7, name: 'Deep Breath', arena: 'pond', waves: [[f('diving-beetle', 32)]], hint: 'The diving beetle charges like a torpedo. Step aside, then strike!' },
+  { id: 't7-4', tier: 7, name: 'Splash Club', arena: 'pond', waves: [[f('water-boatman', 31), f('broad-chaser', 30)]] },
+  { id: 't7-5', tier: 7, name: 'Champion: The Giant Water Bug', arena: 'pond', waves: [[f('water-bug', 33)]], boss: true, hint: 'Big waves roll right across the pad. Move out of the glowing lane, or dodge through them!' },
+  // Tier 8
+  { id: 't8-1', tier: 8, name: 'Long Jump', arena: 'dunes', waves: [[f('desert-locust', 33)]] },
+  { id: 't8-2', tier: 8, name: 'Sweeping Up', arena: 'dunes', waves: [[f('sand-wasp', 34)]] },
+  { id: 't8-3', tier: 8, name: 'Slip and Slide', arena: 'dunes', waves: [[f('fog-beetle', 34)]], hint: 'Sliding sand pulls you to the middle. Steer around it, or dodge out!' },
+  { id: 't8-4', tier: 8, name: 'Silver Sprint', arena: 'dunes', waves: [[f('silver-ant', 35)]] },
+  { id: 't8-5', tier: 8, name: 'Desert Dash', arena: 'dunes', waves: [[f('desert-locust', 34), f('sand-wasp', 33)]] },
+  { id: 't8-6', tier: 8, name: 'Champion: The Antlion', arena: 'dunes', waves: [[f('antlion', 36)]], boss: true, hint: 'Keep away from the bottom of the sand pits. That is where the jaws are!' },
+  // Tier 9
+  { id: 't9-1', tier: 9, name: 'Night Light', arena: 'moon', waves: [[f('glow-worm', 36)]], hint: 'Sleepy dust makes you slow and dizzy. Dodge when the glow-worm lights up!' },
+  { id: 't9-2', tier: 9, name: 'Midnight Song', arena: 'moon', waves: [[f('green-bush-cricket', 37)]], hint: 'When the big ring grows, get outside it before the song blasts out!' },
+  { id: 't9-3', tier: 9, name: 'Purple Prowler', arena: 'moon', waves: [[f('violet-ground-beetle', 37)]] },
+  { id: 't9-4', tier: 9, name: 'Moonlit Duel', arena: 'moon', waves: [[f('giant-mantis', 38)]] },
+  { id: 't9-5', tier: 9, name: 'Midnight Tournament', arena: 'moon', waves: [[f('glow-worm', 37)], [f('green-bush-cricket', 37)], [f('giant-mantis', 38)]], hint: 'Three rounds in a row! You get some health back between rounds.' },
+  { id: 't9-6', tier: 9, name: 'Legend: The Atlas Moth', arena: 'moon', waves: [[f('atlas-moth', 40)]], boss: true, hint: 'The last champion of all. Those snakes are only wingtips... but they can still surprise you!' },
 ];
 
 export const BATTLE_BY_ID = new Map(BATTLES.map((b) => [b.id, b]));

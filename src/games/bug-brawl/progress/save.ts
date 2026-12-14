@@ -52,7 +52,13 @@ export interface BugSave {
   achievements: string[];
   /** Species met in battle (Bug Book). */
   seen: string[];
-  stats: { wins: number; losses: number; battles: number; perfect: number; finishers: number; helpers: number; healed: number; dodges: number; maxHit: number };
+  stats: { wins: number; losses: number; battles: number; perfect: number; finishers: number; helpers: number; healed: number; dodges: number; maxHit: number; buddyWins: number; versus: number; derbyWins: number; derbies: number; climbs: number };
+  /** Beanstalk Climb: the highest leaf reached. */
+  climbBest: number;
+  /** Dung Ball Derby: best score on each track. */
+  derbyBest: Record<string, number>;
+  /** Bug Buddies: the last bug picked as a buddy ('' = none yet). */
+  buddy: string;
   classWins: Partial<Record<ClassId, number>>;
   /** Insects unlocked but not opened yet ("New!" badge). */
   fresh: string[];
@@ -80,7 +86,10 @@ export function defaultSave(): BugSave {
     bosses: [],
     achievements: [],
     seen: [],
-    stats: { wins: 0, losses: 0, battles: 0, perfect: 0, finishers: 0, helpers: 0, healed: 0, dodges: 0, maxHit: 0 },
+    stats: { wins: 0, losses: 0, battles: 0, perfect: 0, finishers: 0, helpers: 0, healed: 0, dodges: 0, maxHit: 0, buddyWins: 0, versus: 0, derbyWins: 0, derbies: 0, climbs: 0 },
+    climbBest: 0,
+    derbyBest: {},
+    buddy: '',
     classWins: {},
     fresh: [],
     lastBattle: '',
@@ -148,6 +157,9 @@ export function normalizeSave(raw: unknown): BugSave {
     for (const k of Object.keys(s.stats) as (keyof BugSave['stats'])[]) s.stats[k] = int(st[k]);
   }
   if (r.classWins && typeof r.classWins === 'object') for (const c of CLASS_IDS) s.classWins[c] = int((r.classWins as Record<string, unknown>)[c]);
+  s.climbBest = int(r.climbBest, 9999);
+  if (r.derbyBest && typeof r.derbyBest === 'object') for (const t of ARENAS) if ((r.derbyBest as Record<string, unknown>)[t.id]) s.derbyBest[t.id] = int((r.derbyBest as Record<string, unknown>)[t.id], 1e6);
+  s.buddy = typeof r.buddy === 'string' && s.insects[r.buddy] && r.buddy !== s.selected ? r.buddy : '';
   s.fresh = strs(r.fresh, (id) => !!s.insects[id]);
   s.lastBattle = typeof r.lastBattle === 'string' ? r.lastBattle : '';
   s.easy = r.easy === true;
@@ -324,6 +336,8 @@ function grantCosmetics(s: BugSave, out: string[]) {
   }
 }
 
+const BACKYARD_CHAMPIONS = ['great-stag', 'garden-mantis', 'crimson-hornet', 'giant-dragonfly', 'ancient-rhino'];
+
 function achievementMet(s: BugSave, id: string): boolean {
   const opponentSpecies = new Set(OPPONENTS.filter((o) => o.personality !== 'dummy').map((o) => o.species));
   const metOpp = s.seen.filter((x) => opponentSpecies.has(x)).length;
@@ -339,6 +353,9 @@ function achievementMet(s: BugSave, id: string): boolean {
     case 'first-champion':
       return s.bosses.length >= 1;
     case 'all-champions':
+      // the first five, so it means the same as before the pond, dunes and moonlit garden opened
+      return BACKYARD_CHAMPIONS.every((id) => s.bosses.includes(id));
+    case 'grand-champion':
       return OPPONENTS.filter((o) => o.phases).every((o) => s.bosses.includes(o.id));
     case 'perfect':
       return s.stats.perfect >= 1;
@@ -350,6 +367,18 @@ function achievementMet(s: BugSave, id: string): boolean {
       return highestLevel(s) >= 20;
     case 'level-30':
       return highestLevel(s) >= 30;
+    case 'level-40':
+      return highestLevel(s) >= 40;
+    case 'buddies':
+      return s.stats.buddyWins >= 3;
+    case 'versus':
+      return s.stats.versus >= 1;
+    case 'derby-win':
+      return s.stats.derbyWins >= 1;
+    case 'climb-10':
+      return s.climbBest >= 10;
+    case 'climb-25':
+      return s.climbBest >= 25;
     case 'collect-4':
       return Object.keys(s.insects).length >= 4;
     case 'collect-10':
@@ -401,6 +430,8 @@ function addXp(s: BugSave, insectId: string, amount: number, levelUps: LevelUp[]
     for (const row of CLASSES[sp.cls].tree) if (row.level === ins.level) unlocks.push(`Choose a skill: ${row.title}`);
     if (ins.level === 25) unlocks.push('Golden Glory body colour');
     if (ins.level === 30) unlocks.push('Champion Aura and Champion Banner!');
+    if (ins.level === 35) unlocks.push('Starlight Trail!');
+    if (ins.level === 40) unlocks.push('Moonbeam Aura!');
     unlocks.push('Stronger health, attack and defence');
     levelUps.push({ insect: insectId, level: ins.level, unlocks });
   }
@@ -425,7 +456,15 @@ export interface BattleInput {
   waves: number;
   summary: BattleResultSummary;
   easier?: boolean;
+  /** One of the other ways to play (championship and training battles leave this out). */
+  mode?: ModeInfo;
 }
+
+export type ModeInfo =
+  | { kind: 'buddies'; buddy: string }
+  | { kind: 'versus'; rival: string }
+  | { kind: 'climb'; leaf: number }
+  | { kind: 'derby'; track: string; place: number; score: number };
 
 export interface Reward {
   win: boolean;
@@ -447,6 +486,9 @@ export interface Reward {
   tierUp: number | null;
   bossBeaten: string | null;
   teamXp: number;
+  mode?: ModeInfo;
+  /** Beanstalk Climb and Dung Ball Derby: a new personal best. */
+  newBest?: boolean;
 }
 
 export function starsFor(summary: BattleResultSummary): number {
@@ -472,12 +514,40 @@ export function applyBattle(prev: BugSave, inp: BattleInput): { save: BugSave; r
   const dummy = inp.foes.every((f) => OPPONENT_BY_ID.get(f.opp)?.personality === 'dummy');
   const oppLevel = Math.max(1, ...inp.foes.map((f) => f.level));
   const firstClear = !!def && win && !inp.easier && !s.cleared[def.id];
-  const stars = starsFor(sum);
+  const mode = inp.mode;
+  const friendly = mode && mode.kind !== 'buddies'; // not a win-or-lose battle
+  const stars = mode?.kind === 'derby' ? Math.max(0, 4 - mode.place) : friendly ? 0 : starsFor(sum);
+  let newBest = false;
 
   // ---- XP ----
   const xpParts: Reward['xpParts'] = [];
   const tokenParts: Reward['tokenParts'] = [];
-  if (dummy) {
+  if (mode?.kind === 'versus') {
+    s.stats.versus++;
+    xpParts.push({ label: 'Playing together', amount: 60 });
+    tokenParts.push({ label: 'Playing together', amount: 20 });
+  } else if (mode?.kind === 'climb') {
+    const leaves = Math.max(0, mode.leaf - 1);
+    s.stats.climbs++;
+    xpParts.push({ label: `${leaves} ${leaves === 1 ? 'leaf' : 'leaves'} climbed`, amount: 20 + leaves * (14 + Math.round(levelBefore * 3.2)) });
+    tokenParts.push({ label: 'Climbing', amount: 5 + leaves * 8 });
+    if (mode.leaf > s.climbBest) {
+      newBest = s.climbBest > 0;
+      s.climbBest = mode.leaf;
+      if (newBest) tokenParts.push({ label: 'New best height', amount: 30 });
+    }
+  } else if (mode?.kind === 'derby') {
+    s.stats.derbies++;
+    if (mode.place === 1) s.stats.derbyWins++;
+    xpParts.push({ label: ['1st place', '2nd place', '3rd place', 'Great rolling'][mode.place - 1] ?? 'Great rolling', amount: Math.round((110 - mode.place * 20) * (1 + levelBefore * 0.12)) });
+    tokenParts.push({ label: 'Derby prize', amount: 55 - mode.place * 10 });
+    const best = s.derbyBest[mode.track] ?? 0;
+    if (mode.score > best) {
+      newBest = best > 0;
+      s.derbyBest[mode.track] = mode.score;
+      if (newBest) tokenParts.push({ label: 'New best score', amount: 20 });
+    }
+  } else if (dummy) {
     xpParts.push({ label: 'Practice', amount: 12 });
     tokenParts.push({ label: 'Practice', amount: 2 });
   } else {
@@ -508,7 +578,10 @@ export function applyBattle(prev: BugSave, inp: BattleInput): { save: BugSave; r
 
   // ---- Records ----
   s.stats.battles++;
-  if (win) {
+  if (mode?.kind === 'buddies' && win) s.stats.buddyWins++;
+  if (friendly) {
+    // nobody loses a race, a climb or a game with a friend
+  } else if (win) {
     s.stats.wins++;
     ins.wins++;
     s.classWins[sp.cls] = (s.classWins[sp.cls] ?? 0) + 1;
@@ -522,8 +595,10 @@ export function applyBattle(prev: BugSave, inp: BattleInput): { save: BugSave; r
   s.stats.healed += sum.stats.healed;
   s.stats.dodges += sum.stats.dodges;
   s.stats.maxHit = Math.max(s.stats.maxHit, sum.stats.maxHit);
-  const vs = OPPONENT_BY_ID.get(inp.foes[inp.foes.length - 1]?.opp ?? '')?.name ?? 'Opponent';
-  ins.history = [...ins.history, { at: Date.now(), vs, win, battle: def?.name ?? 'Training' }].slice(-8);
+  if (!friendly) {
+    const vs = OPPONENT_BY_ID.get(inp.foes[inp.foes.length - 1]?.opp ?? '')?.name ?? 'Opponent';
+    ins.history = [...ins.history, { at: Date.now(), vs, win, battle: def?.name ?? (mode ? 'Bug Buddies' : 'Training') }].slice(-8);
+  }
   let bossBeaten: string | null = null;
   if (win) {
     for (const id of sum.defeated) {
@@ -540,9 +615,12 @@ export function applyBattle(prev: BugSave, inp: BattleInput): { save: BugSave; r
   const levelUps: LevelUp[] = [];
   const xp = xpParts.reduce((a, p) => a + p.amount, 0);
   const levelTokens = addXp(s, inp.insect, xp, levelUps);
+  // a buddy fought too, so it learns just as much
+  const buddy = mode?.kind === 'buddies' ? mode.buddy : '';
+  if (buddy && buddy !== inp.insect) addXp(s, buddy, xp, levelUps);
   // the rest of the team trains along a little
   const teamXp = dummy ? 0 : Math.round(xp * 0.35);
-  if (teamXp > 0) for (const id of Object.keys(s.insects)) if (id !== inp.insect) addXp(s, id, teamXp, []);
+  if (teamXp > 0) for (const id of Object.keys(s.insects)) if (id !== inp.insect && id !== buddy) addXp(s, id, teamXp, []);
   s.trainerXp += xp;
   if (levelTokens) tokenParts.push({ label: 'Level up bonus', amount: levelTokens });
 
@@ -607,6 +685,8 @@ export function applyBattle(prev: BugSave, inp: BattleInput): { save: BugSave; r
       tierUp: tierAfter > tierBefore ? tierAfter : null,
       bossBeaten,
       teamXp,
+      mode,
+      newBest,
     },
   };
 }

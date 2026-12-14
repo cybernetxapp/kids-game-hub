@@ -19,7 +19,7 @@ describe('balance', () => {
   it('every campaign battle can be won by every class at the suggested level', () => {
     const problems: string[] = [];
     for (const b of BATTLES) {
-      const lvl = Math.min(30, recommendedLevel(b));
+      const lvl = recommendedLevel(b);
       for (const id of REPS) {
         let wins = 0;
         for (const seed of [11, 29, 47]) if (simulate(setupFor(b.id, id, lvl, { seed, skill: 0.55, tree: { ...TREE } })).win) wins++;
@@ -31,14 +31,14 @@ describe('balance', () => {
 
   it('Easy Mode makes even the final champion beatable by a beginner with any class', () => {
     for (const id of REPS) {
-      const r = simulate(setupFor('t6-6', id, 30, { seed: 5, skill: 0.25, easy: true, tree: { ...TREE } }));
+      const r = simulate(setupFor('t9-6', id, 40, { seed: 5, skill: 0.25, easy: true, tree: { ...TREE } }));
       expect(r.win, id).toBe(true);
     }
   }, 120_000);
 
   it('no class is overwhelmingly strong or unusable', () => {
     // average time to win a spread of ordinary battles, per class
-    const sample = ['t1-6', 't2-3', 't3-2', 't4-3', 't5-4', 't6-2'];
+    const sample = ['t1-6', 't2-3', 't3-2', 't4-3', 't5-4', 't6-2', 't7-3', 't8-4', 't9-4'];
     const times: Record<string, number> = {};
     const hp: Record<string, number> = {};
     for (const id of REPS) {
@@ -76,7 +76,7 @@ describe('balance', () => {
     let s = defaultSave();
     let n = 0;
     let losses = 0;
-    while (n < 90) {
+    while (n < 130) {
       const b = nextBattle(s);
       if (!b) break;
       const ins = s.insects[s.selected];
@@ -85,7 +85,7 @@ describe('balance', () => {
         battle.step();
         battle.events.length = 0;
       }
-      const summary = battle.result ?? { win: false, hpLeft: 0, stats: battle.stats, met: [...battle.met], defeated: [] };
+      const summary = battle.result ?? { win: false, hpLeft: 0, stats: battle.stats, met: [...battle.met], defeated: [], waves: 0 };
       const r = applyBattle(s, { id: `sim-${n}`, insect: s.selected, battle: b.id, foes: b.waves.flat(), waves: b.waves.length, summary })!;
       s = r.save;
       if (!summary.win) losses++;
@@ -94,13 +94,13 @@ describe('balance', () => {
       n++;
     }
     expect(nextBattle(s)).toBeNull();
-    expect(currentTier(s)).toBe(6);
-    expect(s.bosses).toHaveLength(5);
-    expect(Object.keys(s.insects).length).toBeGreaterThanOrEqual(15);
-    expect(s.insects[s.selected].level).toBeGreaterThanOrEqual(26);
-    // about 35 battles, with only a few retries needed
-    expect(n).toBeLessThan(60);
-    expect(losses).toBeLessThan(15);
+    expect(currentTier(s)).toBe(9);
+    expect(s.bosses).toHaveLength(8);
+    expect(Object.keys(s.insects).length).toBeGreaterThanOrEqual(21);
+    expect(s.insects[s.selected].level).toBeGreaterThanOrEqual(34);
+    // about 52 battles, with only a few retries needed
+    expect(n).toBeLessThan(80);
+    expect(losses).toBeLessThan(20);
     // plenty of tokens earned for cosmetics along the way
     expect(s.lifetimeTokens).toBeGreaterThan(4000);
   }, 300_000);

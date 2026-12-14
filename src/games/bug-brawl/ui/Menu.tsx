@@ -12,6 +12,7 @@ export function MainMenu({
   nickname,
   calm,
   onPlay,
+  onModes,
   onBugs,
   onTraining,
   onWardrobe,
@@ -24,6 +25,7 @@ export function MainMenu({
   nickname: string;
   calm: boolean;
   onPlay: () => void;
+  onModes: () => void;
   onBugs: () => void;
   onTraining: () => void;
   onWardrobe: () => void;
@@ -69,6 +71,7 @@ export function MainMenu({
           </button>
         </div>
         <div className="bb-menu__side">
+          <div className="bb-menu__play">
           <button type="button" className="bb-play" onClick={onPlay}>
             <Icon name="play" size={34} />
             <span>
@@ -76,6 +79,11 @@ export function MainMenu({
               <small>{next ? `Tier ${tier.tier}: ${tier.name}` : 'All champions beaten!'}</small>
             </span>
           </button>
+          <button type="button" className="bb-waysbtn" onClick={onModes}>
+            <Icon name="two" size={28} />
+            <span>Ways to Play</span>
+          </button>
+          </div>
           <div className="bb-menu__grid">
             <MenuTile icon="bug" label="My Bugs" note={`${owned}/${PLAYABLE.length}`} color={CLASSES.attacker.color} onClick={onBugs} badge={save.fresh.length > 0} />
             <MenuTile icon="training" label="Training" color={CLASSES.scout.color} onClick={onTraining} />

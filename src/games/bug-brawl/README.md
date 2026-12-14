@@ -1,7 +1,7 @@
 # Bug Brawl: Backyard Champions
 
 A real-time insect battle RPG. Children collect real insect species, level them up to 30,
-choose skills, dress them up and battle through a six-tier championship to the legendary
+choose skills, dress them up and battle through a nine-tier championship to the legendary
 Ancient Rhinoceros Beetle. Battles are cartoony: losers get dizzy and wander off, nothing is
 ever lost.
 
@@ -10,10 +10,10 @@ ever lost.
 | Path | What it is |
 | --- | --- |
 | `data/classes.ts` | The 6 combat classes: base stats, movement, basic/heavy attack, dodge, skill tree |
-| `data/species.ts` | Every insect (19 playable, 24 opponents, 5 champions): art params, facts, abilities, unlock rule |
+| `data/species.ts` | Every insect (25 playable, 35 opponents, 8 champions): art params, facts, abilities, unlock rule |
 | `data/abilities.ts` | All abilities as data (`kind` + numbers) |
 | `data/opponents.ts` | AI opponents: personality, abilities, champion phases |
-| `data/arenas.ts`, `data/campaign.ts` | 5 arenas with props, 6 tiers / 35 battles |
+| `data/arenas.ts`, `data/campaign.ts` | 8 arenas with props, 9 tiers / 52 battles |
 | `data/cosmetics.ts`, `data/achievements.ts` | 80+ cosmetics in 12 slots, 22 awards |
 | `engine/battle.ts` | Fixed-step (60 Hz) combat simulation, no drawing |
 | `engine/ai.ts` | Opponent brains (also plays the player in sims) |
@@ -53,3 +53,14 @@ power, and plays the whole championship from a fresh save.
 In the browser (dev only): `__bugBrawl.give(500)` adds tokens, `__bugBrawl.set({...})` patches
 the save, and during a battle `__bugBattle.battle.setAutoplay(true)` lets the AI play.
 Test saves live in localStorage under `kgh.progress.<profile>.bug-brawl`.
+
+## Ways to play
+
+Beside the championship there are four more games (`ui/Modes.tsx`, set up by `engine/modes.ts`):
+
+- **Bug Buddies**: `BattleSetup.buddy`. Two bugs, swapped with a button or when one is knocked out.
+- **Two Players**: `BattleSetup.rival`. Both at level 20 with strengths pulled together; `VERSUS_EDGE` in `engine/rules.ts` evens out the rest.
+- **Beanstalk Climb**: `BattleSetup.endless`. One wave per leaf, for ever. Best height in `save.climbBest`.
+- **Dung Ball Derby**: its own small engine, `engine/derby.ts`, drawn by `render/DerbyRunner.ts`.
+
+The newest bugs are drawn in `render/newInsects.ts` with shared brushes from `render/artKit.ts`.

@@ -1,5 +1,6 @@
 import { arenaById } from '../data/arenas';
 import { cosmeticById } from '../data/cosmetics';
+import { OPPONENT_BY_ID } from '../data/opponents';
 import type { Sound, Sfx } from '../audio/Sound';
 import { Battle, STEP, type BattleEvent, type BattleResultSummary, type BattleSetup, type Fighter, type Input } from '../engine/battle';
 
@@ -20,14 +21,45 @@ export interface HudState {
   dodge: number;
   fighting: boolean;
   charging: boolean;
+  /** Which insect these buttons belong to (changes when buddies swap). */
+  species: string;
+  /** Bug Buddies: 0 = ready to swap, 1 = just swapped; null when there's nobody to swap with. */
+  swap: number | null;
 }
 
 export interface RunnerCallbacks {
-  onHud(h: HudState): void;
+  /** `player` is 0, or 1 for the second child in a two-player match. */
+  onHud(h: HudState, player: number): void;
   onEnd(result: BattleResultSummary): void;
 }
 
-type Button = 'dodge' | 's1' | 's2' | 'def';
+export type Button = 'dodge' | 's1' | 's2' | 'def' | 'swap';
+
+/** One player's touch controls. */
+interface Pad {
+  stick: { x: number; y: number };
+  touchAttack: boolean;
+  /** A tap can press and release between two steps: remember it until a step sees it. */
+  attackTap: boolean;
+  tapSteps: number;
+  edges: Set<Button>;
+  held: Set<Button>;
+}
+const newPad = (): Pad => ({ stick: { x: 0, y: 0 }, touchAttack: false, attackTap: false, tapSteps: 0, edges: new Set(), held: new Set() });
+
+interface KeyMap {
+  left: string[];
+  right: string[];
+  up: string[];
+  down: string[];
+  attack: string[];
+  buttons: Record<string, Button>;
+}
+const KEYS_ONE: KeyMap[] = [{ left: ['arrowleft', 'a'], right: ['arrowright', 'd'], up: ['arrowup', 'w'], down: ['arrowdown', 's'], attack: [' '], buttons: { q: 's1', e: 's2', r: 'def', f: 'def', shift: 'dodge', c: 'swap' } }];
+const KEYS_TWO: KeyMap[] = [
+  { left: ['a'], right: ['d'], up: ['w'], down: ['s'], attack: [' '], buttons: { q: 's1', e: 's2', r: 'def', shift: 'dodge' } },
+  { left: ['arrowleft'], right: ['arrowright'], up: ['arrowup'], down: ['arrowdown'], attack: ['enter'], buttons: { i: 's1', o: 's2', p: 'def', l: 'dodge' } },
+];
 
 export class BattleRunner {
   readonly battle: Battle;
@@ -43,30 +75,26 @@ export class BattleRunner {
   private banner: Banner | null = null;
   private calm = false;
   private ended = false;
-  private hudKey = '';
+  private hudKeys = ['', ''];
   private hudT = 0;
   private trailT = 0;
   private keys = new Set<string>();
-  private stick = { x: 0, y: 0 };
-  private touchAttack = false;
-  /** A tap can press and release between two steps: remember it until a step sees it. */
-  private attackTap = false;
-  private edges = new Set<Button>();
+  private pads = [newPad(), newPad()];
   private lowHpWarned = false;
-  private tapSteps = 0;
 
   constructor(
     canvas: HTMLCanvasElement,
     setup: BattleSetup,
     private readonly sound: Sound,
     private readonly cb: RunnerCallbacks,
-    private readonly playerName: string,
+    private playerName: string,
+    private readonly names: { buddy?: string; rival?: string } = {},
   ) {
     this.battle = new Battle(setup);
     this.renderer = new Renderer(canvas);
     const a = arenaById(setup.arena);
     this.sound.setMusic('battle', a.music);
-    this.sound.setIntensity(setup.waves.some((w) => w.some((f) => f.opponent && /great-stag|garden-mantis|crimson-hornet|giant-dragonfly|ancient-rhino/.test(f.opponent))) ? 0.6 : 0.2);
+    this.sound.setIntensity(setup.waves.some((w) => w.some((f) => f.opponent && OPPONENT_BY_ID.get(f.opponent)?.phases)) ? 0.6 : 0.2);
     this.banner = { text: 'Ready?', color: '#FFFFFF', age: 0, life: 1.6, big: true };
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
@@ -108,61 +136,95 @@ export class BattleRunner {
 
   // ---- Input ---------------------------------------------------------------------------------
 
-  setStick(x: number, y: number) {
-    this.stick = { x, y };
+  setStick(x: number, y: number, player = 0) {
+    this.pads[player].stick = { x, y };
   }
 
-  setAttack(down: boolean) {
-    this.touchAttack = down;
-    if (down) this.attackTap = true;
+  setAttack(down: boolean, player = 0) {
+    const p = this.pads[player];
+    p.touchAttack = down;
+    if (down) p.attackTap = true;
   }
 
-  press(b: Button) {
-    this.edges.add(b);
+  press(b: Button, player = 0) {
+    this.pads[player].edges.add(b);
+    this.pads[player].held.add(b);
+  }
+
+  release(b: Button, player = 0) {
+    this.pads[player].held.delete(b);
+  }
+
+  private get keyMaps(): KeyMap[] {
+    return this.battle.rival ? KEYS_TWO : KEYS_ONE;
   }
 
   private onKeyDown = (e: KeyboardEvent) => {
     if (this.paused) return;
     const k = e.key.toLowerCase();
-    const map: Record<string, Button> = { q: 's1', e: 's2', r: 'def', f: 'def', shift: 'dodge' };
-    if (['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'w', 's', ' '].includes(k)) {
-      if (k === ' ' && e.target instanceof HTMLButtonElement) return;
-      e.preventDefault();
-      this.keys.add(k);
-      if (k === ' ' && !e.repeat) this.attackTap = true;
-      this.sound.unlock();
-    } else if (map[k]) {
-      e.preventDefault();
-      if (!e.repeat) this.edges.add(map[k]);
-      this.sound.unlock();
-    }
+    if (k === ' ' && e.target instanceof HTMLButtonElement) return;
+    this.keyMaps.forEach((m, i) => {
+      const pad = this.pads[i];
+      const btn = m.buttons[k];
+      if (m.attack.includes(k) || m.left.includes(k) || m.right.includes(k) || m.up.includes(k) || m.down.includes(k)) {
+        e.preventDefault();
+        this.keys.add(k);
+        if (m.attack.includes(k) && !e.repeat) pad.attackTap = true;
+        this.sound.unlock();
+      } else if (btn) {
+        e.preventDefault();
+        if (!e.repeat) this.press(btn, i);
+        this.sound.unlock();
+      }
+    });
   };
 
   private onKeyUp = (e: KeyboardEvent) => {
-    this.keys.delete(e.key.toLowerCase());
+    const k = e.key.toLowerCase();
+    this.keys.delete(k);
+    this.keyMaps.forEach((m, i) => m.buttons[k] && this.release(m.buttons[k], i));
   };
 
   private releaseAll = () => {
     this.keys.clear();
-    this.stick = { x: 0, y: 0 };
-    this.touchAttack = false;
+    for (const p of this.pads) {
+      p.stick = { x: 0, y: 0 };
+      p.touchAttack = false;
+      p.held.clear();
+    }
   };
 
-  private input(): Input {
-    const k = this.keys;
-    let mx = this.stick.x + (k.has('arrowright') || k.has('d') ? 1 : 0) - (k.has('arrowleft') || k.has('a') ? 1 : 0);
-    let my = this.stick.y + (k.has('arrowdown') || k.has('s') ? 1 : 0) - (k.has('arrowup') || k.has('w') ? 1 : 0);
-    mx = Math.max(-1, Math.min(1, mx));
-    my = Math.max(-1, Math.min(1, my));
+  private input(i: number): Input {
+    const m = this.keyMaps[i];
+    const p = this.pads[i];
+    const on = (list: string[]) => (list.some((k) => this.keys.has(k)) ? 1 : 0);
+    const clamp1 = (v: number) => Math.max(-1, Math.min(1, v));
     return {
-      mx,
-      my,
-      attack: this.touchAttack || k.has(' ') || this.attackTap,
-      dodge: this.edges.has('dodge'),
-      s1: this.edges.has('s1'),
-      s2: this.edges.has('s2'),
-      def: this.edges.has('def'),
+      mx: clamp1(p.stick.x + on(m.right) - on(m.left)),
+      my: clamp1(p.stick.y + on(m.down) - on(m.up)),
+      attack: p.touchAttack || on(m.attack) > 0 || p.attackTap,
+      dodge: p.edges.has('dodge'),
+      s1: p.edges.has('s1'),
+      s2: p.edges.has('s2'),
+      def: p.edges.has('def'),
+      hold1: p.held.has('s1'),
+      hold2: p.held.has('s2'),
+      holdDef: p.held.has('def'),
+      swap: p.edges.has('swap'),
     };
+  }
+
+  /** After each step: forget one-off presses, and keep a quick tap "down" for two steps so the battle sees a press, then a release. */
+  private settle(i: number) {
+    const p = this.pads[i];
+    p.edges.clear();
+    if (p.attackTap && !p.touchAttack && !this.keyMaps[i].attack.some((k) => this.keys.has(k))) {
+      p.tapSteps++;
+      if (p.tapSteps >= 2) {
+        p.attackTap = false;
+        p.tapSteps = 0;
+      }
+    } else if (!p.attackTap) p.tapSteps = 0;
   }
 
   // ---- Loop ----------------------------------------------------------------------------------
@@ -186,17 +248,9 @@ export class BattleRunner {
     this.acc += dt;
     let steps = 0;
     while (this.acc >= STEP && steps < 6) {
-      const inp = this.input();
-      this.battle.step(inp);
-      this.edges.clear();
-      // keep a tap "down" for two steps so the battle sees a press, then a release
-      if (this.attackTap && !this.touchAttack && !this.keys.has(' ')) {
-        this.tapSteps++;
-        if (this.tapSteps >= 2) {
-          this.attackTap = false;
-          this.tapSteps = 0;
-        }
-      } else if (!this.attackTap) this.tapSteps = 0;
+      this.battle.step(this.input(0), this.battle.rival ? this.input(1) : undefined);
+      this.settle(0);
+      this.settle(1);
       this.acc -= STEP;
       steps++;
       for (const ev of this.battle.events) this.handle(ev);
@@ -220,21 +274,23 @@ export class BattleRunner {
     this.hudT -= dt;
     if (this.hudT <= 0) {
       this.hudT = 0.08;
-      const f = b.player;
       const q = (v: number) => Math.round(v * 30) / 30;
-      const hud: HudState = {
-        s1: f.abilities.special1 ? q(b.cooldownFrac('special1')) : null,
-        s2: f.abilities.special2 ? q(b.cooldownFrac('special2')) : null,
-        def: f.abilities.defense ? q(b.cooldownFrac('defense')) : null,
-        dodge: q(b.cooldownFrac('dodge')),
-        fighting: b.phase === 'fight' && f.alive,
-        charging: f.action?.kind === 'charging',
-      };
-      const key = JSON.stringify(hud);
-      if (key !== this.hudKey) {
-        this.hudKey = key;
-        this.cb.onHud(hud);
-      }
+      (b.rival ? [b.player, b.rival] : [b.player]).forEach((f, i) => {
+        const hud: HudState = {
+          s1: f.abilities.special1 ? q(b.cooldownFrac('special1', f)) : null,
+          s2: f.abilities.special2 ? q(b.cooldownFrac('special2', f)) : null,
+          def: f.abilities.defense ? q(b.cooldownFrac('defense', f)) : null,
+          dodge: q(b.cooldownFrac('dodge', f)),
+          fighting: b.phase === 'fight' && f.alive,
+          charging: f.action?.kind === 'charging',
+          species: f.sp.id,
+          swap: i === 0 && b.bench && b.bench.hp > 0 ? q(Math.min(1, b.swapCd / 4)) : null,
+        };
+        const key = JSON.stringify(hud);
+        if (key === this.hudKeys[i]) return;
+        this.hudKeys[i] = key;
+        this.cb.onHud(hud, i);
+      });
     }
     if (b.phase === 'end' && b.result && !this.ended && b.phaseT > 2.6) {
       this.ended = true;
@@ -243,7 +299,7 @@ export class BattleRunner {
   }
 
   render(dt: number) {
-    this.renderer.draw({ battle: this.battle, t: this.time, shake: this.shake, calm: this.calm, banner: this.banner, particles: this.particles, playerName: this.playerName }, dt);
+    this.renderer.draw({ battle: this.battle, t: this.time, shake: this.shake, calm: this.calm, banner: this.banner, particles: this.particles, playerName: this.playerName, rivalName: this.names.rival }, dt);
   }
 
   private say(text: string, color = '#FFFFFF', life = 1.3, big = false, sub?: string) {
@@ -305,7 +361,7 @@ export class BattleRunner {
       case 'hit': {
         const tgt = this.fighter(ev.target);
         const src = this.fighter(ev.source);
-        const fromPlayerSide = ev.side === 1;
+        const fromPlayerSide = ev.side === 1 || !!b.rival;
         const hitsLook = src?.isPlayer ? cosmeticById(src.look.hits) : undefined;
         const col = hitsLook ? hitsLook.colors[Math.floor(Math.random() * hitsLook.colors.length)] : fromPlayerSide ? ev.color : '#FFFFFF';
         const z = ev.z * 0.6;
@@ -346,7 +402,7 @@ export class BattleRunner {
       case 'windup': {
         const f = this.fighter(ev.source);
         if (!f) break;
-        if (ev.side === 1 && !f.isHelper) this.sfx('warn');
+        if (f.foe && !f.isHelper) this.sfx('warn');
         if (f.isPlayer) {
           P.text(f.x, f.y, f.height + f.size * 1.4 + 0.6, ev.ability.name, '#FFFFFF', 15, 1.0);
           if (ev.ability.kind === 'charge' || ev.ability.kind === 'dash') this.sfx('charge');
@@ -385,6 +441,9 @@ export class BattleRunner {
             break;
           case 'trap':
             this.sfx('trap');
+            break;
+          case 'song':
+            this.sfx('charge');
             break;
         }
         break;
@@ -489,8 +548,33 @@ export class BattleRunner {
           if (f) P.ring(f.x, f.y, 0.1, 4, '#FF8A5A', 0.8, 8);
         }
         break;
+      case 'swap': {
+        const f = this.fighter(ev.source);
+        const was = this.playerName;
+        this.playerName = this.names.buddy ?? was;
+        this.names.buddy = was;
+        if (f) P.ring(f.x, f.y, 0.1, 1.6, '#FFE45A', 0.45, 5);
+        this.say(ev.forced ? 'Buddy to the rescue!' : 'Swap!', '#FFE45A', 1, ev.forced);
+        this.sfx('summon');
+        this.lowHpWarned = false;
+        break;
+      }
+      case 'decoy':
+        P.burst(ev.x, ev.y, 1, 16, '#FFE98A', 4, 'star', 5, 0.8);
+        this.sfx('pollen');
+        break;
+      case 'vanish':
+        P.puff(ev.x, ev.y, 0.4, 7, 'rgba(200,220,150,0.8)', 10, 0.6);
+        P.text(ev.x, ev.y, 2.4, 'Where did it go?', '#D8F0A0', 15, 1.1);
+        this.sfx('dodge', 0.7);
+        break;
+      case 'dig':
+        P.burst(ev.x, ev.y, 0.1, ev.up ? 18 : 12, '#8A5A2E', ev.up ? 6 : 4, 'dot', 4, 0.7);
+        P.puff(ev.x, ev.y, 0, 8, '#A8784A', 12, 0.6);
+        this.sfx(ev.up ? 'bounce' : 'land');
+        break;
       case 'wave':
-        this.say(`Round ${ev.n}!`, '#FFE04A', 1.6, true);
+        this.say(b.setup.endless ? `Leaf ${ev.n}!` : `Round ${ev.n}!`, '#FFE04A', b.setup.endless ? 1 : 1.6, true);
         this.sfx('fight');
         break;
       case 'fight':
@@ -498,7 +582,15 @@ export class BattleRunner {
         this.sfx('fight');
         break;
       case 'end':
-        if (ev.win) {
+        if (b.rival) {
+          this.say(ev.win ? 'Player 1 wins!' : 'Player 2 wins!', ev.win ? '#7FD6FF' : '#FF9CC8', 2.6, true, 'Great match, both of you!');
+          this.sfx('victory');
+          const w = ev.win ? b.player : b.rival;
+          P.confetti(w.x, w.y, 2.5, 40);
+        } else if (b.setup.endless) {
+          this.say(`You reached leaf ${b.wave + 1}!`, '#FFE04A', 2.6, true, 'What a climb!');
+          this.sfx('victory');
+        } else if (ev.win) {
           this.say('Victory!', '#FFE04A', 2.6, true);
           this.sfx('victory');
           P.confetti(pl.x, pl.y, 2.5, 40);

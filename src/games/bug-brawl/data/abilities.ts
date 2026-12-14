@@ -21,7 +21,11 @@ export type AbilityKind =
   | 'summon' // call helper bugs
   | 'trap' // place a trap at the opponent's feet
   | 'counter' // a stance: if hit, dodge it and strike back
-  | 'dash'; // dash through the opponent
+  | 'dash' // dash through the opponent
+  | 'decoy' // leave a copy of yourself behind and slip away
+  | 'hide' // vanish while you stand still; your next hit is a surprise
+  | 'song' // hold the button to build up a blast of sound
+  | 'burrow'; // dig underground and pop up under the opponent
 
 export type FxStyle =
   | 'horn'
@@ -48,7 +52,13 @@ export type FxStyle =
   | 'shell'
   | 'flash'
   | 'glow'
-  | 'stink';
+  | 'stink'
+  | 'wave'
+  | 'sandpit'
+  | 'snake'
+  | 'moon'
+  | 'scales'
+  | 'song';
 
 export interface AbilityDef {
   id: string;
@@ -97,6 +107,12 @@ export interface AbilityDef {
   atTarget?: boolean;
   /** Projectile leaves a little cloud where it lands. */
   splash?: boolean;
+  /** Projectile is a wave rolling along the arena, this far to each side (dodge, jump or step aside). */
+  wide?: number;
+  /** Projectile steers towards the opponent (how strongly). */
+  homing?: number;
+  /** Cloud drags opponents on the ground towards its middle (units per second). */
+  pull?: number;
 }
 
 const A = (a: AbilityDef) => a;
@@ -165,6 +181,26 @@ export const ABILITIES: AbilityDef[] = [
   A({ id: 'smoke-screen', name: 'Smoke Screen', description: 'Puff out a smelly cloud. Opponents inside can\'t aim, and you zoom away.', icon: 'smoke', kind: 'cloud', fx: 'smoke', cooldown: 11, windup: 0.15, power: 0.3, radius: 2.6, duration: 5, slow: 0.25, blind: true, buff: { speed: 1.4 } }),
   A({ id: 'spin-burst', name: 'Spin Burst', description: 'Whirl round and round, firing bubbles in every direction.', icon: 'spin', kind: 'projectile', fx: 'ripple', cooldown: 10, windup: 0.4, power: 1.15, range: 7, count: 8, spread: Math.PI * 2, speed: 9, size: 0.3, knock: 4, stun: 0.3 }),
 
+  // ---- Butterfly, moth, stick insect, pond skater, cicada, mole cricket --------------------
+  A({ id: 'rainbow-scales', name: 'Rainbow Scales', description: 'Shake your wings and send five glittering scales fluttering at the opponent.', icon: 'sparkle', kind: 'projectile', fx: 'scales', cooldown: 5, windup: 0.2, power: 0.82, range: 8, count: 5, spread: 0.55, speed: 10, size: 0.28, knock: 2, stun: 0.2, homing: 5 }),
+  A({ id: 'wing-decoy', name: 'Wing Decoy', description: 'Leave a wing-shaped decoy behind and flutter out of danger. Opponents chase the decoy!', icon: 'wing', kind: 'decoy', fx: 'scales', cooldown: 12, windup: 0.05, duration: 5, helperHp: 0.22, buff: { speed: 1.35 } }),
+  A({ id: 'flutter-ring', name: 'Flutter Ring', description: 'Twirl round and burst into a ring of shining scales.', icon: 'ring', kind: 'projectile', fx: 'scales', cooldown: 10, windup: 0.35, power: 1.2, range: 6.5, count: 10, spread: Math.PI * 2, speed: 9, size: 0.3, knock: 4, stun: 0.3 }),
+  A({ id: 'moonlight-swirl', name: 'Moonlight Swirl', description: 'Fill the air with swirling moonlight. Opponents inside keep missing, and you feel better.', icon: 'moon', kind: 'cloud', fx: 'moon', cooldown: 10, windup: 0.3, power: 1.0, radius: 2.5, duration: 3.6, slow: 0.25, blind: true, heal: 0.006 }),
+  A({ id: 'moon-veil', name: 'Moon Veil', description: 'Fold your pale green wings into a glowing shield.', icon: 'shield', kind: 'shield', fx: 'moon', cooldown: 13, windup: 0.15, shield: 0.2, duration: 8, team: true }),
+  A({ id: 'lullaby-dust', name: 'Lullaby Dust', description: 'Sprinkle sleepy moon dust on the opponent. They go slow and dizzy.', icon: 'glow', kind: 'projectile', fx: 'moon', cooldown: 11, windup: 0.35, power: 2.6, range: 8, count: 1, speed: 8, size: 0.55, knock: 3, stun: 1.0, splash: true, radius: 1.6, slow: 0.45, duration: 3, homing: 6 }),
+  A({ id: 'twig-poke', name: 'Twig Poke', description: 'Three pokes with your super-long arms, from further away than anyone.', icon: 'sting', kind: 'flurry', fx: 'leaf', cooldown: 6, windup: 0.2, power: 1.45, count: 3, range: 3.1, knock: 5, stun: 0.6 }),
+  A({ id: 'vanish', name: 'Just a Twig', description: 'Stand still and you vanish! Opponents forget where you are, and your next hit is a super strike.', icon: 'leaf', kind: 'hide', fx: 'leaf', cooldown: 11, windup: 0.05, duration: 5 }),
+  A({ id: 'branch-sweep', name: 'Branch Sweep', description: 'Swing your whole long body round like a branch in the wind.', icon: 'spin', kind: 'slam', fx: 'leaf', cooldown: 10, windup: 0.4, power: 3.1, radius: 3.3, knock: 7, stun: 0.8 }),
+  A({ id: 'ripple-trip', name: 'Ripple Trip', description: 'Tap the water and send out a ripple that trips up anyone in its way.', icon: 'ring', kind: 'projectile', fx: 'wave', cooldown: 6, windup: 0.2, power: 2.0, range: 10, count: 1, speed: 11, size: 0.5, wide: 1.2, knock: 4, stun: 0.9 }),
+  A({ id: 'surface-skim', name: 'Surface Skim', description: 'Glide like you are on ice! Super fast, and nothing can push you about.', icon: 'dash', kind: 'buff', fx: 'ripple', cooldown: 13, windup: 0.1, duration: 5, buff: { speed: 1.55, atkSpeed: 1.25, def: 1.3 }, armor: true }),
+  A({ id: 'skate-dash', name: 'Figure of Eight', description: 'Skate straight through the opponent, loop round and do it again.', icon: 'spin', kind: 'dash', fx: 'ripple', cooldown: 9.5, windup: 0.2, power: 2.3, range: 5.5, count: 2, knock: 3, stun: 0.4 }),
+  A({ id: 'summer-song', name: 'Summer Song', description: 'HOLD the button to build up your song, then let go to blast out a wave of sound!', icon: 'music', kind: 'song', fx: 'song', cooldown: 7, windup: 0.1, duration: 1.5, power: 3.7, radius: 4.4, knock: 9, stun: 1.2, armor: true }),
+  A({ id: 'old-skin', name: 'Old Skin', description: 'Wriggle out of your old skin, just like a real cicada. It soaks up the next hits.', icon: 'shell', kind: 'shield', fx: 'leaf', cooldown: 13, windup: 0.15, shield: 0.28, duration: 7, buff: { speed: 1.2 } }),
+  A({ id: 'cicada-chorus', name: 'Cicada Chorus', description: 'Call two little cicadas to sing along. Everyone gets faster and stronger!', icon: 'music', kind: 'summon', fx: 'song', cooldown: 14, windup: 0.4, count: 2, duration: 13, helperHp: 0.13, helperAtk: 0.42, buff: { atk: 1.25, atkSpeed: 1.3 }, team: true }),
+  A({ id: 'burrow-bop', name: 'Burrow Bop', description: 'Dive underground and pop up right under the opponent. Boing!', icon: 'dig', kind: 'burrow', fx: 'mud', cooldown: 7, windup: 0.2, duration: 1.0, power: 2.9, radius: 1.7, knock: 7, stun: 0.9 }),
+  A({ id: 'mud-armour', name: 'Mud Armour', description: 'Pack soil all over yourself. A thick shield, and nobody can push you.', icon: 'armor', kind: 'shield', fx: 'mud', cooldown: 14, windup: 0.15, shield: 0.3, duration: 7, armor: true }),
+  A({ id: 'tunnel-quake', name: 'Tunnel Collapse', description: 'Thump the ground with your shovel hands until it caves in all around you.', icon: 'tremor', kind: 'slam', fx: 'mud', cooldown: 11, windup: 0.5, power: 3.1, radius: 3.2, knock: 6, stun: 1.1 }),
+
   // ---- Opponent-only abilities -----------------------------------------------------------
   A({ id: 'stink-puff', name: 'Stink Puff', description: 'A smelly (but harmless) cloud that slows you down.', icon: 'smoke', kind: 'cloud', fx: 'stink', cooldown: 8, windup: 0.5, power: 0.5, radius: 1.8, duration: 4, slow: 0.35, atTarget: true, range: 6 }),
   A({ id: 'spot-shell', name: 'Spotty Shell', description: 'Tuck into a round shell and wait.', icon: 'shell', kind: 'shield', fx: 'shell', cooldown: 12, windup: 0.3, shield: 0.2, duration: 5, armor: true }),
@@ -184,6 +220,19 @@ export const ABILITIES: AbilityDef[] = [
   A({ id: 'ancient-quake', name: 'Ancient Quake', description: 'An earth-shaking stomp across the whole hollow.', icon: 'tremor', kind: 'slam', fx: 'horn', cooldown: 10, windup: 1.0, power: 2.7, radius: 4.0, knock: 9, stun: 1.0 }),
   A({ id: 'ancient-charge', name: 'Ancient Charge', description: 'A thundering horn charge.', icon: 'horn', kind: 'charge', fx: 'horn', cooldown: 6, windup: 0.9, power: 3.0, range: 12, knock: 12, stun: 0.9, armor: true }),
   A({ id: 'boss-guard', name: 'Champion Guard', description: 'A tough champion shield.', icon: 'shell', kind: 'shield', fx: 'shell', cooldown: 16, windup: 0.5, shield: 0.12, duration: 6, armor: true }),
+  A({ id: 'rolling-wave', name: 'Rolling Wave', description: 'A wave rolls across the lily pad.', icon: 'wave', kind: 'projectile', fx: 'wave', cooldown: 6, windup: 0.8, power: 2.1, range: 21, count: 1, speed: 7.5, size: 0.6, wide: 1.35, knock: 8, stun: 0.5 }),
+  A({ id: 'double-wave', name: 'Big Splash', description: 'Two waves, one after the other.', icon: 'wave', kind: 'projectile', fx: 'wave', cooldown: 8, windup: 0.9, power: 2.0, range: 21, count: 2, speed: 8, size: 0.6, wide: 1.35, knock: 8, stun: 0.5 }),
+  A({ id: 'water-grab', name: 'Water Grab', description: 'Rushes in with grabbing front legs.', icon: 'jaw', kind: 'charge', fx: 'ripple', cooldown: 7, windup: 0.8, power: 2.8, range: 8, knock: 9, stun: 0.8, armor: true }),
+  A({ id: 'belly-flop', name: 'Belly Flop', description: 'A giant leap and a giant splash.', icon: 'dive', kind: 'leap', fx: 'ripple', cooldown: 8, windup: 0.9, power: 2.9, range: 12, radius: 2.3, knock: 8, stun: 0.8 }),
+  A({ id: 'sand-pit', name: 'Sliding Sand', description: 'Opens a sand pit that pulls you in.', icon: 'sand', kind: 'cloud', fx: 'sandpit', cooldown: 9, windup: 0.9, power: 1.1, radius: 2.0, duration: 7, pull: 2.1, atTarget: true, range: 14, count: 1 }),
+  A({ id: 'sand-pits', name: 'Sand Trap Maze', description: 'Opens three sand pits at once.', icon: 'sand', kind: 'cloud', fx: 'sandpit', cooldown: 11, windup: 1.0, power: 1.1, radius: 1.75, duration: 7, pull: 2.1, atTarget: true, range: 14, count: 3 }),
+  A({ id: 'sand-shower', name: 'Sand Shower', description: 'Flicks a shower of sand, just like a real antlion.', icon: 'sand', kind: 'projectile', fx: 'sand', cooldown: 6, windup: 0.6, power: 1.2, range: 11, count: 6, spread: 0.8, speed: 10, size: 0.28, knock: 3, stun: 0.2 }),
+  A({ id: 'giant-chomp', name: 'Giant Chomp', description: 'A lunge with enormous curved jaws.', icon: 'jaw', kind: 'charge', fx: 'jaw', cooldown: 6.5, windup: 0.8, power: 3.0, range: 7, knock: 9, stun: 0.9, armor: true }),
+  A({ id: 'snake-surprise', name: 'Snake Surprise', description: 'Are those snakes? No, they are wingtips!', icon: 'snake', kind: 'projectile', fx: 'snake', cooldown: 8, windup: 1.0, power: 2.1, range: 13, count: 2, spread: 1.5, speed: 8, size: 0.55, knock: 6, stun: 0.7, homing: 9 }),
+  A({ id: 'snake-startle', name: 'Snake Startle', description: 'Looks like a snake. Attack it and get a big surprise.', icon: 'eye', kind: 'counter', fx: 'snake', cooldown: 11, windup: 0.5, power: 2.1, duration: 2.0, knock: 8, stun: 1.0 }),
+  A({ id: 'moth-gale', name: 'Moth Gale', description: 'Enormous wings beat up a storm.', icon: 'gust', kind: 'projectile', fx: 'wind', cooldown: 8, windup: 0.8, power: 1.7, range: 14, count: 3, spread: 0.6, speed: 9, size: 1.2, knock: 10, stun: 0.5 }),
+  A({ id: 'dream-dust', name: 'Dream Dust', description: 'A cloud of moon dust that makes you miss.', icon: 'moon', kind: 'cloud', fx: 'moon', cooldown: 10, windup: 0.8, power: 0.9, radius: 2.3, duration: 5, slow: 0.35, blind: true, atTarget: true, range: 12 }),
+  A({ id: 'wing-slam', name: 'Night Dive', description: 'Drops out of the dark.', icon: 'dive', kind: 'leap', fx: 'moon', cooldown: 7.5, windup: 0.85, power: 2.9, range: 12, radius: 2.1, knock: 8, stun: 0.8 }),
   A({ id: 'army-call', name: 'March!', description: 'Calls a column of soldier ants.', icon: 'ants', kind: 'summon', fx: 'ants', cooldown: 13, windup: 0.8, count: 2, duration: 14, helperHp: 0.12, helperAtk: 0.35 }),
   A({ id: 'wasp-call', name: 'Wasp Call', description: 'Calls two wasp friends.', icon: 'sting', kind: 'summon', fx: 'sting', cooldown: 14, windup: 0.9, count: 2, duration: 12, helperHp: 0.07, helperAtk: 0.3 }),
   A({ id: 'nectar-sip', name: 'Nectar Sip', description: 'Heals itself.', icon: 'nectar', kind: 'heal', fx: 'nectar', cooldown: 14, windup: 0.6, heal: 0.18, duration: 3 }),

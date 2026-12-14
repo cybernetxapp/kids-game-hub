@@ -6,14 +6,18 @@ import type { CosmeticSlot } from './data/cosmetics';
 import { opponentById } from './data/opponents';
 import { SPECIES_BY_ID } from './data/species';
 import type { BattleResultSummary, BattleSetup } from './engine/battle';
+import type { DerbyResult, DerbySetup } from './engine/derby';
+import { buddySetup, climbSetup, derbySetup, noBattle, versusSetup } from './engine/modes';
 import { applyBattle, buy, chooseSkill, equip, loadSave, markSeen, resetSkills, select, writeSave, type BattleInput, type BugSave, type Reward } from './progress/save';
 import { AwardsScreen, HowToPlay, SettingsScreen } from './ui/Settings';
 import { BattleScreen } from './ui/BattleScreen';
 import { BookScreen } from './ui/Book';
 import { BugDetail, BugsScreen } from './ui/Bugs';
+import { DerbyScreen } from './ui/DerbyScreen';
 import { MainMenu } from './ui/Menu';
+import { ModesScreen, type ModeId, type ModePick } from './ui/Modes';
 import { MapScreen } from './ui/Map';
-import { ResultsScreen } from './ui/Results';
+import { ResultsScreen, type Outcome } from './ui/Results';
 import { TrainingScreen, type TrainingPick } from './ui/Training';
 import { WardrobeScreen } from './ui/Wardrobe';
 
@@ -25,13 +29,16 @@ import { WardrobeScreen } from './ui/Wardrobe';
  * saved per child through the hub after every reward, purchase or change.
  */
 
-type ScreenId = 'menu' | 'map' | 'bugs' | 'bug' | 'wardrobe' | 'book' | 'training' | 'battle' | 'results' | 'settings' | 'awards';
+type ScreenId = 'menu' | 'modes' | 'derby' | 'map' | 'bugs' | 'bug' | 'wardrobe' | 'book' | 'training' | 'battle' | 'results' | 'settings' | 'awards';
 
 interface PendingBattle {
   setup: BattleSetup;
   meta: Omit<BattleInput, 'summary' | 'id'>;
   def: BattleDef | null;
   training: TrainingPick | null;
+  /** One of the other ways to play. */
+  pick?: ModePick;
+  names?: { buddy?: string; rival?: string };
 }
 
 export function BugBrawl({ sdk }: GameProps) {
@@ -42,7 +49,9 @@ export function BugBrawl({ sdk }: GameProps) {
   const [wardrobeTab, setWardrobeTab] = useState<'wardrobe' | 'shop'>('wardrobe');
   const [bookFocus, setBookFocus] = useState<string | null>(null);
   const [battle, setBattle] = useState<PendingBattle | null>(null);
-  const [result, setResult] = useState<{ reward: Reward; battle: PendingBattle } | null>(null);
+  const [race, setRace] = useState<{ setup: DerbySetup; pick: ModePick } | null>(null);
+  const [modeOpen, setModeOpen] = useState<ModeId | null>(null);
+  const [result, setResult] = useState<{ reward: Reward; battle: PendingBattle; outcome?: Outcome } | null>(null);
   const [howTo, setHowTo] = useState(false);
   const [hub, setHub] = useState(sdk.settings.get);
   const [paused, setPaused] = useState(sdk.lifecycle.isPaused());
@@ -130,15 +139,77 @@ export function BugBrawl({ sdk }: GameProps) {
     [sound, tap],
   );
 
+  const startMode = useCallback(
+    (pick: ModePick) => {
+      const s = saveRef.current;
+      const seed = (Math.random() * 1e9) >>> 0;
+      battleSeq.current++;
+      setResult(null);
+      sound.unlock();
+      tap();
+      if (pick.mode === 'derby') {
+        setRace({ setup: derbySetup(s, pick.track, seed), pick });
+        setScreen('derby');
+        return;
+      }
+      let setup: BattleSetup;
+      let names: PendingBattle['names'];
+      let insect = s.selected;
+      if (pick.mode === 'buddies') {
+        if (!s.insects[pick.buddy] || pick.buddy === s.selected) return;
+        commit({ ...s, buddy: pick.buddy });
+        setup = buddySetup(s, pick.buddy, seed);
+        names = { buddy: shortName(pick.buddy) };
+      } else if (pick.mode === 'versus') {
+        setup = versusSetup(s, pick.one, pick.two, pick.arena, seed);
+        names = { rival: shortName(pick.two) };
+        if (s.insects[pick.one]) insect = pick.one;
+      } else setup = climbSetup(s, seed);
+      const foes = setup.waves.flat().map((f) => ({ opp: f.opponent!, level: f.level }));
+      const meta: PendingBattle['meta'] = { insect, battle: null, foes, waves: Math.max(1, setup.waves.length) };
+      if (pick.mode === 'buddies') meta.mode = { kind: 'buddies', buddy: pick.buddy };
+      setBattle({ setup, meta, def: null, training: null, pick, names });
+      setScreen('battle');
+      if (!s.tutorialDone) setHowTo(true);
+    },
+    [commit, sound, tap],
+  );
+
+  const newId = () => `${Date.now().toString(36)}-${battleSeq.current}`;
+
+  const onRaceEnd = useCallback(
+    (rows: DerbyResult[]) => {
+      if (!race) return;
+      const s = saveRef.current;
+      const place = rows.findIndex((r) => r.racer.isPlayer) + 1;
+      const meta: PendingBattle['meta'] = { insect: s.selected, battle: null, foes: [], waves: 1, mode: { kind: 'derby', track: race.setup.track, place, score: rows[place - 1].score } };
+      const applied = applyBattle(s, { ...meta, id: newId(), summary: noBattle(place === 1) });
+      if (!applied) return;
+      commit(applied.save);
+      const outcome: Outcome = {
+        title: ['You win the derby!', 'Second place!', 'Third place!', 'Great rolling!'][place - 1],
+        line: '',
+        mode: 'Dung Ball Derby',
+        again: 'Race again',
+        table: rows.map((r) => ({ name: r.racer.isPlayer ? 'You' : r.racer.name, you: r.racer.isPlayer, size: r.size, bonus: r.bonus, score: r.score })),
+      };
+      setResult({ reward: applied.reward, battle: { setup: { arena: race.setup.track, player: { species: s.selected, level: 1 }, waves: [], easy: false, seed: 0 }, meta, def: null, training: null, pick: race.pick }, outcome });
+      setScreen('results');
+    },
+    [race, commit],
+  );
+
   const onBattleEnd = useCallback(
     (summary: BattleResultSummary) => {
       const b = battle;
       if (!b) return;
-      const id = `${Date.now().toString(36)}-${battleSeq.current}`;
-      const applied = applyBattle(saveRef.current, { ...b.meta, id, summary });
+      const meta = { ...b.meta };
+      if (b.pick?.mode === 'versus') meta.mode = { kind: 'versus', rival: b.pick.two };
+      if (b.pick?.mode === 'climb') meta.mode = { kind: 'climb', leaf: summary.waves };
+      const applied = applyBattle(saveRef.current, { ...meta, id: newId(), summary: b.pick?.mode === 'versus' ? noBattle(true) : summary });
       if (!applied) return;
       commit(applied.save);
-      setResult({ reward: applied.reward, battle: b });
+      setResult({ reward: applied.reward, battle: { ...b, meta }, outcome: b.pick && outcomeOf(b.pick, summary) });
       setScreen('results');
     },
     [battle, commit],
@@ -147,7 +218,7 @@ export function BugBrawl({ sdk }: GameProps) {
   const leaveBattle = useCallback(() => {
     tap();
     setBattle(null);
-    setScreen(battle?.def ? 'map' : 'training');
+    setScreen(battle?.pick ? 'modes' : battle?.def ? 'map' : 'training');
   }, [battle, tap]);
 
   // ---- Collection, wardrobe, shop ---------------------------------------------------------------
@@ -195,13 +266,17 @@ export function BugBrawl({ sdk }: GameProps) {
 
   return (
     <div className="bug-brawl" data-screen={screen} data-calm={calm ? 'true' : undefined} onPointerDownCapture={() => sound.unlock()} onContextMenu={(e) => e.preventDefault()}>
-      {screen !== 'battle' && <MenuBackdrop calm={calm} />}
+      {screen !== 'battle' && screen !== 'derby' && <MenuBackdrop calm={calm} />}
       {screen === 'menu' && (
         <MainMenu
           save={s}
           nickname={sdk.player.nickname}
           calm={calm}
           onPlay={() => go('map')}
+          onModes={() => {
+            setModeOpen(null);
+            go('modes');
+          }}
           onBugs={() => go('bugs')}
           onTraining={() => go('training')}
           onWardrobe={() => {
@@ -218,6 +293,32 @@ export function BugBrawl({ sdk }: GameProps) {
           }}
           onSettings={() => go('settings')}
           onAwards={() => go('awards')}
+        />
+      )}
+      {screen === 'modes' && (
+        <ModesScreen
+          save={s}
+          open={modeOpen}
+          onOpen={(m) => {
+            tap();
+            setModeOpen(m);
+          }}
+          onBack={() => go('menu')}
+          onStart={startMode}
+          onChangeBug={() => go('bugs')}
+        />
+      )}
+      {screen === 'derby' && race && (
+        <DerbyScreen
+          key={battleSeq.current}
+          setup={race.setup}
+          look={s.insects[race.setup.player]?.look}
+          sound={sound}
+          paused={paused}
+          calm={calm}
+          onEnd={onRaceEnd}
+          onLeave={() => go('modes')}
+          onError={(e) => sdk.reportError(e)}
         />
       )}
       {screen === 'map' && <MapScreen save={s} onBack={() => go('menu')} onFight={(b) => startBattle(b, null)} onChangeBug={() => go('bugs')} />}
@@ -274,9 +375,10 @@ export function BugBrawl({ sdk }: GameProps) {
           sound={sound}
           paused={paused || howTo}
           calm={calm}
-          playerName={sdk.player.nickname ? `${sdk.player.nickname}'s ${shortName(battle.setup.player.species)}` : shortName(battle.setup.player.species)}
-          hint={battle.def?.hint}
-          title={battle.def?.name ?? 'Training'}
+          names={battle.names}
+          playerName={sdk.player.nickname && battle.pick?.mode !== 'versus' ? `${sdk.player.nickname}'s ${shortName(battle.setup.player.species)}` : shortName(battle.setup.player.species)}
+          hint={battle.pick ? HINTS[battle.pick.mode] : battle.def?.hint}
+          title={battle.pick ? TITLES[battle.pick.mode] : battle.def?.name ?? 'Training'}
           onEnd={onBattleEnd}
           onLeave={leaveBattle}
           onError={(e) => sdk.reportError(e)}
@@ -289,12 +391,13 @@ export function BugBrawl({ sdk }: GameProps) {
           insect={result.battle.meta.insect}
           def={result.battle.def}
           foes={result.battle.meta.foes}
+          outcome={result.outcome}
           calm={calm}
           sfx={sfx}
           onNext={(b) => startBattle(b, null)}
-          onRetry={() => startBattle(result.battle.def, result.battle.training, result.battle.meta.easier)}
+          onRetry={() => result.battle.pick ? startMode(result.battle.pick) : startBattle(result.battle.def, result.battle.training, result.battle.meta.easier)}
           onEasier={() => startBattle(result.battle.def, result.battle.training, true)}
-          onMap={() => go(result.battle.def ? 'map' : 'training')}
+          onMap={() => go(result.battle.pick ? 'modes' : result.battle.def ? 'map' : 'training')}
           onMenu={() => go('menu')}
           onTryBug={(id) => {
             commit(markSeen(select(saveRef.current, id), id));
@@ -318,6 +421,21 @@ export function BugBrawl({ sdk }: GameProps) {
       )}
     </div>
   );
+}
+
+const TITLES = { buddies: 'Bug Buddies', versus: 'Two Players', climb: 'Beanstalk Climb', derby: 'Dung Ball Derby' };
+const HINTS: Record<ModePick['mode'], string | undefined> = {
+  buddies: 'Tap Swap any time to change bugs!',
+  versus: undefined,
+  climb: 'One quick fight on each leaf, then up you go. How high can you get?',
+  derby: undefined,
+};
+
+/** How a match, climb or buddy battle went, in friendly words. */
+function outcomeOf(pick: ModePick, sum: BattleResultSummary): Outcome {
+  if (pick.mode === 'versus') return { title: `Player ${sum.win ? 1 : 2} wins!`, kind: 'Great match, both of you!', line: `${shortName(pick.one)} and ${shortName(pick.two)} had a brilliant match.`, mode: 'Two Players:', species: sum.win ? pick.one : pick.two, again: 'Play again' };
+  if (pick.mode === 'climb') return { title: `Leaf ${sum.waves}!`, kind: sum.waves > 1 ? `You climbed past ${sum.waves - 1} ${sum.waves === 2 ? 'leaf' : 'leaves'}.` : 'Every climb starts with the first leaf.', line: 'Your bug slid all the way down for a rest. Wheee!', mode: 'Beanstalk Climb:', again: 'Climb again' };
+  return { title: sum.win ? 'Great teamwork!' : 'Nice try, buddies!', kind: sum.win ? undefined : 'Both bugs are having a rest. You still earned XP!', line: pick.mode === 'buddies' ? `Your ${shortName(pick.buddy)} earned XP too.` : '', mode: 'Bug Buddies:', again: sum.win ? 'Play again' : 'Try again' };
 }
 
 function shortName(species: string) {

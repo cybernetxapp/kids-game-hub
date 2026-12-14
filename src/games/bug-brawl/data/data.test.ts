@@ -7,7 +7,7 @@ import { COSMETICS, SLOTS } from './cosmetics';
 import { OPPONENTS, OPPONENT_BY_ID } from './opponents';
 import { PLAYABLE, SPECIES, SPECIES_BY_ID } from './species';
 
-const INSECT_ORDERS = ['Coleoptera', 'Mantodea', 'Odonata', 'Hymenoptera', 'Orthoptera', 'Hemiptera'];
+const INSECT_ORDERS = ['Coleoptera', 'Mantodea', 'Odonata', 'Hymenoptera', 'Orthoptera', 'Hemiptera', 'Lepidoptera', 'Phasmatodea', 'Neuroptera'];
 
 describe('Bug Brawl content', () => {
   it('has at least six combat classes that play differently', () => {
@@ -31,7 +31,7 @@ describe('Bug Brawl content', () => {
     for (const c of CLASS_IDS) expect(PLAYABLE.filter((p) => p.cls === c).length).toBeGreaterThanOrEqual(2);
     for (const s of SPECIES) {
       expect(INSECT_ORDERS.some((o) => s.order.includes(o))).toBe(true);
-      expect(s.name.toLowerCase()).not.toMatch(/spider|scorpion|tick|mite/);
+      expect(s.name.toLowerCase()).not.toMatch(/\b(spider|scorpion|tick|mite)s?\b/);
     }
     expect(PLAYABLE.filter((p) => p.playable!.unlock.type === 'start')).toHaveLength(1);
   });
@@ -79,19 +79,19 @@ describe('Bug Brawl content', () => {
     expect(new Set(real.map((o) => o.personality))).toEqual(new Set(['aggressive', 'defensive', 'evasive', 'heavy', 'ranged', 'support']));
   });
 
-  it('has five arenas and a six-tier campaign where opponents grow bigger and stronger', () => {
-    expect(ARENAS).toHaveLength(5);
-    expect(TIERS).toHaveLength(6);
+  it('has eight arenas and a nine-tier campaign where opponents grow bigger and stronger', () => {
+    expect(ARENAS).toHaveLength(8);
+    expect(TIERS).toHaveLength(9);
     for (const b of BATTLES) {
       expect(ARENA_BY_ID.has(b.arena)).toBe(true);
       for (const f of b.waves.flat()) expect(OPPONENT_BY_ID.has(f.opp)).toBe(true);
     }
     for (const t of TIERS) expect(battlesInTier(t.tier).length).toBeGreaterThanOrEqual(5);
     // every tier from 2 ends with its champion
-    for (let t = 2; t <= 6; t++) expect(battlesInTier(t).slice(-1)[0].boss).toBe(true);
+    for (let t = 2; t <= 9; t++) expect(battlesInTier(t).slice(-1)[0].boss).toBe(true);
     // levels never go down along the campaign (per tier's strongest opponent)
     const maxLevel = (t: number) => Math.max(...battlesInTier(t).flatMap((b) => b.waves.flat().map((f) => f.level)));
-    for (let t = 2; t <= 6; t++) expect(maxLevel(t)).toBeGreaterThan(maxLevel(t - 1));
+    for (let t = 2; t <= 9; t++) expect(maxLevel(t)).toBeGreaterThan(maxLevel(t - 1));
     // the opponents met in the first tier are small, the last champion enormous
     const sizes = battlesInTier(1).flatMap((b) => b.waves.flat().map((f) => SPECIES_BY_ID.get(OPPONENT_BY_ID.get(f.opp)!.species)!.size));
     expect(Math.max(...sizes)).toBeLessThan(1);

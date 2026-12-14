@@ -95,7 +95,7 @@ function goodIdea(b: Battle, f: Fighter, ab: AbilityDef, target: Fighter, d: num
     case 'flurry':
       return d < f.r + target.r + (ab.range ?? 1.4) + 0.6;
     case 'projectile':
-      return d < range * 0.9 && (d > 2 || (ab.count ?? 1) >= 5);
+      return d < range * 0.9 && (d > 2 || (ab.count ?? 1) >= 5 || !!ab.wide || !!ab.homing); // big champion moves come at any distance
     case 'cloud':
       if (ab.atTarget) return d < range;
       return d < (ab.radius ?? 2) + 0.3 || (ab.blind === true && d < 2.5 && f.lastHurt < 1.5);
@@ -111,6 +111,13 @@ function goodIdea(b: Battle, f: Fighter, ab: AbilityDef, target: Fighter, d: num
       return d > 1.5 && d < range;
     case 'counter':
       return d < 3 && (target.busy || d < 1.8);
+    case 'decoy':
+    case 'hide':
+      return hpFrac < 0.95 && (f.lastHurt < 2 || d < 2.5);
+    case 'song':
+      return d < (ab.radius ?? 4) * 0.8;
+    case 'burrow':
+      return d > 1.2 && d < 11;
   }
 }
 
@@ -131,7 +138,20 @@ export function aiInput(b: Battle, f: Fighter, ai: AiState, dt: number): Input {
     inp.my = Math.sign(ai.wander.y - f.y) * 0.3;
     return inp;
   }
-  if (!target) return inp;
+  if (!target) {
+    // someone is hiding: look around for them
+    if (b.enemiesOf(f).length) {
+      if (Math.hypot(ai.wander.x - f.x, ai.wander.y - f.y) < 0.6 || ai.modeT > 2) {
+        ai.wander = { x: 2 + b.rng() * (ARENA_W - 4), y: 0.8 + b.rng() * (ARENA_D - 1.6) };
+        ai.modeT = 0;
+      }
+      inp.mx = Math.sign(ai.wander.x - f.x) * 0.5;
+      inp.my = Math.sign(ai.wander.y - f.y) * 0.4;
+    }
+    return inp;
+  }
+  // hiding: stay still until someone is close enough to surprise
+  if (f.hideT > 0.4 && Math.hypot(target.x - f.x, target.y - f.y) > f.r + target.r + f.basic.reach * 0.85) return inp;
   const dx = target.x - f.x;
   const dy = target.y - f.y;
   const d = Math.hypot(dx, dy);
@@ -249,7 +269,7 @@ export function aiInput(b: Battle, f: Fighter, ai: AiState, dt: number): Input {
   if (!ranged && want >= 0 && d < reach + 1.5 && Math.abs(dy) > 0.5) my += Math.sign(dy) * 0.6;
   // step out of enemy clouds
   for (const c of b.clouds) {
-    if (c.side === f.side || c.power <= 0 && c.slow <= 0) continue;
+    if (c.side === f.side || (c.power <= 0 && c.slow <= 0 && c.pull <= 0)) continue;
     if (Math.hypot(f.x - c.x, f.y - c.y) < c.r && ai.skill > 0.3) {
       const away = norm(f.x - c.x, f.y - c.y);
       mx += away.x * 0.8;
@@ -271,7 +291,7 @@ export function aiInput(b: Battle, f: Fighter, ai: AiState, dt: number): Input {
       inp.attack = true;
       ai.pressed = true;
       ai.hits++;
-      const slow = (1 - ai.skill) * (f.isPlayer ? 0.2 : 0.7) + (f.side === 1 && !f.isHelper ? 0.15 : 0);
+      const slow = (1 - ai.skill) * (f.isPlayer ? 0.2 : 0.7) + (f.foe && !f.isHelper ? 0.15 : 0);
       ai.attackGap = slow * (0.6 + b.rng() * 0.8);
       // finish a combo with a heavy sometimes
       if (f.comboIdx >= f.basic.chain.length - 1 && b.rng() < 0.25 * ai.skill) ai.holdT = 0.75;

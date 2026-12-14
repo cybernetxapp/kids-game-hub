@@ -83,6 +83,20 @@ export const OPPONENTS: OpponentDef[] = [
   { id: 'giant-weta', species: 'giant-weta', name: 'Giant Weta', personality: 'aggressive', abilities: ['kick-volley', 'cricket-hop', 'strength-boost'], hp: 1.05, atk: 0.95, intro: 'Kia ora! Ready for some spiky kicks?' },
   { id: 'atlas-beetle', species: 'atlas-beetle', name: 'Atlas Beetle', personality: 'defensive', abilities: ['horn-charge', 'iron-shell', 'ground-tremor'], hp: 1.1, atk: 0.95, intro: 'Three horns are better than one!' },
   { id: 'titan-beetle', species: 'titan-beetle', name: 'Titan Beetle', personality: 'heavy', abilities: ['jaw-grapple', 'royal-slam', 'iron-shell'], hp: 1.1, atk: 1, intro: 'HISSSS! I could snap a pencil with these jaws!' },
+  // Tier 7: Lily Pond
+  { id: 'water-boatman', species: 'water-boatman', name: 'Water Boatman', personality: 'ranged', abilities: ['ripple-trip', 'surface-skim'], hp: 1, atk: 0.95, intro: 'Row, row, row! Make way for my ripples!' },
+  { id: 'broad-chaser', species: 'broad-chaser', name: 'Broad-bodied Chaser', personality: 'evasive', abilities: ['wind-dash', 'aerial-dive'], hp: 1.15, atk: 0.95, intro: 'This is my perch, and that one, and that one too!' },
+  { id: 'diving-beetle', species: 'diving-beetle', name: 'Great Diving Beetle', personality: 'heavy', abilities: ['water-grab', 'iron-shell'], hp: 0.85, atk: 0.95, intro: 'Deep breath... and DIVE!' },
+  // Tier 8: Sunny Dunes
+  { id: 'desert-locust', species: 'desert-locust', name: 'Desert Locust', personality: 'evasive', abilities: ['mega-jump', 'kick-volley'], hp: 1.2, atk: 0.95, intro: 'Boing! I have hopped a long way to meet you!' },
+  { id: 'sand-wasp', species: 'sand-wasp', name: 'Red-banded Sand Wasp', personality: 'aggressive', abilities: ['wasp-dive', 'sand-shower'], hp: 1.3, atk: 0.95, intro: 'Careful! I just swept this sand!' },
+  { id: 'fog-beetle', species: 'fog-beetle', name: 'Fog-basking Beetle', personality: 'defensive', abilities: ['sand-pit', 'tough-shell', 'sand-shower'], hp: 0.8, atk: 0.95, intro: 'Patience. Even a desert has a drink in it somewhere.' },
+  { id: 'silver-ant', species: 'silver-ant', name: 'Silver Ant Runner', personality: 'support', abilities: ['army-call', 'jaw-snap', 'lightning-reflexes'], hp: 1, atk: 0.9, intro: 'Hot, hot, hot! Quick march, everyone!' },
+  // Tier 9: Moonlit Garden
+  { id: 'glow-worm', species: 'glow-worm', name: 'Glow-worm', personality: 'support', abilities: ['lullaby-dust', 'firefly-flash', 'nectar-sip'], hp: 1.1, atk: 0.9, intro: 'Shall I leave the light on for you?' },
+  { id: 'green-bush-cricket', species: 'green-bush-cricket', name: 'Great Green Bush-cricket', personality: 'aggressive', abilities: ['mega-jump', 'kick-volley', 'summer-song'], hp: 1.4, atk: 0.95, intro: 'Shhh... listen. No, really. LISTEN!' },
+  { id: 'violet-ground-beetle', species: 'violet-ground-beetle', name: 'Violet Ground Beetle', personality: 'heavy', abilities: ['giant-chomp', 'speed-strike', 'iron-shell'], hp: 0.9, atk: 0.95, intro: 'I only come out after bedtime.' },
+  { id: 'giant-mantis', species: 'giant-mantis', name: 'Giant Asian Mantis', personality: 'defensive', abilities: ['precision-slash', 'blade-flurry', 'parry'], hp: 1.5, atk: 0.95, intro: 'The moon is up. So are my claws.' },
 
   // Champions
   {
@@ -154,6 +168,48 @@ export const OPPONENTS: OpponentDef[] = [
     phases: [
       { at: 0.66, abilities: ['ancient-charge', 'ancient-quake', 'boss-guard', 'ball-lob'], speed: 1.1, cooldown: 0.85, message: 'The Ancient Rhinoceros Beetle wakes up properly!' },
       { at: 0.33, abilities: ['ancient-charge', 'ancient-quake', 'titan-charge', 'boss-guard', 'ball-lob'], speed: 1.22, cooldown: 0.72, message: 'The whole hollow is shaking!' },
+    ],
+  },
+  {
+    id: 'water-bug',
+    species: 'water-bug',
+    name: 'The Giant Water Bug',
+    personality: 'heavy',
+    abilities: ['rolling-wave', 'water-grab'],
+    hp: 1.8,
+    atk: 0.92,
+    intro: 'Splish, splash! This is MY pond!',
+    phases: [
+      { at: 0.66, abilities: ['rolling-wave', 'water-grab', 'belly-flop'], speed: 1.1, cooldown: 0.85, message: 'The Giant Water Bug makes waves!' },
+      { at: 0.33, abilities: ['double-wave', 'water-grab', 'belly-flop', 'boss-guard'], speed: 1.2, cooldown: 0.72, message: 'The Giant Water Bug goes for a big splash!' },
+    ],
+  },
+  {
+    id: 'antlion',
+    species: 'antlion',
+    name: 'The Antlion',
+    personality: 'heavy',
+    abilities: ['sand-pit', 'giant-chomp'],
+    hp: 2.9,
+    atk: 0.88,
+    intro: 'Mind your step. The sand is slippery!',
+    phases: [
+      { at: 0.66, abilities: ['sand-pit', 'giant-chomp', 'sand-shower'], speed: 1.1, cooldown: 0.85, message: 'The Antlion digs in!' },
+      { at: 0.33, abilities: ['sand-pits', 'giant-chomp', 'sand-shower', 'burrow-bop'], speed: 1.2, cooldown: 0.72, message: 'The Antlion flings sand everywhere!' },
+    ],
+  },
+  {
+    id: 'atlas-moth',
+    species: 'atlas-moth',
+    name: 'The Atlas Moth',
+    personality: 'aggressive',
+    abilities: ['moth-gale', 'snake-surprise'],
+    hp: 2.7,
+    atk: 0.92,
+    intro: 'Welcome to the midnight garden, little one.',
+    phases: [
+      { at: 0.66, abilities: ['snake-surprise', 'wing-slam', 'dream-dust', 'moth-gale'], speed: 1.1, cooldown: 0.85, message: 'The Atlas Moth opens its great wings!' },
+      { at: 0.33, abilities: ['snake-surprise', 'snake-startle', 'wing-slam', 'moth-gale', 'dream-dust'], speed: 1.2, cooldown: 0.72, message: 'The Atlas Moth stirs up the moonlight!' },
     ],
   },
   // Training partner

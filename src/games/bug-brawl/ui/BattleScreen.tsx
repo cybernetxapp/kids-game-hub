@@ -1,26 +1,26 @@
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as RPointerEvent, type RefObject } from 'react';
 import type { Sound } from '../audio/Sound';
 import { CLASSES } from '../data/classes';
 import { SPECIES_BY_ID } from '../data/species';
-import type { BattleResultSummary, BattleSetup } from '../engine/battle';
+import type { BattleResultSummary, BattleSetup, FighterSetup } from '../engine/battle';
 import { loadoutFor } from '../engine/rules';
-import { BattleRunner, type HudState } from '../render/BattleRunner';
+import { BattleRunner, type Button, type HudState } from '../render/BattleRunner';
 import { Icon } from './icons';
 import { Confirm } from './kit';
+import { readSafeArea, Stick } from './Stick';
 
-function readSafeArea(probe: HTMLElement | null) {
-  if (!probe) return { top: 0, right: 0, bottom: 0, left: 0 };
-  const cs = getComputedStyle(probe);
-  const px = (v: string) => parseFloat(v) || 0;
-  return { top: px(cs.paddingTop), right: px(cs.paddingRight), bottom: px(cs.paddingBottom), left: px(cs.paddingLeft) };
-}
+const initialHud = (species: string): HudState => ({ s1: null, s2: null, def: null, dodge: 0, fighting: false, charging: false, species, swap: null });
 
-const INITIAL_HUD: HudState = { s1: null, s2: null, def: null, dodge: 0, fighting: false, charging: false };
+const KEYS = {
+  one: { attack: 'Space', dodge: 'Shift', s1: 'Q', s2: 'E', def: 'R', swap: 'C' },
+  left: { attack: 'Space', dodge: 'Shift', s1: 'Q', s2: 'E', def: 'R', swap: '' },
+  right: { attack: 'Enter', dodge: 'L', s1: 'I', s2: 'O', def: 'P', swap: '' },
+};
 
 /**
  * The battle: a full-screen canvas with a floating joystick on the left and big buttons on the
- * right (attack, dodge and up to three abilities with cooldown rings). Keyboard works too:
- * WASD/arrows, Space, Q, E, R and Shift.
+ * right (attack, dodge and up to three abilities with cooldown rings). In a two-player match each
+ * child gets a full set of controls on their own half. Keyboard works too.
  */
 export function BattleScreen({
   setup,
@@ -28,6 +28,7 @@ export function BattleScreen({
   paused,
   calm,
   playerName,
+  names,
   hint,
   title,
   onEnd,
@@ -39,6 +40,7 @@ export function BattleScreen({
   paused: boolean;
   calm: boolean;
   playerName: string;
+  names?: { buddy?: string; rival?: string };
   hint?: string;
   title: string;
   onEnd: (r: BattleResultSummary) => void;
@@ -49,15 +51,11 @@ export function BattleScreen({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const probeRef = useRef<HTMLDivElement>(null);
   const runnerRef = useRef<BattleRunner | null>(null);
-  const [hud, setHud] = useState<HudState>(INITIAL_HUD);
+  const [huds, setHuds] = useState<HudState[]>(() => [setup.player, setup.rival ?? setup.player].map((f) => initialHud(f.species)));
   const [leaving, setLeaving] = useState(false);
   const [showHint, setShowHint] = useState(!!hint);
   const endRef = useRef(onEnd);
   endRef.current = onEnd;
-  const sp = SPECIES_BY_ID.get(setup.player.species)!;
-  const lo = loadoutFor(sp, setup.player.level, setup.player.tree);
-  const cls = CLASSES[sp.cls];
-  const fine = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: fine)').matches;
 
   useLayoutEffect(() => {
     const canvas = canvasRef.current;
@@ -65,7 +63,7 @@ export function BattleScreen({
     if (!canvas || !root) return;
     let runner: BattleRunner;
     try {
-      runner = new BattleRunner(canvas, setup, sound, { onHud: setHud, onEnd: (r) => endRef.current(r) }, playerName);
+      runner = new BattleRunner(canvas, setup, sound, { onHud: (h, i) => setHuds((prev) => prev.map((p, k) => (k === i ? h : p))), onEnd: (r) => endRef.current(r) }, playerName, { ...names });
     } catch (e) {
       onError(e);
       return;
@@ -101,114 +99,14 @@ export function BattleScreen({
     return () => window.clearTimeout(t);
   }, [showHint]);
 
-  // ---- Floating joystick ------------------------------------------------------------------------
-  const stick = useRef<{ id: number; x: number; y: number } | null>(null);
-  const [knob, setKnob] = useState<{ x: number; y: number; dx: number; dy: number } | null>(null);
-  const R = 56;
-  const onStickDown = (e: RPointerEvent<HTMLDivElement>) => {
-    // a new touch always takes over, so a missed "finger up" can never leave the stick stuck
-    sound.unlock();
-    try {
-      e.currentTarget.setPointerCapture?.(e.pointerId);
-    } catch {
-      /* synthetic events */
-    }
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
-    stick.current = { id: e.pointerId, x, y };
-    setKnob({ x, y, dx: 0, dy: 0 });
-  };
-  const onStickMove = (e: RPointerEvent<HTMLDivElement>) => {
-    const s = stick.current;
-    if (!s || s.id !== e.pointerId) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    let dx = e.clientX - rect.left - s.x;
-    let dy = e.clientY - rect.top - s.y;
-    const d = Math.hypot(dx, dy);
-    if (d > R) {
-      dx = (dx / d) * R;
-      dy = (dy / d) * R;
-    }
-    const dead = 8;
-    const k = d < dead ? 0 : Math.min(1, (d - dead) / (R - dead));
-    runnerRef.current?.setStick(d > 0 ? (dx / Math.max(1, Math.hypot(dx, dy))) * k : 0, d > 0 ? (dy / Math.max(1, Math.hypot(dx, dy))) * k : 0);
-    setKnob({ x: s.x, y: s.y, dx, dy });
-  };
-  const onStickUp = (e: RPointerEvent<HTMLDivElement>) => {
-    const s = stick.current;
-    if (!s || s.id !== e.pointerId) return;
-    stick.current = null;
-    runnerRef.current?.setStick(0, 0);
-    setKnob(null);
-  };
-
-  const press = (b: 'dodge' | 's1' | 's2' | 'def') => (e: RPointerEvent) => {
-    e.preventDefault();
-    sound.unlock();
-    runnerRef.current?.press(b);
-  };
-  const attackDown = (e: RPointerEvent<HTMLButtonElement>) => {
-    e.preventDefault();
-    sound.unlock();
-    try {
-      e.currentTarget.setPointerCapture?.(e.pointerId);
-    } catch {
-      /* synthetic events */
-    }
-    runnerRef.current?.setAttack(true);
-  };
-  const attackUp = () => runnerRef.current?.setAttack(false);
-
-  const ab = (key: 's1' | 's2' | 'def', slot: 'special1' | 'special2' | 'defense', keyHint: string, pos: string) => {
-    const a = lo[slot];
-    if (!a) return null;
-    const cd = hud[key] ?? 1;
-    const ready = cd <= 0.001;
-    return (
-      <button
-        type="button"
-        className={`bb-ctl bb-ctl--ab bb-ctl--${pos}${ready ? ' is-ready' : ''}`}
-        style={{ ['--cd' as string]: String(cd), ['--fx' as string]: sp.playable?.fxColor ?? cls.color }}
-        onPointerDown={press(key)}
-        aria-label={`${a.name}${ready ? '' : ' (recharging)'}`}
-      >
-        <span className="bb-ctl__ring" />
-        <Icon name={a.icon} size={30} />
-        {fine && <kbd>{keyHint}</kbd>}
-      </button>
-    );
-  };
-
+  const two = !!setup.rival;
+  const active = setup.buddy?.species === huds[0].species ? setup.buddy : setup.player;
   return (
-    <div ref={rootRef} className="bb-battle" onContextMenu={(e) => e.preventDefault()}>
+    <div ref={rootRef} className={`bb-battle${two ? ' bb-battle--two' : ''}`} onContextMenu={(e) => e.preventDefault()}>
       <canvas ref={canvasRef} className="bb-battle__canvas" aria-label={`Battle: ${title}`} role="img" />
       <div ref={probeRef} className="bb-safe-probe" aria-hidden="true" />
-      <div className="bb-stickzone" role="application" aria-label="Move your bug: drag anywhere on the left side, or use the arrow keys" onPointerDown={onStickDown} onPointerMove={onStickMove} onPointerUp={onStickUp} onPointerCancel={onStickUp} onLostPointerCapture={onStickUp}>
-        {knob ? (
-          <div className="bb-stick" style={{ left: knob.x, top: knob.y }}>
-            <div className="bb-stick__knob" style={{ transform: `translate(${knob.dx}px, ${knob.dy}px)` }} />
-          </div>
-        ) : (
-          <div className="bb-stick bb-stick--idle" aria-hidden="true">
-            <div className="bb-stick__knob" />
-          </div>
-        )}
-      </div>
-      <div className="bb-controls">
-        {ab('s1', 'special1', 'Q', 'a')}
-        {ab('s2', 'special2', 'E', 'b')}
-        {ab('def', 'defense', 'R', 'c')}
-        <button type="button" className={`bb-ctl bb-ctl--dodge${hud.dodge <= 0.001 ? ' is-ready' : ''}`} style={{ ['--cd' as string]: String(hud.dodge) }} onPointerDown={press('dodge')} aria-label={cls.dodge.kind === 'guard' ? 'Brace' : 'Dodge'}>
-          <span className="bb-ctl__ring" />
-          <Icon name={cls.dodge.kind === 'guard' ? 'shell' : 'dash'} size={28} />
-          {fine && <kbd>Shift</kbd>}
-        </button>
-        <button type="button" className={`bb-ctl bb-ctl--attack${hud.charging ? ' is-charging' : ''}`} onPointerDown={attackDown} onPointerUp={attackUp} onPointerCancel={attackUp} onLostPointerCapture={attackUp} aria-label="Attack (hold for a heavy attack)">
-          <Icon name={cls.icon} size={44} />
-          <span>{fine ? 'Space' : 'Hold = heavy'}</span>
-        </button>
-      </div>
+      <PlayerControls player={0} side={two ? 'left' : 'one'} bug={active} hud={huds[0]} runner={runnerRef} sound={sound} />
+      {setup.rival && <PlayerControls player={1} side="right" bug={setup.rival} hud={huds[1]} runner={runnerRef} sound={sound} />}
       <button type="button" className="bb-leave" onClick={() => setLeaving(true)} aria-label="Leave battle">
         <Icon name="flag" size={18} />
       </button>
@@ -222,6 +120,104 @@ export function BattleScreen({
           <p>You won't lose anything you've already earned. You can come back any time.</p>
         </Confirm>
       )}
+    </div>
+  );
+}
+
+function PlayerControls({ player, side, bug, hud, runner, sound }: { player: number; side: 'one' | 'left' | 'right'; bug: FighterSetup; hud: HudState; runner: RefObject<BattleRunner | null>; sound: Sound }) {
+  const sp = SPECIES_BY_ID.get(bug.species)!;
+  const lo = loadoutFor(sp, bug.level, bug.tree);
+  const cls = CLASSES[sp.cls];
+  const keys = KEYS[side];
+  const fine = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: fine)').matches;
+  const who = side === 'one' ? '' : `Player ${player + 1}: `;
+
+  const grab = (e: RPointerEvent<HTMLButtonElement>) => {
+    e.preventDefault();
+    sound.unlock();
+    try {
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+    } catch {
+      /* synthetic events */
+    }
+  };
+  /** Buttons know when they're held, not just tapped: the cicada's song builds while you hold it. */
+  const hold = (b: Button) => {
+    const up = () => runner.current?.release(b, player);
+    return {
+      onPointerDown: (e: RPointerEvent<HTMLButtonElement>) => {
+        grab(e);
+        runner.current?.press(b, player);
+      },
+      onPointerUp: up,
+      onPointerCancel: up,
+      onLostPointerCapture: up,
+    };
+  };
+  const attackUp = () => runner.current?.setAttack(false, player);
+
+  const ab = (key: 's1' | 's2' | 'def', slot: 'special1' | 'special2' | 'defense', pos: string) => {
+    const a = lo[slot];
+    if (!a) return null;
+    const cd = hud[key] ?? 1;
+    const ready = cd <= 0.001;
+    return (
+      <button
+        type="button"
+        className={`bb-ctl bb-ctl--ab bb-ctl--${pos}${ready ? ' is-ready' : ''}`}
+        style={{ ['--cd' as string]: String(cd), ['--fx' as string]: sp.playable?.fxColor ?? cls.color }}
+        {...hold(key)}
+        aria-label={`${who}${a.name}${ready ? '' : ' (recharging)'}`}
+      >
+        <span className="bb-ctl__ring" />
+        <Icon name={a.icon} size={30} />
+        {a.kind === 'song' && <em className="bb-ctl__word">Hold</em>}
+        {fine && <kbd>{keys[key]}</kbd>}
+      </button>
+    );
+  };
+  const swapReady = hud.swap !== null && hud.swap <= 0.001;
+
+  return (
+    <div className={`bb-player bb-player--${side}`}>
+      <Stick
+        label={side === 'one' ? 'Move your bug: drag anywhere on the left side, or use the arrow keys' : `${who}move your bug`}
+        onTouch={() => sound.unlock()}
+        onMove={(x, y) => runner.current?.setStick(x, y, player)}
+      />
+      <div className="bb-controls">
+        {ab('s1', 'special1', 'a')}
+        {ab('s2', 'special2', 'b')}
+        {ab('def', 'defense', 'c')}
+        {hud.swap !== null && (
+          <button type="button" className={`bb-ctl bb-ctl--ab bb-ctl--swap${swapReady ? ' is-ready' : ''}`} style={{ ['--cd' as string]: String(hud.swap), ['--fx' as string]: '#E8A020' }} {...hold('swap')} aria-label={`Swap bugs${swapReady ? '' : ' (recharging)'}`}>
+            <span className="bb-ctl__ring" />
+            <Icon name="counter" size={28} />
+            <em className="bb-ctl__word">Swap</em>
+            {fine && <kbd>{keys.swap}</kbd>}
+          </button>
+        )}
+        <button type="button" className={`bb-ctl bb-ctl--dodge${hud.dodge <= 0.001 ? ' is-ready' : ''}`} style={{ ['--cd' as string]: String(hud.dodge) }} {...hold('dodge')} aria-label={`${who}${cls.dodge.kind === 'guard' ? 'Brace' : 'Dodge'}`}>
+          <span className="bb-ctl__ring" />
+          <Icon name={cls.dodge.kind === 'guard' ? 'shell' : 'dash'} size={28} />
+          {fine && <kbd>{keys.dodge}</kbd>}
+        </button>
+        <button
+          type="button"
+          className={`bb-ctl bb-ctl--attack${hud.charging ? ' is-charging' : ''}`}
+          onPointerDown={(e) => {
+            grab(e);
+            runner.current?.setAttack(true, player);
+          }}
+          onPointerUp={attackUp}
+          onPointerCancel={attackUp}
+          onLostPointerCapture={attackUp}
+          aria-label={`${who}Attack (hold for a heavy attack)`}
+        >
+          <Icon name={cls.icon} size={44} />
+          <span>{fine ? keys.attack : 'Hold = heavy'}</span>
+        </button>
+      </div>
     </div>
   );
 }

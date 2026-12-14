@@ -62,12 +62,15 @@ export const COSMETICS: CosmeticDef[] = [
   { id: 'paint-ruby', name: 'Ruby Red', slot: 'paint', unlock: { type: 'boss', boss: 'great-stag' }, colors: ['#E8303A', '#8A1420'], art: 'paint' },
   { id: 'paint-lava', name: 'Lava Glow', slot: 'paint', unlock: { type: 'boss', boss: 'crimson-hornet' }, colors: ['#FF5A1E', '#5A1A0A'], art: 'paint' },
   { id: 'paint-golden', name: 'Golden Glory', slot: 'paint', unlock: { type: 'level', level: 25 }, colors: ['#FFD24A', '#C8901E'], art: 'paint' },
+  { id: 'paint-lagoon', name: 'Lagoon Shimmer', slot: 'paint', unlock: { type: 'boss', boss: 'water-bug' }, colors: ['#2EC8C0', '#12707A'], art: 'paint' },
+  { id: 'paint-sandstone', name: 'Desert Sunset', slot: 'paint', unlock: { type: 'boss', boss: 'antlion' }, colors: ['#FFA85A', '#B8502E'], art: 'paint' },
   // ---- Wing colours -----------------------------------------------------------------------
   { id: 'wings-rainbow', name: 'Rainbow Wings', slot: 'wings', plans: WINGED, unlock: shop(150), colors: ['#FF6A6A', '#FFD84A', '#6AE86A', '#6AC8FF', '#B86AFF'], art: 'rainbow' },
   { id: 'wings-sunset', name: 'Sunset Wings', slot: 'wings', plans: WINGED, unlock: shop(90), colors: ['#FFB86A', '#FF6A8A'], art: 'gradient' },
   { id: 'wings-fairy', name: 'Fairy Pink Wings', slot: 'wings', plans: WINGED, unlock: shop(90), colors: ['#FFC8F0', '#FF8AD8'], art: 'gradient' },
   { id: 'wings-butterfly', name: 'Butterfly Spots', slot: 'wings', plans: WINGED, unlock: shop(120), colors: ['#FFE6A8', '#3A2A20', '#FF8A3A'], art: 'eyespots' },
   { id: 'wings-starlight', name: 'Starlight Wings', slot: 'wings', plans: WINGED, unlock: { type: 'tier', tier: 5 }, colors: ['#3A4AA8', '#FFFFFF'], art: 'stars' },
+  { id: 'wings-moonbeam', name: 'Moonbeam Wings', slot: 'wings', plans: WINGED, unlock: { type: 'boss', boss: 'atlas-moth' }, colors: ['#B8F8D0', '#6A7AE8'], art: 'gradient' },
   // ---- Patterns ---------------------------------------------------------------------------
   { id: 'pattern-spots', name: 'Polka Spots', slot: 'pattern', unlock: shop(50), colors: ['#FFFFFF'], art: 'spots' },
   { id: 'pattern-stripes', name: 'Racing Stripes', slot: 'pattern', unlock: shop(70), colors: ['#FFFFFF'], art: 'stripe' },
@@ -92,6 +95,7 @@ export const COSMETICS: CosmeticDef[] = [
   { id: 'head-crown', name: 'Tiny Crown', slot: 'head', unlock: { type: 'boss', boss: 'garden-mantis' }, colors: ['#FFD24A', '#E8303A'], art: 'crown' },
   { id: 'head-royal', name: 'Champion Crown', slot: 'head', unlock: { type: 'boss', boss: 'ancient-rhino' }, colors: ['#FFD24A', '#6AC8FF', '#FF5A8A'], art: 'royal' },
   { id: 'head-laurel', name: 'Winner\'s Laurel', slot: 'head', unlock: { type: 'achievement', id: 'wins-50' }, colors: ['#6ACB5A', '#FFD24A'], art: 'laurel' },
+  { id: 'head-legend', name: 'Moonlight Crown', slot: 'head', unlock: { type: 'boss', boss: 'atlas-moth' }, colors: ['#DCE4FF', '#8A6AF0', '#B8F8D0'], art: 'royal' },
   // ---- Neck -------------------------------------------------------------------------------
   { id: 'neck-bowtie', name: 'Bow Tie', slot: 'neck', unlock: shop(40), colors: ['#E8303A'], art: 'bowtie' },
   { id: 'neck-scarf', name: 'Cosy Scarf', slot: 'neck', unlock: shop(60), colors: ['#3A8AE8', '#FFFFFF'], art: 'scarf' },
@@ -107,6 +111,7 @@ export const COSMETICS: CosmeticDef[] = [
   { id: 'back-cape', name: 'Super Cape', slot: 'back', plans: CAPED, unlock: shop(120), colors: ['#E8303A', '#FFE04A'], art: 'cape' },
   { id: 'back-backpack', name: 'Acorn Backpack', slot: 'back', plans: ['beetle', 'ant', 'hopper'], unlock: shop(90), colors: ['#C8925A', '#6A4A2A'], art: 'backpack' },
   { id: 'back-royalcape', name: 'Royal Cape', slot: 'back', plans: CAPED, unlock: { type: 'tier', tier: 6 }, colors: ['#7A3AD8', '#FFD24A'], art: 'cape' },
+  { id: 'back-nightcape', name: 'Midnight Cape', slot: 'back', plans: CAPED, unlock: { type: 'tier', tier: 9 }, colors: ['#2A2E7A', '#DCE4FF'], art: 'cape' },
   // ---- Trails -----------------------------------------------------------------------------
   { id: 'trail-sparkle', name: 'Sparkle Trail', slot: 'trail', unlock: shop(80), colors: ['#FFFFFF', '#FFE04A'], art: 'sparkle' },
   { id: 'trail-leaf', name: 'Leaf Trail', slot: 'trail', unlock: shop(70), colors: ['#6ACB5A', '#3A8A2E'], art: 'leaf' },
@@ -116,6 +121,9 @@ export const COSMETICS: CosmeticDef[] = [
   { id: 'trail-petals', name: 'Petal Trail', slot: 'trail', unlock: shop(110), colors: ['#FF9BD0', '#FFFFFF'], art: 'petal' },
   { id: 'trail-rainbow', name: 'Rainbow Trail', slot: 'trail', unlock: shop(200), colors: ['#FF6A6A', '#FFD84A', '#6AE86A', '#6AC8FF', '#B86AFF'], art: 'rainbow' },
   { id: 'trail-champion', name: 'Champion Aura', slot: 'trail', unlock: { type: 'level', level: 30 }, colors: ['#FFD24A', '#FFFFFF'], art: 'aura' },
+  { id: 'trail-splash', name: 'Splashy Trail', slot: 'trail', unlock: { type: 'tier', tier: 8 }, colors: ['#8AE0FF', '#E8FAFF'], art: 'bubble' },
+  { id: 'trail-starlight', name: 'Starlight Trail', slot: 'trail', unlock: { type: 'level', level: 35 }, colors: ['#8AB0FF', '#FFFFFF'], art: 'sparkle' },
+  { id: 'trail-moonbeam', name: 'Moonbeam Aura', slot: 'trail', unlock: { type: 'level', level: 40 }, colors: ['#B8F8D0', '#DCC8FF'], art: 'aura' },
   // ---- Attack sparkles --------------------------------------------------------------------
   { id: 'hits-rainbow', name: 'Rainbow Hits', slot: 'hits', unlock: shop(120), colors: ['#FF6A6A', '#FFD84A', '#6AE86A', '#6AC8FF', '#B86AFF'], art: 'rainbow' },
   { id: 'hits-candy', name: 'Candy Hits', slot: 'hits', unlock: shop(80), colors: ['#FF8AC8', '#FFFFFF'], art: 'candy' },

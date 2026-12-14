@@ -25,6 +25,7 @@ const summary = (win: boolean, o: Partial<BattleResultSummary> = {}): BattleResu
   stats: { damageDealt: 500, damageTaken: 200, maxHit: 60, finishers: 2, dodges: 3, helpers: 0, healed: 0, abilities: 1, time: 50 },
   met: ['garden-ant'],
   defeated: win ? ['garden-ant'] : [],
+  waves: 1,
   ...o,
 });
 
@@ -52,7 +53,7 @@ describe('Bug Brawl progress', () => {
     expect(normalizeSave(null)).toEqual(defaultSave());
     const s = normalizeSave({ tokens: -5, insects: { 'dung-beetle': { level: 99, xp: 'x' }, 'not-a-bug': { level: 3 } }, selected: 'not-a-bug', owned: ['head-party', 'nope'], cleared: { 't1-1': 9, nope: 1 } });
     expect(s.tokens).toBe(0);
-    expect(s.insects['dung-beetle'].level).toBe(30);
+    expect(s.insects['dung-beetle'].level).toBe(40);
     expect(s.insects['not-a-bug']).toBeUndefined();
     expect(s.selected).toBe('dung-beetle');
     expect(s.owned).toEqual(['head-party']);

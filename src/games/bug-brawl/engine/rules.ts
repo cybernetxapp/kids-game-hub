@@ -8,7 +8,7 @@ import type { SpeciesDef } from '../data/species';
  * level curve, stats at a level, which abilities are unlocked, and skill-tree effects.
  */
 
-export const MAX_LEVEL = 30;
+export const MAX_LEVEL = 40;
 
 /** Level milestones. Shown on the insect screen so children know what's coming. */
 export const MILESTONES: { level: number; text: string }[] = [
@@ -21,11 +21,42 @@ export const MILESTONES: { level: number; text: string }[] = [
   { level: 20, text: 'Choose an elite power' },
   { level: 25, text: 'Golden Glory body colour' },
   { level: 30, text: 'Champion Aura and Champion Banner' },
+  { level: 35, text: 'Starlight Trail' },
+  { level: 40, text: 'Moonbeam Aura: a true Bug Legend' },
 ];
 
 export const UNLOCK_LEVEL = { special1: 3, defense: 5, special2: 10 } as const;
 export type AbilitySlot = keyof typeof UNLOCK_LEVEL;
 export const ABILITY_SLOTS: AbilitySlot[] = ['special1', 'defense', 'special2'];
+
+/** Two-player matches: a little more or less health, so every bug wins about as often (measured by simulation). */
+export const VERSUS_EDGE: Record<string, number> = {
+  'dung-beetle': 0.94,
+  'meadow-grasshopper': 1.34,
+  'honeybee': 0.65,
+  'bombardier-beetle': 1.15,
+  'leafcutter-ant': 0.82,
+  'european-mantis': 1,
+  'stag-beetle': 0.9,
+  'damselfly': 1.6,
+  'bumblebee': 0.87,
+  'rhinoceros-beetle': 0.88,
+  'orchid-mantis': 1.12,
+  'weaver-ant': 0.94,
+  'mason-bee': 1.02,
+  'tiger-beetle': 0.6,
+  'whirligig-beetle': 1.5,
+  'bulldog-ant': 1,
+  'emperor-dragonfly': 1.43,
+  'devils-flower-mantis': 1.02,
+  'hercules-beetle': 0.72,
+  'swallowtail': 1.22,
+  'stick-insect': 1.52,
+  'pond-skater': 1.48,
+  'cicada': 0.67,
+  'mole-cricket': 0.94,
+  'luna-moth': 1,
+};
 
 /** XP needed to go from `level` to `level + 1`. */
 export function xpToNext(level: number): number {

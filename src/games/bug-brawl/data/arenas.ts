@@ -129,7 +129,84 @@ export const ARENAS: ArenaDef[] = [
     ],
     music: { root: 57, scale: 'minor', tempo: 126 },
   },
+  {
+    id: 'pond',
+    name: 'Lily Pond',
+    tier: 7,
+    tagline: 'One giant lily pad in the middle of a sparkling pond. Watch out for waves!',
+    sky: ['#7FD0F5', '#C2ECFA', '#F2FBE4'],
+    ground: ['#74C257', '#4C9E46', '#A9E07E'],
+    plants: ['#4C9E46', '#FF9CC8', '#FFFFFF'],
+    light: 'rgba(255,250,220,0.0)',
+    motes: 'pollen',
+    props: [
+      { type: 'flower', x: 7, y: 0.8, hue: 330 },
+      { type: 'stone', x: 14, y: 1 },
+      { type: 'flower', x: 16.5, y: 4.9, hue: 300 },
+      { type: 'leaf', x: 4.5, y: 4.8, hue: 110 },
+    ],
+    music: { root: 65, scale: 'major', tempo: 126 },
+  },
+  {
+    id: 'dunes',
+    name: 'Sunny Dunes',
+    tier: 8,
+    tagline: 'Warm golden sand at sunset. Mind the slippery bits!',
+    sky: ['#FF9E7A', '#FFC58A', '#FFE7B0'],
+    ground: ['#F7C67C', '#E8A65C', '#FFE2A8'],
+    plants: ['#B5713E', '#58A860', '#FF6FA4'],
+    light: 'rgba(255,250,220,0.0)',
+    motes: 'dust',
+    props: [
+      { type: 'stone', x: 7, y: 0.8 },
+      { type: 'flower', x: 14, y: 1, hue: 340 },
+      { type: 'stone', x: 16, y: 5 },
+      { type: 'flower', x: 4, y: 4.9, hue: 20 },
+    ],
+    music: { root: 62, scale: 'pentatonic', tempo: 130 },
+  },
+  {
+    id: 'moon',
+    name: 'Moonlit Garden',
+    tier: 9,
+    tagline: 'The backyard where it all began, after bedtime. Everything glows!',
+    sky: ['#141A4A', '#31417F', '#7A7FC0'],
+    ground: ['#3C6E78', '#2A5264', '#6FB0A0'],
+    plants: ['#2E5A6A', '#CFC4FF', '#FFFFFF'],
+    light: 'rgba(255,250,220,0.0)',
+    motes: 'fireflies',
+    props: [
+      { type: 'glowshroom', x: 7, y: 0.8, hue: 190 },
+      { type: 'flower', x: 14, y: 1, hue: 265 },
+      { type: 'glowshroom', x: 16.5, y: 4.8, hue: 280 },
+      { type: 'mushroom', x: 4.2, y: 4.8, hue: 250 },
+    ],
+    music: { root: 60, scale: 'minor', tempo: 118 },
+  },
 ];
 
-export const ARENA_BY_ID = new Map(ARENAS.map((a) => [a.id, a]));
+/** Beanstalk Climb: every leaf looks the same, but the sky changes as you get higher. */
+const STALK: ArenaDef = {
+  id: 'beanstalk',
+  name: 'The Beanstalk',
+  tier: 1,
+  tagline: 'One leaf at a time, all the way up to the stars.',
+  sky: ['#5FB4F0', '#A8DCFA', '#E4F8E0'],
+  ground: ['#8FD662', '#58AE45', '#C4F09A'],
+  plants: ['#3E8A3A', '#8FD672', '#FFFFFF'],
+  light: 'rgba(255,250,220,0.0)',
+  motes: 'pollen',
+  props: [],
+  music: { root: 69, scale: 'major', tempo: 136 },
+};
+const STALK_SKIES: ArenaDef[] = [
+  STALK,
+  { ...STALK, sky: ['#3E9AEC', '#8CCBFA', '#F2FBFF'] },
+  { ...STALK, sky: ['#6A5AC8', '#FF9E8A', '#FFE3A0'], ground: ['#A8C85A', '#6E9A44', '#E8E89A'], motes: 'dust' },
+  { ...STALK, sky: ['#0E1238', '#2A2E72', '#6A6AC0'], ground: ['#4A8A6A', '#2E6258', '#8AD0A8'], motes: 'fireflies' },
+];
+/** The scenery at a leaf (1 = the first). A new sky every eight leaves. */
+export const climbArena = (leaf: number): ArenaDef => STALK_SKIES[Math.min(STALK_SKIES.length - 1, Math.floor((leaf - 1) / 8))];
+
+export const ARENA_BY_ID = new Map([...ARENAS, STALK].map((a) => [a.id, a]));
 export const arenaById = (id: string) => ARENA_BY_ID.get(id) ?? ARENAS[0];

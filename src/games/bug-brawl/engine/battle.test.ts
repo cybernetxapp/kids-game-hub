@@ -158,15 +158,18 @@ describe('battle engine', () => {
         let sawTrap = false;
         let sawShot = false;
         let sawCounter = false;
+        let sawHide = b.player.hideT > 0;
         for (let i = 0; i < 60 * 3; i++) {
           b.step(NO_INPUT);
           sawCloud ||= b.clouds.length > 0;
           sawTrap ||= b.traps.length > 0;
           sawShot ||= b.projectiles.length > 0;
           sawCounter ||= b.player.action?.ability?.kind === 'counter';
+          sawHide ||= b.player.hideT > 0;
           b.events.length = 0;
         }
         const did =
+          sawHide ||
           e.hp < before.foeHp ||
           b.player.hp > hpStart ||
           b.player.shield > 0 ||

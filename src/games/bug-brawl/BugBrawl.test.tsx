@@ -5,6 +5,7 @@ import config from './game.config';
 import { PLAYABLE } from './data/species';
 import { defaultSave, type BugSave } from './progress/save';
 import type { BattleRunner } from './render/BattleRunner';
+import type { DerbyRunner } from './render/DerbyRunner';
 
 const folderName = import.meta.url.split('?')[0].split('/').slice(-2, -1)[0];
 
@@ -110,6 +111,46 @@ describe('Bug Brawl', () => {
     const dialog = screen.getByRole('dialog', { name: 'Level up' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Awesome!' }));
     expect(screen.getByRole('button', { name: /Next battle/ })).toBeInTheDocument();
+    expect(mock.errors).toEqual([]);
+  });
+
+  it('opens the ways to play, and locks Bug Buddies until there is a second bug', () => {
+    const { mock } = setup({ tutorialDone: true });
+    fireEvent.click(screen.getByRole('button', { name: /Ways to Play/ }));
+    expect(screen.getByRole('button', { name: /Bug Buddies/ })).toBeDisabled();
+    for (const name of [/Two Players/, /Dung Ball Derby/, /Beanstalk Climb/]) expect(screen.getByRole('button', { name })).toBeEnabled();
+    expect(mock.errors).toEqual([]);
+  });
+
+  it('gives two players their own controls, and nobody loses', () => {
+    const { saved, mock } = setup({ tutorialDone: true });
+    fireEvent.click(screen.getByRole('button', { name: /Ways to Play/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Two Players/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Fight!/ }));
+    expect(screen.getByRole('button', { name: /Player 1: Attack/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Player 2: Attack/ })).toBeInTheDocument();
+    act(() => {
+      const r = runner();
+      for (let i = 0; i < 200; i++) r.update(1 / 60);
+      r.battle.dealHit(r.battle.rival, r.battle.player, { power: 0, knock: 0, stun: 0, dirX: 1, dirY: 0, melee: true, fx: 'horn', flat: 1e6 });
+      for (let i = 0; i < 60 * 5; i++) r.update(1 / 60);
+    });
+    expect(screen.getByRole('heading', { name: 'Player 2 wins!' })).toBeInTheDocument();
+    expect(saved().stats).toMatchObject({ versus: 1, losses: 0 });
+    expect(mock.errors).toEqual([]);
+  });
+
+  it('runs a Dung Ball Derby to the score table', () => {
+    const { saved, mock } = setup({ tutorialDone: true });
+    fireEvent.click(screen.getByRole('button', { name: /Ways to Play/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Dung Ball Derby/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Start rolling/ }));
+    act(() => {
+      const r = (window as unknown as { __bugDerby: DerbyRunner }).__bugDerby;
+      for (let i = 0; i < 60 * 60; i++) r.update(1 / 60);
+    });
+    expect(saved().stats.derbies).toBe(1);
+    expect(screen.getByRole('button', { name: /Race again/ })).toBeInTheDocument();
     expect(mock.errors).toEqual([]);
   });
 

@@ -1,7 +1,9 @@
-import { cosmeticById, type Look } from '../data/cosmetics';
+import type { Look } from '../data/cosmetics';
 import type { ArtSpec } from '../data/species';
 import { alpha, mix, shade } from './color';
-import { drawAccessories, drawPattern, wingOverride } from './cosmeticArt';
+import { drawAccessories, drawPattern } from './cosmeticArt';
+import { INK, blob, dot, ell, eye, fluff, horn, limb, line, ln, lum, mouth, palette, shine, sinPi, solid, walk, wing, type Ctx, type P2, type Pal } from './artKit';
+import { FIGURES } from './newInsects';
 
 /**
  * Original procedural insect artwork, drawn in side view facing right.
@@ -56,1381 +58,348 @@ export interface Anchors {
   front: number;
 }
 
-interface Pal {
-  body: string;
-  shell: string;
-  accent: string;
-  leg: string;
-  eye: string;
-  wing: string;
-  pattern: string;
-  outline: string;
-  sil: boolean;
-}
 
-type Ctx = CanvasRenderingContext2D;
+/** A one-off drawing (the species in newInsects.ts) instead of a shared body plan. */
+export type Draw2 = (c: Ctx, o: Pose, p: Pal, look?: Look) => Anchors;
+const PALE = '#FFE9D8';
 
-function palette(art: ArtSpec, look: Look | undefined, silhouette?: string): Pal {
-  if (silhouette) return { body: silhouette, shell: silhouette, accent: silhouette, leg: silhouette, eye: silhouette, wing: alpha(silhouette, 0.5), pattern: silhouette, outline: silhouette, sil: true };
-  let body = art.body;
-  let shell = art.shell;
-  const paint = cosmeticById(look?.paint);
-  if (paint) {
-    if (art.plan === 'beetle') {
-      shell = paint.colors[0];
-      body = mix(art.body, paint.colors[1], 0.55);
-    } else if (art.plan === 'bee') {
-      body = paint.colors[0];
-      shell = mix(art.shell, paint.colors[1], 0.5);
-    } else {
-      body = paint.colors[0];
-      shell = paint.colors[1];
-    }
+// ---- Beetles: half-length, half-height, how tall the dome is, how square it is ------------------
+const SH = { oval: [34, 21, 1.06, 0.5], dome: [33, 26, 1.14, 0.42], long: [38, 16, 1.02, 0.72], round: [28, 25, 1.14, 0.45], shield: [34, 20, 1.1, 0.5], broad: [37, 23, 1.08, 0.6] } as const;
+
+function beetle(c: Ctx, art: ArtSpec, o: Pose, p: Pal, look?: Look): Anchors {
+  const L = art.length ?? 1, horned = art.horn ?? 'none';
+  const [rx0, ry, T, sq] = SH[art.shape ?? 'oval'];
+  const rx = rx0 * L, tiger = horned === 'tiger', lady = art.shape === 'round' && horned === 'none';
+  const legH = tiger ? 20 : art.shape === 'long' ? 15 : 13;
+  const ram = sinPi(o.attack);
+  const lunge = ram * (o.heavy ? 18 : 11) - o.windup * 6 - o.guard * 2;
+  const tilt = -ram * (o.heavy ? 0.22 : 0.12) * (o.attack > 0.5 ? -1 : 1) + o.windup * 0.08;
+  const cx = -12 + lunge, cy = -(legH + ry * 0.62) + o.guard * 8 + o.windup * 3 + Math.sin(o.t * 2.2) * 0.8;
+  const lw = tiger ? 3 : 4.2, hip = cy + ry * 0.5, ph = o.walk, base = cy + ry * 0.42;
+  if (o.guard < 0.8) {
+    const far = p.sil ? p.leg : shade(p.leg, -0.22);
+    walk(c, p, far, lw, cx + rx * 0.5, hip, 15, ph + Math.PI, o); walk(c, p, far, lw, cx + rx * 0.08, hip, 2, ph, o); walk(c, p, far, lw, cx - rx * 0.4, hip, -14, ph + Math.PI, o);
   }
-  const wing = wingOverride(look) ?? art.wing ?? 'rgba(220,240,255,0.5)';
-  return { body, shell, accent: art.accent, leg: art.leg, eye: art.eye, wing, pattern: art.patternColor ?? art.accent, outline: shade(art.leg, -0.45), sil: false };
-}
+  c.save(); c.translate(cx + rx * 0.4, cy); c.rotate(tilt); c.translate(-cx - rx * 0.4, -cy);
 
-// ---- Small drawing helpers --------------------------------------------------------------------
+  const px = cx + rx * 0.93, py = cy + ry * 0.02, pr = (art.shape === 'long' ? 14 : lady ? 13 : 16.5) * Math.min(1.15, L);
+  const hr = horned === 'snout' ? 12 : 14, hx = px + pr * 0.62 + hr * 0.72, hy = cy + ry * 0.22;
+  const armour = p.sil ? p.body : shade(p.body, 0.06);
+  if (horned === 'hercules') horn(c, p, armour, px + 2, py - pr * 0.6, px + 36, py - pr * 1.95, hx + 46 * L, hy - 13, 7, 3);
+  if (horned === 'atlas') horn(c, p, armour, px - 2, py - pr * 0.6, px + 10, py - pr * 2.3, px + 33, py - pr * 2, 5.5, 2);
 
-function ell(ctx: Ctx, x: number, y: number, rx: number, ry: number, rot = 0) {
-  ctx.beginPath();
-  ctx.ellipse(x, y, Math.max(0.1, rx), Math.max(0.1, ry), rot, 0, Math.PI * 2);
-}
-
-function fillStroke(ctx: Ctx, fill: string | CanvasGradient, p: Pal, width = 2.2) {
-  ctx.fillStyle = fill;
-  ctx.fill();
-  if (!p.sil) {
-    ctx.lineWidth = width;
-    ctx.strokeStyle = p.outline;
-    ctx.stroke();
-  }
-}
-
-function gloss(ctx: Ctx, x: number, y: number, rx: number, ry: number, p: Pal, strength = 0.35) {
-  if (p.sil) return;
-  const g = ctx.createRadialGradient(x - rx * 0.3, y - ry * 0.45, 0, x - rx * 0.3, y - ry * 0.45, rx * 0.9);
-  g.addColorStop(0, `rgba(255,255,255,${strength})`);
-  g.addColorStop(1, 'rgba(255,255,255,0)');
-  ell(ctx, x, y, rx, ry);
-  ctx.fillStyle = g;
-  ctx.fill();
-}
-
-/** A two-part leg from the hip, bending at the knee, ending in a little foot. */
-function leg(ctx: Ctx, hx: number, hy: number, a1: number, l1: number, a2: number, l2: number, w: number, color: string, p: Pal) {
-  const kx = hx + Math.cos(a1) * l1;
-  const ky = hy + Math.sin(a1) * l1;
-  const fx = kx + Math.cos(a2) * l2;
-  const fy = ky + Math.sin(a2) * l2;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  if (!p.sil) {
-    ctx.strokeStyle = p.outline;
-    ctx.lineWidth = w + 2.4;
-    ctx.beginPath();
-    ctx.moveTo(hx, hy);
-    ctx.lineTo(kx, ky);
-    ctx.lineTo(fx, fy);
-    ctx.stroke();
-  }
-  ctx.strokeStyle = color;
-  ctx.lineWidth = w;
-  ctx.beginPath();
-  ctx.moveTo(hx, hy);
-  ctx.lineTo(kx, ky);
-  ctx.lineTo(fx, fy);
-  ctx.stroke();
-  // foot
-  ctx.lineWidth = w * 0.7;
-  ctx.beginPath();
-  ctx.moveTo(fx, fy);
-  ctx.lineTo(fx + 3.5, fy + 0.5);
-  ctx.stroke();
-}
-
-/**
- * Standard walking leg: hip at (hx, hy), foot reaching the ground (y = 0) and stepping with the
- * walk phase. `lift` raises the foot during the swing.
- */
-function walkLeg(ctx: Ctx, hx: number, hy: number, reachX: number, phase: number, pose: Pose, w: number, color: string, p: Pal, len = 1, spread = 1) {
-  const step = Math.sin(phase) * 7 * pose.moving * spread;
-  const lift = Math.max(0, Math.cos(phase)) * 5 * pose.moving;
-  const dangle = pose.air;
-  let fx = hx + reachX + step;
-  let fy = -lift;
-  // in the air the feet tuck under
-  fx = fx * (1 - dangle) + (hx + reachX * 0.4) * dangle;
-  fy = fy * (1 - dangle) + (hy + 14 * len) * dangle;
-  // knee: above the line between hip and foot
-  const mx = (hx + fx) / 2;
-  const my = (hy + fy) / 2;
-  const dx = fx - hx;
-  const dy = fy - hy;
-  const d = Math.hypot(dx, dy) || 1;
-  const bend = Math.max(4, 20 * len - d * 0.35);
-  const side = reachX >= 0 ? -1 : 1;
-  const kx = mx + (-dy / d) * bend * side * 0.6;
-  const ky = my - Math.abs(dx / d) * bend * 0.7 - bend * 0.3;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  for (const pass of p.sil ? [0] : [1, 0]) {
-    ctx.strokeStyle = pass ? p.outline : color;
-    ctx.lineWidth = pass ? w + 2.4 : w;
-    ctx.beginPath();
-    ctx.moveTo(hx, hy);
-    ctx.quadraticCurveTo(kx, ky, fx, fy);
-    ctx.stroke();
-  }
-  ctx.lineWidth = w * 0.65;
-  ctx.strokeStyle = color;
-  ctx.beginPath();
-  ctx.moveTo(fx, fy);
-  ctx.lineTo(fx + (reachX >= 0 ? 3 : -3), fy + 0.3);
-  ctx.stroke();
-}
-
-/** A big friendly cartoon eye. `compound` eyes are coloured with a shine. */
-function eye(ctx: Ctx, x: number, y: number, r: number, p: Pal, pose: Pose, compound?: string) {
-  if (p.sil) {
-    ell(ctx, x, y, r, r);
-    ctx.fillStyle = p.body;
-    ctx.fill();
-    return;
-  }
-  const blink = !pose.dizzy && (pose.t % 4.3) < 0.12;
-  if (compound) {
-    ell(ctx, x, y, r, r);
-    const g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, 0, x, y, r);
-    g.addColorStop(0, shade(compound, 0.45));
-    g.addColorStop(1, shade(compound, -0.15));
-    ctx.fillStyle = g;
-    ctx.fill();
-    ctx.lineWidth = 1.6;
-    ctx.strokeStyle = shade(compound, -0.5);
-    ctx.stroke();
-  } else {
-    ell(ctx, x, y, r, r);
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fill();
-    ctx.lineWidth = 1.6;
-    ctx.strokeStyle = p.outline;
-    ctx.stroke();
-  }
-  if (pose.dizzy) {
-    ctx.strokeStyle = '#2A2030';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    for (let i = 0; i < 26; i++) {
-      const a = i * 0.55 + pose.t * 8;
-      const rr = (i / 26) * r * 0.8;
-      const px = x + Math.cos(a) * rr;
-      const py = y + Math.sin(a) * rr;
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
-    ctx.stroke();
-    return;
-  }
-  if (blink) {
-    ctx.fillStyle = compound ? shade(compound, -0.1) : shade(p.body, 0.1);
-    ell(ctx, x, y, r, r);
-    ctx.fill();
-    ctx.strokeStyle = '#2A2030';
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.moveTo(x - r * 0.7, y + r * 0.1);
-    ctx.quadraticCurveTo(x, y + r * 0.5, x + r * 0.7, y + r * 0.1);
-    ctx.stroke();
-    return;
-  }
-  const look = pose.attack > 0 || pose.windup > 0 ? 0.35 : 0.22;
-  ell(ctx, x + r * look, y + r * 0.05, r * 0.55, r * 0.6);
-  ctx.fillStyle = '#1E1A2A';
-  ctx.fill();
-  ell(ctx, x + r * (look - 0.18), y - r * 0.25, r * 0.2, r * 0.2);
-  ctx.fillStyle = '#FFFFFF';
-  ctx.fill();
-  ell(ctx, x + r * (look + 0.2), y + r * 0.25, r * 0.09, r * 0.09);
-  ctx.fill();
-  // a determined little brow while attacking
-  if (pose.windup > 0.2 || pose.charge > 0.3) {
-    ctx.strokeStyle = '#2A2030';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(x - r * 0.8, y - r * 1.1);
-    ctx.lineTo(x + r * 0.7, y - r * 0.85);
-    ctx.stroke();
-  }
-}
-
-function antenna(ctx: Ctx, x: number, y: number, pts: [number, number][], w: number, color: string, p: Pal, club = 0) {
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  for (const pass of p.sil ? [0] : [1, 0]) {
-    ctx.strokeStyle = pass ? p.outline : color;
-    ctx.lineWidth = pass ? w + 2 : w;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    for (const [px, py] of pts) ctx.lineTo(x + px, y + py);
-    ctx.stroke();
-  }
-  if (club > 0) {
-    const [ex, ey] = pts[pts.length - 1];
-    ell(ctx, x + ex, y + ey, club, club * 0.8);
-    ctx.fillStyle = color;
-    ctx.fill();
-  }
-}
-
-/** Curved, tapering horn/jaw from (x, y) through a control point to the tip. */
-function horn(ctx: Ctx, x: number, y: number, cx: number, cy: number, tx: number, ty: number, base: number, color: string, p: Pal) {
-  const ang = Math.atan2(ty - y, tx - x);
-  const nx = Math.cos(ang + Math.PI / 2) * base;
-  const ny = Math.sin(ang + Math.PI / 2) * base;
-  ctx.beginPath();
-  ctx.moveTo(x + nx, y + ny);
-  ctx.quadraticCurveTo(cx + nx * 0.5, cy + ny * 0.5, tx, ty);
-  ctx.quadraticCurveTo(cx - nx * 0.5, cy - ny * 0.5, x - nx, y - ny);
-  ctx.closePath();
-  const g = p.sil ? color : ctx.createLinearGradient(x, y, tx, ty);
-  if (typeof g !== 'string') {
-    g.addColorStop(0, color);
-    g.addColorStop(1, shade(color, 0.25));
-  }
-  fillStroke(ctx, g, p, 2);
-}
-
-function wingShape(ctx: Ctx, x: number, y: number, len: number, wid: number, ang: number, p: Pal, veins = true, tint?: string) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(ang);
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.bezierCurveTo(len * 0.3, -wid, len * 0.9, -wid * 0.9, len, -wid * 0.15);
-  ctx.bezierCurveTo(len * 0.95, wid * 0.4, len * 0.4, wid * 0.5, 0, 0);
-  ctx.closePath();
-  ctx.fillStyle = tint ?? p.wing;
-  ctx.fill();
-  if (!p.sil) {
-    ctx.lineWidth = 1.2;
-    ctx.strokeStyle = 'rgba(60,70,90,0.55)';
-    ctx.stroke();
-    if (veins) {
-      ctx.lineWidth = 0.7;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(len * 0.95, -wid * 0.2);
-      ctx.moveTo(len * 0.25, -wid * 0.45);
-      ctx.lineTo(len * 0.7, -wid * 0.05);
-      ctx.moveTo(len * 0.5, -wid * 0.6);
-      ctx.lineTo(len * 0.85, -wid * 0.25);
-      ctx.stroke();
-    }
-  }
-  ctx.restore();
-}
-
-// ---- Body plans ---------------------------------------------------------------------------
-
-const SHAPES = {
-  oval: { rx: 34, ry: 21 },
-  dome: { rx: 33, ry: 27 },
-  long: { rx: 37, ry: 16 },
-  round: { rx: 27, ry: 25 },
-  shield: { rx: 33, ry: 19 },
-  broad: { rx: 37, ry: 23 },
-};
-
-function drawBeetle(ctx: Ctx, art: ArtSpec, pose: Pose, p: Pal, look?: Look): Anchors {
-  const L = art.length ?? 1;
-  const sh = SHAPES[art.shape ?? 'oval'];
-  const rx = sh.rx * L;
-  const ry = sh.ry;
-  const legH = art.shape === 'long' ? 13 : 10;
-  const breathe = Math.sin(pose.t * 2.2) * 0.8;
-  const ram = pose.attack > 0 ? Math.sin(pose.attack * Math.PI) : 0;
-  const lunge = ram * (pose.heavy ? 18 : 11) - pose.windup * 6 - pose.guard * 2;
-  const tilt = -ram * (pose.heavy ? 0.22 : 0.12) * (pose.attack > 0.5 ? -1 : 1) + pose.windup * 0.08;
-  const crouch = pose.guard * 7 + pose.windup * 3;
-  const cx = -8 + lunge;
-  const cy = -(legH + ry * 0.78) + crouch + breathe;
-  const legW = art.horn === 'tiger' ? 3.2 : 4.2;
-
-  // far legs
-  const farLeg = shade(p.leg, -0.25);
-  const ph = pose.walk;
-  const hipY = cy + ry * 0.55;
-  if (pose.guard < 0.8) {
-    walkLeg(ctx, cx + rx * 0.35, hipY, 16, ph + Math.PI, pose, legW, farLeg, p);
-    walkLeg(ctx, cx - rx * 0.05, hipY, -2, ph, pose, legW, farLeg, p);
-    walkLeg(ctx, cx - rx * 0.45, hipY, -16, ph + Math.PI, pose, legW, farLeg, p);
-  }
-
-  ctx.save();
-  ctx.translate(cx + rx * 0.4, cy);
-  ctx.rotate(tilt);
-  ctx.translate(-(cx + rx * 0.4), -cy);
-
-  // head
-  const hx = cx + rx + 13;
-  const hy = cy + ry * 0.25;
-  const headR = art.horn === 'snout' ? 10 : 12;
-  // horns behind the head (thoracic horns)
-  const pronX = cx + rx * 0.82;
-  const pronY = cy - ry * 0.05;
-  if (art.horn === 'hercules') {
-    horn(ctx, pronX + 6, pronY - ry * 0.55, pronX + 40, pronY - ry * 0.9, hx + 46 * L, hy - 10, 6, p.sil ? p.body : shade(p.body, 0.05), p);
-    // little teeth on the upper horn
-    if (!p.sil) {
-      ctx.fillStyle = shade(p.body, 0.2);
-      for (let i = 0; i < 3; i++) {
-        ell(ctx, pronX + 22 + i * 9, pronY - ry * 0.68 + i * 1.6, 1.6, 1.6);
-        ctx.fill();
-      }
-    }
-  }
-  if (art.horn === 'atlas') {
-    horn(ctx, pronX, pronY - ry * 0.6, pronX + 22, pronY - ry * 1.4, pronX + 36, pronY - ry * 1.1, 4, p.sil ? p.body : shade(p.shell, -0.1), p);
-  }
-
-  // abdomen / wing cases
-  ctx.beginPath();
-  if (art.shape === 'shield') {
-    ctx.moveTo(cx + rx, cy - ry * 0.2);
-    ctx.quadraticCurveTo(cx + rx * 0.2, cy - ry * 1.25, cx - rx, cy + ry * 0.05);
-    ctx.quadraticCurveTo(cx - rx * 0.2, cy + ry * 0.85, cx + rx, cy + ry * 0.55);
-    ctx.closePath();
-  } else ctx.ellipse(cx, cy, rx, ry, 0, Math.PI * 0.95, Math.PI * 2.05);
-  const body = (fill: string | CanvasGradient) => fillStroke(ctx, fill, p, 2.4);
-  // underside
-  ell(ctx, cx + 2, cy + ry * 0.35, rx * 0.92, ry * 0.5);
-  body(p.sil ? p.body : shade(p.body, -0.05));
-  // wing cases
-  ctx.beginPath();
-  if (art.shape === 'shield') {
-    ctx.moveTo(cx + rx * 0.9, cy - ry * 0.1);
-    ctx.quadraticCurveTo(cx + rx * 0.2, cy - ry * 1.3, cx - rx, cy + ry * 0.15);
-    ctx.quadraticCurveTo(cx - rx * 0.3, cy + ry * 0.5, cx + rx * 0.9, cy + ry * 0.35);
-    ctx.closePath();
-  } else ctx.ellipse(cx, cy, rx, ry, 0, Math.PI * 0.92, Math.PI * 2.08);
-  if (art.shape !== 'shield') ctx.closePath();
-  const shellPath = () => {
-    ctx.beginPath();
-    if (art.shape === 'shield') {
-      ctx.moveTo(cx + rx * 0.9, cy - ry * 0.1);
-      ctx.quadraticCurveTo(cx + rx * 0.2, cy - ry * 1.3, cx - rx, cy + ry * 0.15);
-      ctx.quadraticCurveTo(cx - rx * 0.3, cy + ry * 0.5, cx + rx * 0.9, cy + ry * 0.35);
-      ctx.closePath();
-    } else {
-      ctx.ellipse(cx, cy, rx, ry, 0, Math.PI * 0.92, Math.PI * 2.08);
-      ctx.closePath();
-    }
+  // tummy with rings
+  solid(c, p, shade(p.body, 0.08), cy, cy + ry * 0.95, () => ell(c, cx + 2, cy + ry * 0.4, rx * 0.93, ry * 0.46), () => {
+    c.strokeStyle = alpha(shade(p.body, -0.4), 0.7); c.lineWidth = 1.3;
+    for (let i = 0; i < 6; i++) { c.beginPath(); c.arc(cx - rx * 0.8 + i * rx * 0.3, cy + ry * 0.2, ry * 0.75, 0.5, 1.5); c.stroke(); }
+    if (art.pattern === 'glowtail') { c.fillStyle = alpha('#F4FF8A', 0.75 + Math.sin(o.t * 3) * 0.25); c.fillRect(cx - rx * 1.1, cy, rx * 0.75, ry * 1.4); }
+  }, { w: 2 });
+  // wing cases: the far one peeks over the top, the near one is the big dome
+  const top = cy - ry * T, l = cx - rx, r = cx + rx;
+  const shell = () => {
+    c.beginPath(); c.moveTo(r, base - 2);
+    if (art.shape === 'shield') { c.lineTo(cx + rx * 0.62, top + ry * 0.06); c.quadraticCurveTo(cx + rx * 0.1, top - 1, cx - rx * 0.35, cy - ry * 0.62); c.quadraticCurveTo(l + 4, cy - ry * 0.2, l, base); }
+    else { c.bezierCurveTo(r + 1, cy - ry * (0.4 + sq * 0.5), cx + rx * (0.25 + sq * 0.4), top, cx - rx * 0.06, top); c.bezierCurveTo(cx - rx * (0.35 + sq * 0.5), top, l - 1, cy - ry * (0.1 + sq * 0.5), l, base); }
+    c.quadraticCurveTo(cx, base + ry * 0.3, r, base - 2); c.closePath();
   };
-  let g: string | CanvasGradient = p.shell;
-  if (!p.sil) {
-    const lg = ctx.createLinearGradient(cx, cy - ry, cx, cy + ry * 0.4);
-    lg.addColorStop(0, shade(p.shell, 0.18));
-    lg.addColorStop(1, shade(p.shell, -0.2));
-    g = lg;
+  if (!p.sil) { c.save(); c.translate(2.5, -2.6); shell(); c.fillStyle = shade(p.shell, -0.24); c.fill(); c.strokeStyle = ln(p.shell); c.lineWidth = 2.2; c.stroke(); c.restore(); }
+  let fill: CanvasGradient | undefined;
+  if (art.metallic && art.pattern === 'stripes' && !look?.paint && !p.sil) { // jewel beetle rainbow
+    fill = c.createLinearGradient(l, top, r, base);
+    for (const [k, v] of [[0, '#FF6AC8'], [0.28, '#8A5AF0'], [0.55, '#2E9AF0'], [0.8, '#2AD89A'], [1, '#D8F05A']] as const) fill.addColorStop(k, v);
   }
-  body(g);
-  if (!p.sil) {
-    // species pattern
-    ctx.save();
-    shellPath();
-    ctx.clip();
-    beetlePattern(ctx, art, cx, cy, rx, ry, p, pose);
-    drawPattern(ctx, look, { x: cx, y: cy, w: rx * 2, h: ry * 2 }, pose.t);
-    ctx.restore();
-    // wing-case seam
-    ctx.strokeStyle = shade(p.shell, -0.35);
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(cx + rx * 0.75, cy - ry * 0.62);
-    ctx.quadraticCurveTo(cx - rx * 0.1, cy - ry * 1.02, cx - rx * 0.97, cy + ry * 0.05);
-    ctx.stroke();
-    gloss(ctx, cx, cy - ry * 0.2, rx * 0.8, ry * 0.7, p, art.metallic ? 0.55 : 0.3);
-    if (art.paddles) {
-      // whirligig: a bright water line
-      ctx.strokeStyle = alpha('#8AD0FF', 0.8);
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(cx - rx * 0.9, cy + ry * 0.15);
-      ctx.lineTo(cx + rx * 0.9, cy + ry * 0.15);
-      ctx.stroke();
-    }
+  solid(c, p, p.shell, top, base + ry * 0.2, shell, () => {
+    c.strokeStyle = alpha(shade(p.shell, -0.35), 0.34); c.lineWidth = 1.3;
+    if (!lady) for (let i = 1; i < 4; i++) { const k = i * 0.23; c.beginPath(); c.moveTo(r - 2, base - ry * (0.2 + k)); c.bezierCurveTo(cx + rx * 0.6, top + ry * (0.95 - k), cx - rx * 0.5, top + ry * (0.95 - k), l, base - ry * k * 0.3); c.stroke(); }
+    pattern(c, art, cx, cy, rx, ry, top, base, p, o);
+    drawPattern(c, look, { x: cx, y: cy, w: rx * 2, h: ry * 2 }, o.t);
+    if (art.metallic) { const g = c.createLinearGradient(l, top, r, base); g.addColorStop(0.1, 'rgba(120,240,255,0)'); g.addColorStop(0.32, 'rgba(150,245,255,0.3)'); g.addColorStop(0.5, 'rgba(255,160,240,0.18)'); g.addColorStop(0.66, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(l, top, rx * 2, ry * 2); }
+  }, { fill, w: 2.5, gloss: 0.5 });
+  if (art.shape === 'shield' && !p.sil) { // the triangle that gives shield bugs their name
+    c.beginPath(); c.moveTo(cx + rx * 0.66, top + 2); c.quadraticCurveTo(cx + rx * 0.1, top + ry * 0.2, cx - rx * 0.3, cy - ry * 0.12); c.lineTo(cx + rx * 0.72, cy + ry * 0.02); c.closePath();
+    c.fillStyle = shade(p.shell, 0.16); c.fill(); c.strokeStyle = ln(p.shell); c.lineWidth = 1.6; c.stroke();
+    dot(c, '#8A5A2E', l + 9, base - 3, 9, 4.4, -0.45);
   }
+  shine(c, p, cx - rx * 0.22, top + ry * 0.36, rx * 0.26, ry * 0.12, -0.2, art.metallic ? 0.72 : 0.5);
 
-  // pronotum (shoulder plate)
-  const pr = 15 * Math.min(1.15, L);
-  ell(ctx, pronX, pronY, pr * (art.shape === 'long' ? 0.95 : 1.05), pr * (art.horn === 'rhino' || art.horn === 'hercules' || art.horn === 'atlas' ? 0.95 : 0.8));
-  let pg: string | CanvasGradient = art.horn === 'goliath' ? p.body : mix(p.shell, p.body, art.horn === 'stag' || art.horn === 'none' ? 0.5 : 0.7);
-  if (!p.sil && art.shape === 'round') pg = '#1E1E22';
-  if (p.sil) pg = p.body;
-  fillStroke(ctx, pg, p, 2.2);
-  if (!p.sil && art.shape === 'round') {
-    // ladybird's white cheek spots
-    ctx.fillStyle = '#FFFFFF';
-    ell(ctx, pronX + 5, pronY + 3, 3.5, 2.6);
-    ctx.fill();
-  }
-  if (!p.sil && art.horn === 'goliath') {
-    ctx.strokeStyle = p.pattern;
-    ctx.lineWidth = 2.5;
-    for (let i = -1; i <= 1; i++) {
-      ctx.beginPath();
-      ctx.moveTo(pronX - pr * 0.6, pronY + i * 5);
-      ctx.lineTo(pronX + pr * 0.7, pronY + i * 5);
-      ctx.stroke();
-    }
-  }
-  gloss(ctx, pronX, pronY, pr, pr * 0.8, p, art.metallic ? 0.5 : 0.25);
+  // shoulder plate
+  const pc = p.sil ? p.body : lady ? '#26242C' : horned === 'goliath' ? '#F6F3EA' : art.pattern === 'glowtail' ? '#E8583A' : art.metallic && horned === 'none' ? mix(p.shell, p.body, 0.6) : mix(p.shell, p.body, 0.72);
+  solid(c, p, pc, py - pr, py + pr, () => {
+    c.beginPath(); c.moveTo(px - pr * 0.75, py - pr * 0.82); c.quadraticCurveTo(px + pr * 0.35, py - pr * 1.25, px + pr * 0.85, py - pr * 0.35); c.quadraticCurveTo(px + pr * 1.05, py + pr * 0.5, px + pr * 0.35, py + pr * 0.95); c.quadraticCurveTo(px - pr * 0.5, py + pr * 1.05, px - pr * 0.75, py + pr * 0.7); c.quadraticCurveTo(px - pr * 0.4, py, px - pr * 0.75, py - pr * 0.82); c.closePath();
+  }, () => {
+    if (lady) dot(c, '#FFFFFF', px + pr * 0.35, py - pr * 0.5, 5, 3.8, 0.7);
+    if (art.pattern === 'glowtail') dot(c, '#2A2218', px, py - 3, 5, 7);
+    if (horned === 'goliath') { c.strokeStyle = '#1E1E1E'; c.lineWidth = 3; for (let i = -2; i < 3; i++) { c.beginPath(); c.moveTo(px - pr, py + i * 6.2); c.quadraticCurveTo(px, py + i * 6.2 - 3, px + pr, py + i * 4.6); c.stroke(); } }
+    if (horned === 'hercules' || horned === 'rhino') { c.strokeStyle = 'rgba(255,255,255,0.14)'; c.lineWidth = 3; c.beginPath(); c.arc(px - pr * 0.6, py, pr * 0.9, -0.9, 0.9); c.stroke(); }
+  }, { w: 2.3, gloss: 0.45 });
 
-  // head
-  ell(ctx, hx, hy, headR, headR * 0.85);
-  fillStroke(ctx, p.sil ? p.body : art.horn === 'goliath' ? p.body : shade(p.body, 0.05), p, 2);
+  // far-side weapon, then the head, then the near-side weapon
+  const hornC = p.sil ? p.body : horned === 'stag' ? p.accent : shade(p.body, 0.12);
+  const jaw = (side: number) => {
+    const op = Math.sin(o.t * 1.4) * 0.03 + ram * 0.28 + o.windup * 0.22, col = side < 0 && !p.sil ? shade(hornC, -0.25) : hornC;
+    c.save(); c.translate(hx + hr * 0.6, hy + 2 + side * 2); c.rotate(side * op - (side < 0 ? 0.3 : 0.1));
+    horn(c, p, col, 19, -11, 25, -5, 29, 2, 3.2); horn(c, p, col, 33, -11, 40, -17, 43, -23, 2.8); horn(c, p, col, 0, 0, 25, -24, 45, 0, 7.5);
+    c.restore();
+  };
+  const pinch = (side: number, len: number) => { c.save(); c.translate(hx + hr * 0.65, hy + 5); c.rotate(side * (ram * 0.4 + 0.12 + o.windup * 0.25)); horn(c, p, p.sil ? p.body : shade(tiger ? '#F4E8B0' : p.accent, side < 0 ? -0.3 : 0), 0, 0, len * 0.75, side * -7, len, side * 3, 3.6); c.restore(); };
+  if (horned === 'stag') jaw(-1);
+  if (horned === 'titan' || tiger) pinch(-1, horned === 'titan' ? 19 : 14);
+  if (horned === 'snout') horn(c, p, shade(p.body, -0.05), hx + 6, hy + 2, hx + 27, hy + 1, hx + 37, hy + 20, 4.4);
 
-  // head weapons
-  const hornCol = p.sil ? p.body : art.horn === 'stag' ? shade(p.accent, -0.05) : shade(p.body, 0.08);
-  switch (art.horn) {
-    case 'rhino':
-      horn(ctx, hx + 2, hy - 4, hx + 24, hy - 4, hx + 18, hy - 42, 7, hornCol, p);
-      break;
-    case 'hercules':
-      horn(ctx, hx + 4, hy + 2, hx + 28, hy - 2, hx + 40 * L, hy - 20, 4.5, hornCol, p);
-      break;
-    case 'atlas':
-      horn(ctx, hx + 2, hy - 3, hx + 22, hy - 8, hx + 20, hy - 34, 5, hornCol, p);
-      break;
-    case 'goliath':
-      horn(ctx, hx + 3, hy - 4, hx + 10, hy - 14, hx + 12, hy - 18, 2.4, p.sil ? p.body : '#2A2A2A', p);
-      horn(ctx, hx + 6, hy - 6, hx + 14, hy - 12, hx + 20, hy - 14, 2.2, p.sil ? p.body : '#2A2A2A', p);
-      break;
-    case 'nub':
-      horn(ctx, hx + 2, hy - 6, hx + 6, hy - 14, hx + 4, hy - 17, 3.4, hornCol, p);
-      break;
-    case 'stag': {
-      const open = Math.sin(pose.t * 1.4) * 0.03 + ram * 0.25 + pose.windup * 0.2;
-      for (const side of [-1, 1]) {
-        ctx.save();
-        ctx.translate(hx + 6, hy + side * 2);
-        ctx.rotate(side * open - 0.15);
-        const col = side < 0 ? shade(hornCol, -0.2) : hornCol;
-        horn(ctx, 0, 0, 26, -26, 48, -2 + side * 3, 7, col, p);
-        // inner prongs (like a deer's antler)
-        horn(ctx, 22, -14, 26, -8, 31, -2, 3, col, p);
-        horn(ctx, 36, -12, 41, -16, 44, -22, 2.4, col, p);
-        ctx.restore();
-      }
-      break;
-    }
-    case 'titan':
-    case 'tiger': {
-      const open = ram * 0.35 + 0.1 + pose.windup * 0.2;
-      for (const side of [-1, 1]) {
-        ctx.save();
-        ctx.translate(hx + 7, hy + 3);
-        ctx.rotate(side * open);
-        const len = art.horn === 'titan' ? 16 : 11;
-        horn(ctx, 0, 0, len * 0.7, side * -6, len, side * 2, 3, side < 0 ? shade(p.accent, -0.3) : p.sil ? p.body : shade(p.accent, -0.1), p);
-        ctx.restore();
-      }
-      break;
-    }
-    case 'snout': {
-      horn(ctx, hx + 6, hy + 1, hx + 26, hy + 2, hx + 36, hy + 18, 3.2, p.sil ? p.body : shade(p.body, -0.05), p);
-      // antennae on the snout
-      antenna(ctx, hx + 22, hy + 6, [[4, -10], [12, -14]], 1.4, p.leg, p, 2);
-      break;
-    }
-  }
+  const face = p.sil ? p.body : lady ? '#2E2C36' : horned === 'goliath' ? '#F6F3EA' : shade(p.body, 0.12);
+  const iris = p.sil ? p.body : shade(mix(p.accent, '#C8702A', 0.4), -0.05);
+  eye(c, p, o, hx + hr * 0.62, hy - hr * 0.42, hr * 0.42, iris);
+  blob(c, p, face, hx, hy, hr, hr * 0.92);
+  if (horned === 'rhino') horn(c, p, hornC, hx + 1, hy - hr * 0.7, hx + 25, hy - 13, hx + 14, hy - 47, 7.5, 3);
+  if (horned === 'hercules') horn(c, p, hornC, hx + hr * 0.5, hy - 3, hx + 33, hy + 2, hx + 40 * L, hy - 24, 5.4, 2);
+  if (horned === 'atlas') horn(c, p, hornC, hx + 2, hy - hr * 0.65, hx + 24, hy - 13, hx + 18, hy - 39, 6, 2);
+  if (horned === 'goliath') { horn(c, p, '#2A2A2A', hx + 3, hy - 10, hx + 10, hy - 17, hx + 8, hy - 24, 3); horn(c, p, '#2A2A2A', hx + 9, hy - 7, hx + 18, hy - 12, hx + 20, hy - 20, 2.6); }
+  if (horned === 'nub') for (let i = 0; i < 4; i++) horn(c, p, shade(p.body, 0.18), hx + 3 + i * 3, hy - 11 + i * 3.2, hx + 8 + i * 3.4, hy - 15 + i * 3.4, hx + 10 + i * 3.6, hy - 19 + i * 4.6, 2.6); // the dung beetle's digging rake
+  eye(c, p, o, hx + hr * 0.2, hy - hr * 0.2, tiger ? hr * 0.62 : hr * 0.52, horned === 'hercules' && p.eye !== '#FFFFFF' ? '#4ACB5A' : iris);
+  mouth(c, p, o, hx + hr * 0.42, hy + hr * 0.5, 3.6, true, !p.sil && lum(face) < 0.32 ? PALE : INK);
+  if (horned === 'stag') jaw(1);
+  if (horned === 'titan' || tiger) pinch(1, horned === 'titan' ? 19 : 14);
 
-  // eye
-  eye(ctx, hx + 3.5, hy - 3, art.horn === 'tiger' ? 6.6 : 5.8, p, pose);
-  // antennae
+  const sw = Math.sin(o.t * 2.4) * 2, ant = p.sil ? p.leg : shade(p.leg, 0.1);
   if (art.fanAntennae) {
-    antenna(ctx, hx + 4, hy - 6, [[6, -4]], 1.5, p.leg, p);
-    if (!p.sil) {
-      ctx.fillStyle = shade(p.accent, -0.15);
-      for (let i = 0; i < 5; i++) {
-        ctx.save();
-        ctx.translate(hx + 10, hy - 10);
-        ctx.rotate(-1.1 + i * 0.32);
-        ell(ctx, 6, 0, 6, 1.6);
-        ctx.fill();
-        ctx.restore();
-      }
-    }
-  } else if (art.longAntennae) {
-    const sway = Math.sin(pose.t * 2) * 3;
-    antenna(ctx, hx + 2, hy - 7, [[2, -14], [-10, -30 + sway], [-30, -36 + sway]], 1.6, p.leg, p);
-  } else if (art.horn !== 'snout') {
-    const sway = Math.sin(pose.t * 2.5) * 1.5;
-    antenna(ctx, hx + 4, hy - 7, [[4, -7], [11, -9 + sway]], 1.6, p.leg, p, 2.2);
-  }
-
-  ctx.restore();
-
-  // near legs
-  const nearLeg = p.leg;
-  if (pose.guard < 0.8) {
-    walkLeg(ctx, cx + rx * 0.45, hipY + 2, 20, ph, pose, legW, nearLeg, p);
-    walkLeg(ctx, cx + rx * 0.02, hipY + 3, 3, ph + Math.PI, pose, legW, nearLeg, p);
-    if (art.paddles && !p.sil) {
-      walkLeg(ctx, cx - rx * 0.4, hipY + 2, -18, ph, pose, legW, nearLeg, p);
-      ctx.fillStyle = nearLeg;
-      ell(ctx, cx - rx * 0.4 - 20, -4, 7, 3, 0.2);
-      ctx.fill();
-    } else walkLeg(ctx, cx - rx * 0.4, hipY + 2, -18, ph, pose, legW, nearLeg, p);
-  }
-
-  const headTop = art.horn === 'rhino' ? hy - 40 : hy - 10;
-  return {
-    head: { x: hx + 1, y: hy - headR * 0.8, s: 0.9 * Math.min(1.2, L), ang: tilt },
-    neck: { x: pronX + pr * 0.6, y: pronY + pr * 0.55, s: 0.9 },
-    back: { x: cx - rx * 0.05, y: cy - ry * 0.85, w: rx * 1.3, h: ry, ang: 0 },
-    top: Math.min(cy - ry - 4, headTop),
-    front: hx + 22,
-  };
-}
-
-function beetlePattern(ctx: Ctx, art: ArtSpec, cx: number, cy: number, rx: number, ry: number, p: Pal, pose: Pose) {
-  ctx.fillStyle = p.pattern;
-  ctx.strokeStyle = p.pattern;
-  switch (art.pattern) {
-    case 'spots': {
-      const spots: [number, number, number][] = [
-        [0.35, -0.55, 0.18],
-        [-0.15, -0.75, 0.16],
-        [-0.55, -0.35, 0.15],
-        [0.05, -0.2, 0.17],
-        [-0.4, 0.05, 0.13],
-        [0.5, -0.1, 0.12],
-        [-0.75, -0.05, 0.1],
-      ];
-      for (const [sx, sy, sr] of spots) {
-        ell(ctx, cx + sx * rx, cy + sy * ry, sr * ry * 1.2, sr * ry);
-        ctx.fill();
-      }
-      break;
-    }
-    case 'stripes':
-      ctx.lineWidth = ry * 0.16;
-      for (const k of [-0.65, -0.25]) {
-        ctx.beginPath();
-        ctx.ellipse(cx, cy, rx * 0.95, ry * (0.95 + k), 0, Math.PI * 1.05, Math.PI * 1.95);
-        ctx.stroke();
-      }
-      break;
-    case 'speckle':
-      for (let i = 0; i < 22; i++) {
-        const a = (i * 2.399) % (Math.PI * 2);
-        const rr = ((i * 0.37) % 1) * 0.9;
-        ell(ctx, cx + Math.cos(a) * rx * rr, cy - Math.abs(Math.sin(a)) * ry * rr, 1.6, 1.4);
-        ctx.fill();
-      }
-      break;
-    case 'glowtail': {
-      const glow = 0.6 + Math.sin(pose.t * 3) * 0.4;
-      const g = ctx.createRadialGradient(cx - rx * 0.85, cy + ry * 0.1, 0, cx - rx * 0.85, cy + ry * 0.1, rx * 0.6);
-      g.addColorStop(0, alpha(p.pattern, 0.95 * glow));
-      g.addColorStop(1, alpha(p.pattern, 0));
-      ctx.fillStyle = g;
-      ctx.fillRect(cx - rx * 1.5, cy - ry * 1.2, rx * 1.3, ry * 2.4);
-      // the firefly's red-and-dark head shield is drawn by colours
-      break;
-    }
-  }
-}
-
-function drawMantis(ctx: Ctx, art: ArtSpec, pose: Pose, p: Pal, look?: Look): Anchors {
-  const L = art.length ?? 1;
-  const sway = Math.sin(pose.t * 1.6) * 2;
-  const atk = pose.attack > 0 ? Math.sin(pose.attack * Math.PI) : 0;
-  const lean = atk * 8 + pose.windup * -4;
-  // abdomen: long, sloping down at the back
-  const ax = -20 * L;
-  const ay = -26;
-  const thx = 8 + lean;
-  const thy = -34 + pose.guard * 6;
-  const legW = 2.6;
-  const ph = pose.walk;
-
-  // far legs
-  walkLeg(ctx, thx - 4, thy + 6, 18, ph + Math.PI, pose, legW, shade(p.leg, -0.25), p, 1.4, 1.2);
-  walkLeg(ctx, ax + 10, ay + 6, -16, ph, pose, legW, shade(p.leg, -0.25), p, 1.4, 1.2);
-
-  // wings folded along the abdomen
-  ctx.save();
-  ctx.translate(ax, ay);
-  ctx.rotate(0.14);
-  ell(ctx, -6, -4, 30 * L, 8);
-  fillStroke(ctx, p.sil ? p.body : alpha(shade(p.shell, -0.05), 0.95), p, 2);
-  ctx.restore();
-  // abdomen
-  ctx.beginPath();
-  ctx.moveTo(thx - 6, thy + 4);
-  ctx.quadraticCurveTo(ax + 12, ay - 10, ax - 34 * L, ay + 8);
-  ctx.quadraticCurveTo(ax - 20 * L, ay + 14, thx - 6, thy + 12);
-  ctx.closePath();
-  fillStroke(ctx, p.sil ? p.body : p.body, p, 2.2);
-  if (!p.sil) {
-    ctx.strokeStyle = shade(p.body, -0.2);
-    ctx.lineWidth = 1.2;
-    for (let i = 1; i < 5; i++) {
-      const sx = ax - 30 * L + i * 9 * L;
-      ctx.beginPath();
-      ctx.moveTo(sx, ay - 4 + i * -1.2);
-      ctx.lineTo(sx + 2, ay + 9);
-      ctx.stroke();
-    }
-    if (art.leafy) {
-      ctx.fillStyle = shade(p.accent, -0.05);
-      for (let i = 0; i < 3; i++) {
-        const sx = ax - 26 * L + i * 12 * L;
-        ctx.beginPath();
-        ctx.moveTo(sx, ay + 8);
-        ctx.quadraticCurveTo(sx + 5, ay + 18, sx + 10, ay + 8);
-        ctx.fill();
-      }
-    }
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(thx - 6, thy + 4);
-    ctx.quadraticCurveTo(ax + 12, ay - 10, ax - 34 * L, ay + 8);
-    ctx.quadraticCurveTo(ax - 20 * L, ay + 14, thx - 6, thy + 12);
-    ctx.closePath();
-    ctx.clip();
-    drawPattern(ctx, look, { x: ax - 6, y: ay, w: 60 * L, h: 22 }, pose.t);
-    ctx.restore();
-  }
-  // long neck (prothorax), rising up-forward
-  const nx = thx + 14 + lean * 0.5;
-  const ny = thy - 26 + sway * 0.4 + pose.guard * 8;
-  ctx.lineCap = 'round';
-  for (const pass of p.sil ? [0] : [1, 0]) {
-    ctx.strokeStyle = pass ? p.outline : p.shell;
-    ctx.lineWidth = pass ? 10.5 : 8;
-    ctx.beginPath();
-    ctx.moveTo(thx - 4, thy + 6);
-    ctx.quadraticCurveTo(thx + 4, thy - 8, nx, ny);
-    ctx.stroke();
-  }
-  if (art.leafy && !p.sil) {
-    ctx.fillStyle = alpha(shade(p.shell, 0.1), 0.9);
-    ell(ctx, thx + 6, thy - 10, 9, 4, -1);
-    ctx.fill();
-  }
-  // near middle/back legs
-  walkLeg(ctx, thx - 2, thy + 8, 22, ph, pose, legW, p.leg, p, 1.4, 1.2);
-  walkLeg(ctx, ax + 14, ay + 8, -20, ph + Math.PI, pose, legW, p.leg, p, 1.4, 1.2);
-
-  // head: triangle with two big eyes on the corners
-  const hx = nx + 4;
-  const hy = ny - 5;
-  const tilt = -0.15 + sway * 0.02 + atk * 0.1;
-  ctx.save();
-  ctx.translate(hx, hy);
-  ctx.rotate(tilt);
-  ctx.beginPath();
-  ctx.moveTo(-9, -6);
-  ctx.quadraticCurveTo(0, -11, 9, -6);
-  ctx.lineTo(3, 9);
-  ctx.quadraticCurveTo(0, 11, -3, 9);
-  ctx.closePath();
-  fillStroke(ctx, p.sil ? p.body : p.body, p, 2);
-  if (art.crest && !p.sil) {
-    ctx.beginPath();
-    ctx.moveTo(-3, -9);
-    ctx.quadraticCurveTo(-4, -26, 4, -24);
-    ctx.quadraticCurveTo(3, -16, 3, -9);
-    fillStroke(ctx, shade(p.accent, -0.1), p, 1.6);
-  }
-  const compound = p.eye;
-  eye(ctx, 5, -6, 5.6, p, pose, compound);
-  // antennae
-  antenna(ctx, 2, -10, [[6, -12], [16, -18 + sway]], 1.2, p.leg, p);
-  ctx.restore();
-
-  // raptorial front legs: folded "praying", snapping out to strike
-  const reach = pose.attack > 0 ? Math.sin(Math.min(1, pose.attack * 1.3) * Math.PI) : 0;
-  const shx = nx - 3;
-  const shy = ny + 6;
-  const fold = pose.guard > 0.3 ? 1 : 0;
-  for (const side of [0, 1]) {
-    const col = side ? p.leg : shade(p.leg, -0.2);
-    const r = reach * (pose.heavy ? 1.15 : 1) * (side ? 1 : 0.85);
-    // folded "praying": femur forward and a little down, the spiky tibia folded back up
-    // against it; striking: both snap straight forward. Wind-up raises the claws high.
-    const a1 = 0.45 - r * 0.6 - pose.windup * 0.9 - fold * 0.2 + side * 0.08;
-    const l1 = 20;
-    const kx = shx + Math.cos(a1) * l1;
-    const ky = shy + Math.sin(a1) * l1;
-    const a2 = a1 + 2.75 - r * 2.55 - pose.windup * 0.3;
-    const l2 = 16;
-    leg(ctx, shx, shy, a1, l1, a2, l2, 4.2, col, p);
-    // spikes on the femur
-    if (!p.sil) {
-      ctx.strokeStyle = shade(col, -0.3);
-      ctx.lineWidth = 1.2;
-      for (let i = 1; i <= 3; i++) {
-        const sx = shx + Math.cos(a1) * (l1 * i / 4);
-        const sy = shy + Math.sin(a1) * (l1 * i / 4);
-        ctx.beginPath();
-        ctx.moveTo(sx, sy);
-        ctx.lineTo(sx + Math.cos(a1 - 1.6) * 3.5, sy + Math.sin(a1 - 1.6) * 3.5);
-        ctx.stroke();
-      }
-    }
-    if (art.petals && !p.sil) {
-      ctx.fillStyle = side ? shade(p.accent, 0.2) : p.accent;
-      ell(ctx, (shx + kx) / 2 + 2, (shy + ky) / 2 + 3, 6, 3.5, a1);
-      ctx.fill();
-    }
-    if (art.patternColor && art.crest && !p.sil && (pose.windup > 0.2 || pose.guard > 0.3)) {
-      // devil's flower mantis flash display
-      ctx.fillStyle = side ? p.pattern : '#FFFFFF';
-      ell(ctx, (shx + kx) / 2, (shy + ky) / 2, 4, 2.4, a1);
-      ctx.fill();
-    }
-  }
-  if (art.petals && !p.sil) {
-    // orchid mantis back-leg petals
-    ctx.fillStyle = shade(p.accent, 0.25);
-    ell(ctx, ax + 4, ay + 18, 7, 4, 0.6);
-    ctx.fill();
-    ell(ctx, thx + 4, thy + 18, 7, 4, -0.5);
-    ctx.fill();
+    line(c, p, ant, 1.8, [[hx + 4, hy - 11], [hx + 11, hy - 19]]);
+    for (let i = 0; i < 6; i++) { c.save(); c.translate(hx + 11, hy - 19); c.rotate(-1.75 + i * 0.36 + sw * 0.02); solid(c, p, '#E8A24A', -3, 3, () => ell(c, 7.5, 0, 8, 2.4), undefined, { w: 1.2 }); c.restore(); }
+  } else if (art.longAntennae) line(c, p, ant, 2, [[hx, hy - 12], [hx - 1, hy - 26], [hx - 14, hy - 40 + sw], [hx - 36, hy - 46 + sw]]);
+  else if (horned === 'snout') line(c, p, ant, 1.5, [[hx + 21, hy + 1], [hx + 25, hy - 11], [hx + 34, hy - 15 + sw]]);
+  else { line(c, p, ant, 1.8, [[hx - 1, hy - 12], [hx + 4, hy - 21], [hx + 13, hy - 25 + sw]]); dot(c, p.sil ? p.leg : shade(p.accent, 0.1), hx + 13, hy - 25 + sw, 3.2, 2.6); }
+  c.restore();
+  if (o.guard < 0.8) {
+    walk(c, p, p.leg, lw, cx + rx * 0.6, hip + 2, 18, ph, o); walk(c, p, p.leg, lw, cx + rx * 0.14, hip + 3, 4, ph + Math.PI, o); walk(c, p, p.leg, lw, cx - rx * 0.36, hip + 2, -16, ph, o);
+    if (art.paddles) for (const k of [0.14, -0.36]) blob(c, p, p.leg, cx + rx * k + (k > 0 ? 9 : -20), -5, 8.5, 3.6, k > 0 ? 0.35 : -0.35);
   }
   return {
-    head: { x: hx + 1, y: hy - 9, s: 0.75, ang: tilt },
-    neck: { x: nx - 2, y: ny + 8, s: 0.7 },
-    back: { x: ax - 4, y: ay - 10, w: 44 * L, h: 14, ang: 0.14 },
-    top: hy - (art.crest ? 26 : 16),
-    front: shx + 34,
+    head: { x: hx, y: hy - hr * 0.78, s: Math.min(1.15, L), ang: tilt }, neck: { x: px + pr * 0.6, y: py + pr * 0.7, s: 0.95 },
+    back: { x: cx - rx * 0.05, y: cy - ry * 0.85, w: rx * 1.3, h: ry, ang: 0 }, top: Math.min(top - 4, horned === 'rhino' ? hy - 46 : hy - 12), front: hx + 24,
   };
 }
 
-function drawOdonata(ctx: Ctx, art: ArtSpec, pose: Pose, p: Pal, look?: Look): Anchors {
-  const L = art.length ?? 1;
-  const slim = !!art.slim;
-  const atk = pose.attack > 0 ? Math.sin(pose.attack * Math.PI) : 0;
-  const lunge = atk * 14;
-  const curl = atk * 0.25 + pose.windup * 0.2;
-  const tx = 6 + lunge;
-  const ty = -36 + Math.sin(pose.t * 3) * 1.5;
-  const flap = Math.sin(pose.t * (pose.moving > 0.2 ? 46 : 34)) * (pose.guard > 0.5 ? 0.15 : 0.55);
-  const wingT = p.wing;
-  const wingTint = (_i: number) => (p.sil ? p.wing : wingT);
+function pattern(c: Ctx, art: ArtSpec, cx: number, cy: number, rx: number, ry: number, top: number, base: number, p: Pal, o: Pose) {
+  if (art.pattern === 'spots') {
+    const list = art.shape === 'round' ? [[0.5, -0.5, 0.25], [-0.1, -0.72, 0.24], [-0.58, -0.35, 0.22], [0.12, 0.02, 0.23], [-0.42, 0.24, 0.17]] : [[0.5, -0.45, 0.17], [0.05, -0.6, 0.2], [-0.45, -0.45, 0.19], [0.3, 0, 0.15], [-0.15, 0.05, 0.2], [-0.65, 0.05, 0.14]];
+    for (const [a, b, r] of list) dot(c, p.pattern, cx + a * rx, cy + b * ry, r * ry * 1.15, r * ry);
+  } else if (art.pattern === 'stripes') {
+    c.strokeStyle = p.pattern; c.lineWidth = ry * (art.metallic ? 0.1 : 0.17); c.lineCap = 'round';
+    for (const k of [0.3, 0.72, 1.12]) { c.beginPath(); c.moveTo(cx + rx * 0.95, top + ry * (k + 0.3)); c.bezierCurveTo(cx + rx * 0.4, top + ry * k * 0.82, cx - rx * 0.4, top + ry * k * 0.85, cx - rx * 0.92, base - ry * (0.42 - k * 0.2)); c.stroke(); }
+  } else if (art.pattern === 'speckle') {
+    for (let i = 0; i < 26; i++) { const a = (i * 0.618) % 1, b = (i * 0.414 + 0.13) % 1, r = 1.1 + ((i * 7) % 5) * 0.38; dot(c, alpha(p.pattern, 0.85), cx - rx * 0.9 + a * rx * 1.8, top + ry * 0.2 + b * ry * 1.3, r * 1.25, r); }
+  } else if (art.pattern === 'glowtail') {
+    const g = c.createRadialGradient(cx - rx, base, 0, cx - rx, base, rx * 0.95);
+    g.addColorStop(0, alpha('#F8FFB0', 0.9 + Math.sin(o.t * 3) * 0.1)); g.addColorStop(0.5, alpha(p.pattern, 0.6)); g.addColorStop(1, alpha(p.pattern, 0));
+    c.fillStyle = g; c.fillRect(cx - rx * 2, top, rx * 3, ry * 3);
+  }
+}
 
-  // far wings
-  const wl = (slim ? 38 : 46) * Math.min(1.25, L);
-  const ww = slim ? 7 : 10;
-  wingShape(ctx, tx - 2, ty - 6, wl, ww, -2.6 + flap * 0.8, p, true, wingTint(0));
-  wingShape(ctx, tx - 8, ty - 5, wl * 0.95, ww, -2.9 + flap * 0.7, p, true, wingTint(1));
+// ---- Mantises -------------------------------------------------------------------------------------
+function mantis(c: Ctx, art: ArtSpec, o: Pose, p: Pal, look?: Look): Anchors {
+  const L = art.length ?? 1, sway = Math.sin(o.t * 1.6) * 2, atk = sinPi(o.attack), lean = atk * 8 - o.windup * 4, flower = !!art.crest && p.pattern !== p.accent;
+  const ax = -22 * L, ay = -27, tx = 7 + lean, ty = -34 + o.guard * 6, w = 3.1, ph = o.walk;
+  const far = p.sil ? p.leg : shade(p.leg, -0.22);
+  walk(c, p, far, w, tx - 4, ty + 7, 17, ph + Math.PI, o, 1.5, 8); walk(c, p, far, w, ax + 12, ay + 6, -14, ph, o, 1.5, 8);
+  if (art.leafy) for (let i = 0; i < 4; i++) { const X = ax - 25 * L + i * 10 * L; solid(c, p, shade(p.accent, flower ? 0.25 : -0.05), ay + 8, ay + 24, () => { c.beginPath(); c.moveTo(X, ay + 8); c.quadraticCurveTo(X - 1, ay + 25, X + 9, ay + 23); c.quadraticCurveTo(X + 13, ay + 15, X + 10, ay + 8); c.closePath(); }, undefined, { w: 1.4 }); }
+  solid(c, p, p.body, ay - 10, ay + 16, () => { c.beginPath(); c.moveTo(tx + 1, ty + 2); c.bezierCurveTo(ax + 14, ay - 14, ax - 18 * L, ay - 12, ax - 36 * L, ay + 6); c.bezierCurveTo(ax - 22 * L, ay + 19, ax + 10, ay + 19, tx + 1, ty + 13); c.closePath(); }, () => {
+    c.strokeStyle = alpha(shade(p.body, -0.35), 0.6); c.lineWidth = 1.4;
+    for (let i = 0; i < 6; i++) { c.beginPath(); c.arc(ax - 34 * L + i * 9 * L, ay + 3, 14, -0.6, 1.1); c.stroke(); }
+    drawPattern(c, look, { x: ax - 6, y: ay, w: 60 * L, h: 24 }, o.t);
+  });
+  solid(c, p, p.shell, ay - 14, ay + 8, () => { c.beginPath(); c.moveTo(tx - 1, ty + 1); c.bezierCurveTo(ax + 12, ay - 18, ax - 20 * L, ay - 13, ax - 42 * L, ay + 5); c.bezierCurveTo(ax - 18 * L, ay + 8, ax + 6, ay + 6, tx - 1, ty + 1); c.closePath(); }, () => {
+    c.strokeStyle = alpha(shade(p.shell, 0.45), 0.8); c.lineWidth = 1.1; c.beginPath();
+    for (const k of [-6, -1, 4]) { c.moveTo(tx, ty); c.quadraticCurveTo(ax, ay + k - 4, ax - 40 * L, ay + 4); } c.stroke();
+    if (flower) { dot(c, '#F6E8A8', ax - 4, ay - 4, 8, 5.5); dot(c, '#3A2A4A', ax - 4, ay - 4, 5, 3.4); dot(c, '#FF8A5A', ax - 4, ay - 4, 2.4, 1.7); }
+  }, { w: 2 });
+  const nx = tx + 15 + lean * 0.5, ny = ty - 25 + sway * 0.4 + o.guard * 8;
+  solid(c, p, p.shell, ny, ty + 10, () => { c.beginPath(); c.moveTo(tx - 9, ty + 6); c.bezierCurveTo(tx - 3, ty - 12, nx - 9, ny + 8, nx - 5, ny - 2); c.lineTo(nx + 5, ny + 1); c.bezierCurveTo(nx + 4, ny + 12, tx + 11, ty - 2, tx + 5, ty + 14); c.closePath(); }, () => { c.strokeStyle = alpha(shade(p.shell, 0.45), 0.6); c.lineWidth = 2; c.beginPath(); c.moveTo(tx - 1, ty + 6); c.quadraticCurveTo(tx + 5, ty - 10, nx, ny); c.stroke(); });
+  walk(c, p, p.leg, w, tx - 2, ty + 9, 21, ph, o, 1.5, 8); walk(c, p, p.leg, w, ax + 15, ay + 8, -18, ph + Math.PI, o, 1.5, 8);
+  if (art.petals) { blob(c, p, '#FFC6DE', tx + 9, ty + 13, 10, 6, -0.3); blob(c, p, '#FFC6DE', ax + 8, ay + 14, 10, 6, 0.4); }
 
-  // tail (abdomen): segmented, long
-  const segs = 9;
-  const tailLen = (slim ? 56 : 52) * L;
-  const tw = slim ? 3.4 : 5;
-  let px = tx - 8;
-  let py = ty + 2;
-  let ang = Math.PI + 0.05;
-  const pts: [number, number][] = [[px, py]];
-  for (let i = 0; i < segs; i++) {
-    ang += curl * 0.06 + Math.sin(pose.t * 2 + i * 0.4) * 0.012;
-    px += Math.cos(ang) * (tailLen / segs);
-    py += Math.sin(ang) * (tailLen / segs) * -1;
-    pts.push([px, py]);
-  }
-  ctx.lineCap = 'round';
-  for (const pass of p.sil ? [0] : [1, 0]) {
-    ctx.strokeStyle = pass ? p.outline : p.body;
-    ctx.lineWidth = pass ? tw * 2 + 2.4 : tw * 2;
-    ctx.beginPath();
-    pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-    ctx.stroke();
-  }
-  if (!p.sil) {
-    // bands / stripes along the segments
-    for (let i = 1; i < pts.length; i++) {
-      const [x, y] = pts[i];
-      ctx.fillStyle = art.pattern === 'bands' ? (i % 2 ? p.accent : p.pattern === p.accent ? p.body : p.pattern) : shade(p.body, -0.2);
-      if (art.pattern === 'stripes') {
-        ctx.fillStyle = p.pattern;
-        ell(ctx, x, y - tw * 0.2, tw * 0.9, tw * 0.45);
-        ctx.fill();
-      } else {
-        ell(ctx, x, y, 1.3, tw * 0.95);
-        ctx.fill();
-      }
-    }
-    ctx.save();
-    ctx.lineWidth = tw * 2;
-    ctx.strokeStyle = 'rgba(0,0,0,0)';
-    ctx.restore();
-    drawPattern(ctx, look, { x: tx - tailLen * 0.4, y: ty, w: tailLen * 0.8, h: tw * 2 }, pose.t, true);
-  }
-  // little tail tip
-  const [ex, ey] = pts[pts.length - 1];
-  ell(ctx, ex, ey, tw * 0.9, tw * 0.6);
-  fillStroke(ctx, p.sil ? p.body : shade(p.body, -0.25), p, 1.6);
-
-  // legs tucked forward under the thorax (they catch prey in a "basket")
-  const legC = p.leg;
-  for (let i = 0; i < 3; i++) {
-    const hxl = tx + 2 - i * 4;
-    leg(ctx, hxl, ty + 6, 1.2 - i * 0.15 + pose.air * 0.2, 7, 0.4 - atk * 0.6, 8, 1.8, i === 1 ? shade(legC, -0.2) : legC, p);
-  }
-
-  // thorax
-  ell(ctx, tx, ty, slim ? 9 : 12, slim ? 8 : 10.5, -0.3);
-  let tg: string | CanvasGradient = p.shell;
-  if (!p.sil) {
-    const g = ctx.createLinearGradient(tx, ty - 10, tx, ty + 10);
-    g.addColorStop(0, shade(p.shell, 0.2));
-    g.addColorStop(1, shade(p.shell, -0.2));
-    tg = g;
-  }
-  fillStroke(ctx, tg, p, 2);
-  if (!p.sil && !slim) {
-    ctx.strokeStyle = shade(p.shell, -0.35);
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(tx - 5, ty - 8);
-    ctx.lineTo(tx - 1, ty + 8);
-    ctx.moveTo(tx + 2, ty - 9);
-    ctx.lineTo(tx + 6, ty + 6);
-    ctx.stroke();
-  }
-  // head with huge eyes
-  const hx = tx + (slim ? 12 : 14);
-  const hy = ty - 2;
-  ell(ctx, hx, hy + 2, slim ? 6 : 7, slim ? 6 : 7);
-  fillStroke(ctx, p.sil ? p.body : shade(p.body, -0.05), p, 1.8);
-  eye(ctx, hx + 2, hy - 2, slim ? 6.2 : 8.2, p, pose, p.eye);
-  if (!slim) eye(ctx, hx - 4, hy - 4, 5.5, p, { ...pose, dizzy: pose.dizzy }, shade(p.eye, -0.15));
-
-  // near wings
-  wingShape(ctx, tx + 2, ty - 7, wl, ww, -0.55 - flap, p, true, wingTint(2));
-  wingShape(ctx, tx - 4, ty - 6, wl * 0.95, ww, -0.3 - flap * 0.9, p, true, wingTint(3));
-  if (!p.sil && art.horn === undefined && art.pattern === 'bands' && slim && p.pattern === '#FFFFFF') {
-    // helicopter damselfly wing-tip patches
-    for (const a of [-0.55 - flap, -0.3 - flap * 0.9]) {
-      ctx.save();
-      ctx.translate(tx, ty - 7);
-      ctx.rotate(a);
-      ctx.fillStyle = 'rgba(255,255,255,0.85)';
-      ell(ctx, wl * 0.88, -ww * 0.1, 5, 3.6);
-      ctx.fill();
-      ctx.fillStyle = 'rgba(58,90,223,0.85)';
-      ell(ctx, wl * 0.78, -ww * 0.1, 3, 3);
-      ctx.fill();
-      ctx.restore();
-    }
-  }
-  return {
-    head: { x: hx, y: hy - 9, s: 0.65, ang: 0 },
-    neck: { x: hx - 7, y: hy + 6, s: 0.6 },
-    back: { x: tx - 2, y: ty - 9, w: 18, h: 8, ang: 0 },
-    top: ty - 20,
-    front: hx + 10,
+  const reach = o.attack > 0 ? Math.sin(Math.min(1, o.attack * 1.3) * Math.PI) : 0, sx = nx - 3, sy = ny + 9;
+  const claw = (side: number) => {
+    const C = side || p.sil ? p.leg : shade(p.leg, -0.2), r = reach * (o.heavy ? 1.15 : 1) * (side ? 1 : 0.85);
+    const a1 = 0.42 - r * 0.6 - o.windup * 0.9 - (o.guard > 0.3 ? 0.2 : 0) + side * 0.08, a2 = a1 + 2.75 - r * 2.55 - o.windup * 0.3;
+    c.save(); c.translate(sx + Math.cos(a1) * 21, sy + Math.sin(a1) * 21); c.rotate(a2);
+    solid(c, p, shade(C, p.sil ? 0 : 0.08), -4, 4, () => { c.beginPath(); c.moveTo(-1, -2.8); c.quadraticCurveTo(10, -3.6, 20, 1.5); c.quadraticCurveTo(9, 3.8, -1, 2.8); c.closePath(); }, undefined, { w: 1.7 }); c.restore();
+    c.save(); c.translate(sx, sy); c.rotate(a1); // strong upper arm with its comb
+    if (!p.sil) { c.fillStyle = shade(C, 0.45); c.strokeStyle = ln(C); c.lineWidth = 1; for (let i = 0; i < 4; i++) { c.beginPath(); c.moveTo(6 + i * 4, -3); c.lineTo(9 + i * 4, -8.5); c.lineTo(10 + i * 4, -3); c.closePath(); c.fill(); c.stroke(); } }
+    solid(c, p, C, -5, 5, () => { c.beginPath(); c.moveTo(-2, -3); c.quadraticCurveTo(9, -8, 22, -2.5); c.lineTo(22, 2.5); c.quadraticCurveTo(9, 7, -2, 3.4); c.closePath(); }, () => { if (art.petals) dot(c, side ? '#FF9CC6' : '#F08DB8', 10, 2, 9, 5); if (flower) { dot(c, '#FFFFFF', 10, 0, 5, 3); dot(c, p.pattern, 10, 0, 3, 2); } }, { w: 1.8 });
+    c.restore();
   };
+  claw(0);
+  const hx = nx + 4, hy = ny - 7, tilt = -0.12 + sway * 0.02 + atk * 0.1, ac = p.sil ? p.leg : shade(p.leg, -0.1), E = p.eye;
+  c.save(); c.translate(hx, hy); c.rotate(tilt);
+  if (art.crest) solid(c, p, p.sil ? p.body : shade(flower ? p.shell : p.accent, 0.05), -34, -8, () => { c.beginPath(); c.moveTo(-6, -8); c.quadraticCurveTo(-10, -26, 2, -36); c.quadraticCurveTo(1, -22, 6, -9); c.closePath(); }, undefined, { w: 1.8 });
+  line(c, p, ac, 1.6, [[6, -10], [16, -19], [27, -22 + sway]]); line(c, p, ac, 1.6, [[1, -10], [6, -23], [17, -31 + sway]]);
+  eye(c, p, o, 12, -7, 5.4, E, shade(E, -0.18));
+  solid(c, p, p.body, -13, 14, () => { c.beginPath(); c.moveTo(-12, -8); c.quadraticCurveTo(0, -16, 13, -8); c.quadraticCurveTo(13, 4, 5, 13); c.quadraticCurveTo(1, 16, -3, 12); c.quadraticCurveTo(-11, 3, -12, -8); c.closePath(); });
+  eye(c, p, o, -2, -6, 8, E, E);
+  mouth(c, p, o, 4.5, 6, 2.9);
+  c.restore();
+  claw(1);
+  return { head: { x: hx + 1, y: hy - 11, s: 0.85, ang: tilt }, neck: { x: nx - 1, y: ny + 9, s: 0.75 }, back: { x: ax - 4, y: ay - 10, w: 44 * L, h: 14, ang: 0.14 }, top: hy - (art.crest ? 36 : 22), front: sx + 34 };
 }
 
-function drawBee(ctx: Ctx, art: ArtSpec, pose: Pose, p: Pal, look?: Look): Anchors {
-  const L = art.length ?? 1;
-  const slim = !!art.slim;
-  const round = art.shape === 'round';
-  const atk = pose.attack > 0 ? Math.sin(pose.attack * Math.PI) : 0;
-  const lunge = atk * 10;
-  const bob = Math.sin(pose.t * 4) * 1.5;
-  const cx = -2 + lunge;
-  const cy = -34 + bob + pose.guard * 4;
-  const flap = Math.sin(pose.t * 60) * 0.5;
-  // abdomen curls forward to sting when attacking
-  const sting = atk * 0.7 + pose.windup * 0.3;
-  const arx = (slim ? 24 : round ? 24 : 22) * L;
-  const ary = slim ? 12 : round ? 19 : 16;
-  const ax = cx - arx * 0.85;
-  const ay = cy + 4 + sting * 6;
+// ---- Dragonflies and damselflies --------------------------------------------------------------------
+function odonata(c: Ctx, art: ArtSpec, o: Pose, p: Pal, look?: Look): Anchors {
+  const L = art.length ?? 1, slim = !!art.slim, atk = sinPi(o.attack), tx = 6 + atk * 14, ty = -37 + Math.sin(o.t * 3) * 1.5;
+  const flap = Math.sin(o.t * (o.moving > 0.2 ? 46 : 34)) * (o.guard > 0.5 ? 0.15 : 0.5);
+  const wl = (slim ? 40 : 47) * Math.min(1.25, L), ww = slim ? 7.5 : 10.5, tip = p.pattern === '#FFFFFF' ? '#3A5ADF' : p.pattern === '#F2D04A' ? '#F2D04A' : '#3A3550';
+  wing(c, p, tx - 2, ty - 7, wl, ww, -2.45 + flap * 0.8, tip, true); wing(c, p, tx - 7, ty - 6, wl * 0.95, ww * 1.1, -2.82 + flap * 0.7, tip, true);
+  const n = 8, tl = (slim ? 58 : 54) * L, tw = slim ? 3.8 : 5.8, curl = atk * 0.25 + o.windup * 0.2, band = art.pattern === 'bands';
+  const pts: P2[] = [[tx - 7, ty + 2]]; let a = Math.PI + 0.05;
+  for (let i = 0; i < n; i++) { a += curl * 0.06 + Math.sin(o.t * 2 + i * 0.4) * 0.012; const q = pts[i]; pts.push([q[0] + (Math.cos(a) * tl) / n, q[1] - (Math.sin(a) * tl) / n]); }
+  for (let i = n - 1; i >= 0; i--) {
+    const [x0, y0] = pts[i], [x1, y1] = pts[i + 1], W = tw * (i === 0 ? 1.15 : i === n - 1 ? 1.12 : 0.95 - Math.abs(i - 3.5) * 0.02);
+    const C = p.sil || !band || i % 2 === 0 ? p.body : p.pattern === '#FFFFFF' ? shade(p.body, 0.35) : mix(p.accent, p.body, 0.25);
+    c.save(); c.translate((x0 + x1) / 2, (y0 + y1) / 2); c.rotate(Math.atan2(y1 - y0, x1 - x0) + Math.PI);
+    solid(c, p, C, -W, W, () => ell(c, 0, 0, (tl / n) * 0.64, W), () => { if (art.pattern === 'stripes') dot(c, p.pattern, 0, -W * 0.5, (tl / n) * 0.5, W * 0.42); }, { w: 1.8 });
+    c.restore();
+  }
+  if (!p.sil) drawPattern(c, look, { x: tx - tl * 0.4, y: ty, w: tl * 0.8, h: tw * 2 }, o.t, true);
+  for (let i = 0; i < 3; i++) { const h: P2 = [tx + 5 - i * 5, ty + 7]; limb(c, p, i === 1 && !p.sil ? shade(p.leg, 0.2) : p.leg, 2, h, [h[0] + 5 + atk * 3, h[1] + 8], [h[0] + 10 + atk * 7, h[1] + 13 - atk * 6 + Math.sin(o.t * 4 + i)]); }
+  const R = slim ? 10.5 : 14;
+  solid(c, p, p.shell, ty - R, ty + R, () => ell(c, tx, ty, R * 1.08, R * 0.88, -0.28), () => { c.strokeStyle = alpha(p.accent === '#FFFFFF' ? '#FFFFFF' : shade(p.shell, -0.5), 0.7); c.lineWidth = slim ? 2 : 2.8; for (const k of [-0.35, 0.25]) { c.beginPath(); c.moveTo(tx + R * (k - 0.2), ty - R); c.lineTo(tx + R * (k + 0.25), ty + R); c.stroke(); } });
+  const hx = tx + R * 1.02 + (slim ? 5 : 6), hy = ty - 2, er = slim ? 7 : 9.6, E = p.eye;
+  eye(c, p, o, hx + er * 0.72, hy - er * 0.5, er * 0.74, E, shade(E, -0.2));
+  blob(c, p, p.sil ? p.body : mix(p.body, p.shell, 0.4), hx + 1.5, hy + er * 0.4, er * 0.95, er * 0.95);
+  eye(c, p, o, hx - 1, hy - er * 0.3, er, E, E);
+  mouth(c, p, o, hx + er * 0.55, hy + er * 0.9, 2.8, false);
+  wing(c, p, tx - 4, ty - 7, wl * 0.95, ww * 1.1, -1.5 - flap * 0.9, tip); wing(c, p, tx, ty - 9, wl, ww, -1.02 - flap, tip);
+  return { head: { x: hx, y: hy - er * 1.1, s: 0.72, ang: 0 }, neck: { x: hx - 7, y: hy + 8, s: 0.65 }, back: { x: tx - 2, y: ty - 10, w: 20, h: 8, ang: 0 }, top: ty - 22, front: hx + 12 };
+}
 
-  // far wings
-  const wl = slim ? 34 : 28;
-  wingShape(ctx, cx + 2, cy - 12, wl, 9, -2.3 + flap, p, true);
-  // dangling legs (far)
-  for (let i = 0; i < 3; i++) leg(ctx, cx + 4 - i * 6, cy + 8, 1.6 - i * 0.2 - pose.air * 0.2, 9, 1.1 - i * 0.2, 10, 2.2, shade(p.leg, -0.25), p);
-
-  // abdomen
-  ctx.save();
-  ctx.translate(ax + arx * 0.7, ay - 2);
-  ctx.rotate(-sting * 0.55 + 0.12);
-  ctx.translate(-(ax + arx * 0.7), -(ay - 2));
-  // stinger
-  ell(ctx, ax - arx + 1, ay + 3, 5, 1.4, 0.15);
-  fillStroke(ctx, p.sil ? p.body : '#3A2A20', p, 1);
-  const absPath = () => {
-    ctx.beginPath();
-    if (slim) {
-      ctx.moveTo(ax + arx * 0.95, ay - 2);
-      ctx.bezierCurveTo(ax + arx * 0.4, ay - ary * 1.2, ax - arx * 0.7, ay - ary, ax - arx, ay + 3);
-      ctx.bezierCurveTo(ax - arx * 0.6, ay + ary * 1.1, ax + arx * 0.4, ay + ary * 0.9, ax + arx * 0.95, ay - 2);
-    } else ctx.ellipse(ax, ay, arx, ary, 0.08, 0, Math.PI * 2);
-    ctx.closePath();
+// ---- Bees and wasps -----------------------------------------------------------------------------------
+function bee(c: Ctx, art: ArtSpec, o: Pose, p: Pal, look?: Look): Anchors {
+  const L = art.length ?? 1, slim = !!art.slim, round = art.shape === 'round', atk = sinPi(o.attack);
+  const cx = -2 + atk * 10, cy = -35 + Math.sin(o.t * 4) * 1.5 + o.guard * 4, flap = Math.sin(o.t * 60) * 0.5, sting = atk * 0.7 + o.windup * 0.3;
+  const rx = (slim ? 25 : round ? 25 : 24) * L, ry = slim ? 12.5 : round ? 20 : 17, ax = cx - rx * 0.86, ay = cy + 5 + sting * 6, wl = slim ? 37 : 31;
+  wing(c, p, cx + 1, cy - 11, wl, 11, -1.35 + flap, undefined, true);
+  const legs = (k: number, col: string) => { for (let i = 0; i < 3; i++) { const h: P2 = [cx + 7 - i * 7 + k, cy + 9]; limb(c, p, col, slim ? 2.2 : 2.9, h, [h[0] + 3 - i * 2, h[1] + 8], [h[0] + 5 - i * 5, h[1] + 16 + Math.sin(o.t * 4 + i) * 1.2 - o.air * 3], i === 2 ? -1 : 1); } };
+  legs(-2, p.sil ? p.leg : shade(p.leg, -0.22));
+  c.save(); c.translate(ax + rx * 0.7, ay - 2); c.rotate(-sting * 0.55 + 0.12); c.translate(-ax - rx * 0.7, 2 - ay);
+  horn(c, p, p.sil ? p.body : '#4A3A44', ax - rx + 4, ay + 3, ax - rx - 4, ay + 4, ax - rx - 9, ay + 2, 2.6);
+  const ab = () => {
+    if (slim) { c.beginPath(); c.moveTo(ax + rx * 0.95, ay - 2); c.bezierCurveTo(ax + rx * 0.55, ay - ry * 1.45, ax - rx * 0.6, ay - ry * 1.15, ax - rx, ay + 3); c.bezierCurveTo(ax - rx * 0.5, ay + ry * 1.25, ax + rx * 0.5, ay + ry * 1.15, ax + rx * 0.95, ay - 2); c.closePath(); }
+    else if (art.fuzz) fluff(c, ax, ay, rx, ry, 22, 1.5, 0.08);
+    else ell(c, ax, ay, rx, ry);
   };
-  absPath();
-  fillStroke(ctx, p.body, p, 2.2);
-  if (!p.sil) {
-    ctx.save();
-    absPath();
-    ctx.clip();
-    // stripes (bands) of the accent colour
-    ctx.fillStyle = p.shell;
-    const bands = slim ? 3 : 3;
-    for (let i = 0; i < bands; i++) {
-      const bx = ax + arx * 0.55 - i * (arx * 0.55) - (slim ? 2 : 0);
-      ctx.beginPath();
-      ctx.ellipse(bx, ay, arx * 0.12, ary * 1.3, 0.12, 0, Math.PI * 2);
-      ctx.fill();
+  solid(c, p, p.body, ay - ry, ay + ry, ab, () => {
+    const tail = art.pattern === 'tail'; c.fillStyle = p.shell;
+    if (p.body !== p.shell) for (let i = 0; i < (tail ? 2 : 3); i++) {
+      const X = ax + rx * (0.52 - i * 0.55);
+      c.beginPath(); c.moveTo(X - rx * 0.12, ay - ry * 1.3); c.quadraticCurveTo(X - rx * 0.3, ay, X - rx * 0.12, ay + ry * 1.3); c.lineTo(X + rx * 0.14, ay + ry * 1.3); c.quadraticCurveTo(X - rx * 0.04, ay, X + rx * 0.14, ay - ry * 1.3); c.closePath(); c.fill();
+      if (slim) { c.beginPath(); c.moveTo(X - rx * 0.12, ay - ry * 0.35); c.lineTo(X - rx * 0.4, ay - ry * 0.1); c.lineTo(X - rx * 0.14, ay + ry * 0.15); c.fill(); }
     }
-    if (art.pattern === 'tail') {
-      ctx.fillStyle = p.pattern;
-      ell(ctx, ax - arx * 0.85, ay + 2, arx * 0.4, ary * 1.2);
-      ctx.fill();
-    }
-    drawPattern(ctx, look, { x: ax, y: ay, w: arx * 2, h: ary * 2 }, pose.t);
-    if (art.metallic) gloss(ctx, ax, ay, arx, ary, p, 0.4);
-    ctx.restore();
-    if (art.fuzz) fuzz(ctx, ax, ay, arx, ary, shade(p.body, 0.25), pose.t);
-  }
-  ctx.restore();
+    if (tail) { fluff(c, ax - rx * 0.95, ay + 2, rx * 0.5, ry * 1.2, 14, 1.4); c.fillStyle = p.pattern; c.fill(); }
+    drawPattern(c, look, { x: ax, y: ay, w: rx * 2, h: ry * 2 }, o.t);
+    if (art.metallic) { c.fillStyle = 'rgba(160,220,255,0.25)'; c.fillRect(ax - rx, ay - ry, rx * 2, ry * 0.8); }
+  });
+  shine(c, p, ax - rx * 0.05, ay - ry * 0.58, rx * 0.22, ry * 0.1, -0.1, 0.5); c.restore();
+  if (slim) blob(c, p, p.shell, cx - 10, cy + 3, 4.4, 3.6);
+  const tr = slim ? 11 : round ? 15.5 : 14, tc = p.sil ? p.body : slim || round ? p.shell : mix(p.shell, '#C88A3A', art.metallic ? 0.1 : 0.5);
+  solid(c, p, tc, cy - tr, cy + tr, () => (art.fuzz ? fluff(c, cx, cy, tr, tr * 0.96, 15, 1.8) : ell(c, cx, cy, tr, tr * 0.92)), () => {
+    if (round && p.body !== p.shell) { fluff(c, cx + tr * 0.95, cy - 2, tr * 0.75, tr * 1.2, 12, 1.4); c.fillStyle = p.body; c.fill(); }
+    if (slim) { dot(c, p.body, cx + 4, cy - 6, 6, 2.8, 0.3); dot(c, p.body, cx - 6, cy + 2, 3, 2.4); }
+  });
+  const hr = slim ? 10.5 : 11.5, hx = cx + tr + hr * 0.5, hy = cy + 1, sw = Math.sin(o.t * 3) * 1.5, fc = p.sil ? p.body : slim ? p.body : mix(p.shell, p.body === p.shell ? '#6A6474' : '#8A5A2E', 0.4);
+  const ant = p.sil ? p.body : '#3A2E38', ec = slim && !p.sil ? shade(mix(p.eye, '#8A3A2A', 0.5), 0.08) : undefined;
+  line(c, p, ant, 1.8, [[hx + 6, hy - hr * 0.8], [hx + 11, hy - hr - 8], [hx + 19, hy - hr - 8 + sw]]);
+  eye(c, p, o, hx + hr * 0.66, hy - hr * 0.3, hr * 0.46, '#8A5A2E', ec && shade(ec, -0.15));
+  solid(c, p, fc, hy - hr, hy + hr, () => ell(c, hx, hy, hr * (slim ? 0.94 : 1), hr), () => { if (slim) { c.fillStyle = p.shell; c.beginPath(); c.moveTo(hx - hr, hy - hr); c.lineTo(hx + hr, hy - hr); c.quadraticCurveTo(hx, hy - hr * 0.4, hx - hr, hy - hr * 0.2); c.fill(); } });
+  line(c, p, ant, 1.8, [[hx + 1, hy - hr * 0.9], [hx + 4, hy - hr - 10], [hx + 12, hy - hr - 13 + sw]]);
+  eye(c, p, o, hx + hr * 0.12, hy - hr * 0.14, hr * 0.55, '#8A5A2E', ec);
+  mouth(c, p, o, hx + hr * 0.42, hy + hr * 0.55, 3.1, true, !p.sil && lum(fc) < 0.3 ? PALE : INK);
+  legs(1, p.leg);
+  if (art.fuzz && !round && art.pattern === 'bands') blob(c, p, '#FFB82E', cx - 8, cy + 19, 5, 4);
+  wing(c, p, cx - 5, cy - 10, wl * 0.74, 9, -2.6 - flap * 0.6); wing(c, p, cx - 1, cy - 12, wl, 11.5, -1.95 - flap * 0.8);
+  return { head: { x: hx, y: hy - hr * 0.95, s: 0.88, ang: 0 }, neck: { x: hx - 7, y: hy + hr * 0.8, s: 0.8 }, back: { x: cx - 4, y: cy - tr, w: 24, h: 10, ang: 0 }, top: cy - tr - 18, front: hx + 13 };
+}
 
-  // waist (wasps)
-  if (slim) {
-    ell(ctx, cx - 9, cy + 3, 4, 3);
-    fillStroke(ctx, p.sil ? p.body : p.shell, p, 1.6);
+// ---- Ants -----------------------------------------------------------------------------------------------
+function ant(c: Ctx, art: ArtSpec, o: Pose, p: Pal, look?: Look): Anchors {
+  const slim = !!art.slim, atk = sinPi(o.attack), lunge = atk * 9 - o.windup * 4, bob = Math.sin(o.t * 2.5) * 0.8, G = o.guard * 5, ph = o.walk, bull = art.accent === '#F2C230';
+  const gx = -28, gy = -27 + bob + G, tx = 1 + lunge * 0.4, ty = -28 + bob + G, hx = 25 + lunge, hy = -33 + bob + G + atk * 2, w = 3.1, far = p.sil ? p.leg : shade(p.leg, -0.22);
+  walk(c, p, far, w, tx + 5, ty + 5, 17, ph + Math.PI, o, 1.3); walk(c, p, far, w, tx + 1, ty + 5, 2, ph, o, 1.3); walk(c, p, far, w, tx - 4, ty + 5, -17, ph + Math.PI, o, 1.3);
+  const rx = slim ? 17 : 19, ry = slim ? 12.5 : 15, gc = p.sil ? p.body : art.bigJaw && p.shell !== p.body ? p.shell : p.body;
+  solid(c, p, gc, gy - ry, gy + ry, () => { c.beginPath(); c.moveTo(gx + rx, gy - 1); c.bezierCurveTo(gx + rx * 0.7, gy - ry * 1.45, gx - rx * 0.8, gy - ry * 1.3, gx - rx - 4, gy + ry * 0.4); c.bezierCurveTo(gx - rx * 0.4, gy + ry * 1.3, gx + rx * 0.9, gy + ry * 0.95, gx + rx, gy - 1); c.closePath(); }, () => {
+    c.strokeStyle = alpha(shade(gc, 0.4), 0.45); c.lineWidth = 2.2; for (let i = 0; i < 3; i++) { c.beginPath(); c.arc(gx + rx * (1.1 - i * 0.55), gy, ry * 1.35, 2.2, 4.1); c.stroke(); }
+    drawPattern(c, look, { x: gx, y: gy, w: rx * 2, h: ry * 2 }, o.t);
+  });
+  shine(c, p, gx + 1, gy - ry * 0.6, rx * 0.25, ry * 0.12, -0.15, 0.55);
+  blob(c, p, shade(p.body, 0.05), gx + rx + 3, gy - 1, 4.4, 5.4);
+  solid(c, p, p.body, ty - 11, ty + 9, () => { c.beginPath(); c.moveTo(gx + rx + 4, gy); c.bezierCurveTo(gx + rx + 8, ty - 12, tx + 2, ty - 8, tx + 5, ty - 8); c.bezierCurveTo(tx + 12, ty - 14, hx - 8, hy - 2, hx - 6, hy + 4); c.bezierCurveTo(tx + 10, ty + 11, gx + rx + 9, gy + 10, gx + rx + 4, gy); c.closePath(); });
+  if (art.spiky) for (const k of [-4, 4]) horn(c, p, shade(p.body, 0.1), tx + k, ty - 8, tx + k - 1, ty - 13, tx + k - 4, ty - 17, 2.2);
+  if (art.accent.startsWith('#6F') && !p.sil && o.guard < 0.5) { // a proud, over-sized leaf
+    c.save(); c.translate(hx - 1, hy - 9); c.rotate(-0.15 + Math.sin(o.t * 2) * 0.05);
+    solid(c, p, p.accent, -34, 4, () => { c.beginPath(); c.moveTo(2, 2); c.bezierCurveTo(8, -22, -16, -38, -44, -30); c.bezierCurveTo(-36, -24, -38, -19, -31, -15); c.bezierCurveTo(-24, -4, -8, 2, 2, 2); c.closePath(); }, () => { c.strokeStyle = shade(p.accent, 0.45); c.lineWidth = 1.6; c.beginPath(); c.moveTo(2, 2); c.quadraticCurveTo(-12, -18, -42, -29); for (let i = 0; i < 4; i++) { c.moveTo(-6 - i * 8, -12 - i * 4.5); c.lineTo(-8 - i * 8, -24 - i * 3); c.moveTo(-6 - i * 8, -12 - i * 4.5); c.lineTo(-16 - i * 7, -8 - i * 3.5); } c.stroke(); }); c.restore();
   }
-  // thorax
-  const tr = slim ? 10 : round ? 14 : 12.5;
-  ell(ctx, cx, cy, tr, tr * 0.92);
-  fillStroke(ctx, p.sil ? p.body : art.pattern === 'tail' || round ? p.shell : slim ? p.body : shade(p.shell, 0.15), p, 2);
-  if (!p.sil && art.fuzz) fuzz(ctx, cx, cy, tr, tr * 0.92, shade(art.pattern === 'tail' || round ? p.shell : p.shell, 0.4), pose.t);
-  if (!p.sil && round && art.pattern === 'tail' && p.body !== '#1E1E22') {
-    // bumblebee yellow collar
-    ctx.save();
-    ell(ctx, cx, cy, tr, tr * 0.92);
-    ctx.clip();
-    ctx.fillStyle = p.body;
-    ctx.fillRect(cx + tr * 0.25, cy - tr, tr, tr * 2);
-    ctx.restore();
-  }
-  if (!p.sil && slim) {
-    ctx.fillStyle = p.shell;
-    ell(ctx, cx + 2, cy - 3, tr * 0.6, tr * 0.35);
-    ctx.fill();
-  }
-  // head
-  const hx = cx + tr + 6;
-  const hy = cy + 1;
-  ell(ctx, hx, hy, slim ? 8 : 9, slim ? 9 : 9.5);
-  fillStroke(ctx, p.sil ? p.body : slim ? p.body : shade(p.shell, 0.1), p, 2);
-  if (!p.sil && slim) {
-    ctx.fillStyle = p.shell;
-    ell(ctx, hx - 1, hy - 5, 5, 3);
-    ctx.fill();
-  }
-  eye(ctx, hx + 2, hy - 2, 5.2, p, pose, slim ? shade(p.accent, 0.2) : undefined);
-  // antennae (elbowed)
-  const sw = Math.sin(pose.t * 3) * 1.5;
-  antenna(ctx, hx + 3, hy - 7, [[2, -8], [9, -12 + sw]], 1.6, p.sil ? p.body : '#2A2020', p, 1.4);
-  // mouth smile
-  if (!p.sil) {
-    ctx.strokeStyle = '#2A2020';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.arc(hx + 4, hy + 4, 2.4, 0.2, Math.PI - 0.4);
-    ctx.stroke();
-  }
-  // near legs
-  for (let i = 0; i < 3; i++) leg(ctx, cx + 6 - i * 6, cy + 9, 1.5 - i * 0.25 - pose.air * 0.15, 10, 1.0 - i * 0.25, 11, 2.6, p.leg, p);
-  if (!p.sil && !slim && art.fuzz && art.pattern === 'bands') {
-    // pollen basket on the back leg
-    ctx.fillStyle = '#FFB82E';
-    ell(ctx, cx - 6, cy + 22, 3.6, 2.8);
-    ctx.fill();
-  }
-  // near wings (blurred)
-  ctx.globalAlpha *= 0.85;
-  wingShape(ctx, cx + 1, cy - 12, wl, 9, -0.9 - flap, p, true);
-  wingShape(ctx, cx - 3, cy - 10, wl * 0.75, 7, -0.55 - flap * 0.8, p, false);
-  ctx.globalAlpha /= 0.85;
-  return {
-    head: { x: hx, y: hy - 9, s: 0.8, ang: 0 },
-    neck: { x: hx - 6, y: hy + 6, s: 0.75 },
-    back: { x: cx - 4, y: cy - tr, w: 22, h: 10, ang: 0 },
-    top: cy - tr - 16,
-    front: hx + 12,
+  const hr = art.bigJaw ? 14 : 12.5, sw = Math.sin(o.t * 3.2) * 2, open = 0.15 + atk * 0.55 + o.windup * 0.3 + Math.sin(o.t * 3) * 0.03, jl = bull ? 22 : art.bigJaw ? 15 : 11, jc = bull ? '#F2C230' : shade(p.leg, 0.15);
+  const jaw = (s: number) => { c.save(); c.translate(hx + hr * 0.7, hy + 6); c.rotate(s * open + 0.2); horn(c, p, p.sil ? p.body : shade(jc, s < 0 ? -0.28 : 0), 0, 0, jl * 0.7, s * -5, jl, s * 4 + 1, 3.6); c.restore(); };
+  line(c, p, p.leg, 2, [[hx + 6, hy - hr * 0.75], [hx + 8, hy - hr - 9], [hx + 22, hy - hr - 9 + sw]]); jaw(-1);
+  const ic = p.sil ? p.body : shade(mix(p.accent, '#8A4A1E', 0.4), -0.05);
+  eye(c, p, o, hx + hr * 0.66, hy - hr * 0.35, hr * 0.42, ic);
+  solid(c, p, p.body, hy - hr, hy + hr, () => { c.beginPath(); c.moveTo(hx - hr * 0.9, hy - hr * 0.5); c.bezierCurveTo(hx - hr * 0.5, hy - hr * 1.25, hx + hr * 0.6, hy - hr * 1.1, hx + hr, hy - hr * 0.1); c.bezierCurveTo(hx + hr * 1.05, hy + hr * 0.8, hx + hr * 0.2, hy + hr * 1.02, hx - hr * 0.3, hy + hr * 0.8); c.bezierCurveTo(hx - hr * 1.1, hy + hr * 0.6, hx - hr * 1.15, hy, hx - hr * 0.9, hy - hr * 0.5); c.closePath(); });
+  line(c, p, p.leg, 2, [[hx + 1, hy - hr * 0.9], [hx - 1, hy - hr - 12], [hx + 14, hy - hr - 16 + sw]]);
+  eye(c, p, o, hx + hr * 0.12, hy - hr * 0.18, hr * 0.53, ic);
+  mouth(c, p, o, hx + hr * 0.36, hy + hr * 0.56, 3.1, true, !p.sil && lum(p.body) < 0.28 ? PALE : INK); jaw(1);
+  walk(c, p, p.leg, w, tx + 6, ty + 7, 20, ph, o, 1.35); walk(c, p, p.leg, w, tx + 2, ty + 7, 4, ph + Math.PI, o, 1.35); walk(c, p, p.leg, w, tx - 3, ty + 7, -19, ph, o, 1.35);
+  return { head: { x: hx, y: hy - hr * 0.85, s: 0.95, ang: 0 }, neck: { x: hx - 10, y: hy + 9, s: 0.78 }, back: { x: gx + 2, y: gy - ry, w: 30, h: 12, ang: -0.15 }, top: hy - 30, front: hx + 24 };
+}
+
+// ---- Grasshoppers, crickets, katydids, weta ---------------------------------------------------------------
+function hopper(c: Ctx, art: ArtSpec, o: Pose, p: Pal, look?: Look): Anchors {
+  const L = art.length ?? 1, weta = !!art.spiky, atk = sinPi(o.attack), air = o.air;
+  const cx = -8 + atk * 10 - o.windup * 3, cy = -26 + Math.sin(o.t * 2) * 0.8 + o.guard * 4 - air * 2, bx = 35 * L, by = weta ? 15 : 12.5, ph = o.walk, far = p.sil ? p.leg : shade(p.leg, -0.22);
+  const kick = (hx: number, hy: number, col: string) => {
+    const e = Math.max(atk * (o.heavy ? 1 : 0.7), air * 0.85), a1 = -2.55 + e * 0.75, l = 32 * L, kx = hx + Math.cos(a1) * l, ky = hy + Math.sin(a1) * l, a2 = 1.32 - e * 1.3;
+    const fx = kx + Math.cos(a2) * l * 1.15, fy = e > 0.1 ? Math.min(0, ky + Math.sin(a2) * l * 1.2) : 0;
+    limb(c, p, col, 3, [kx, ky], [kx + (fx - kx) * 0.5, ky + (fy - ky) * 0.5], [fx, fy]);
+    if (weta) for (let i = 1; i < 6; i++) { const X = kx + ((fx - kx) * i) / 6, Y = ky + ((fy - ky) * i) / 6; horn(c, p, shade(col, 0.2), X - 1, Y, X - 4, Y - 1, X - 7, Y - 3, 1.5); }
+    c.save(); c.translate(hx, hy); c.rotate(a1);
+    solid(c, p, col, -9, 9, () => { c.beginPath(); c.moveTo(-3, -6); c.bezierCurveTo(l * 0.3, -12, l * 0.6, -6, l + 2, -3); c.quadraticCurveTo(l + 5, 0, l + 2, 3.4); c.bezierCurveTo(l * 0.6, 6, l * 0.3, 12, -3, 7); c.closePath(); }, () => { c.strokeStyle = alpha(shade(col, -0.4), 0.55); c.lineWidth = 1.5; for (let i = 1; i < 6; i++) { const X = l * i * 0.15; c.beginPath(); c.moveTo(X, -8); c.lineTo(X + 5, 0); c.lineTo(X, 8); c.stroke(); } }); c.restore();
   };
+  kick(cx - bx * 0.05, cy + 3, far);
+  walk(c, p, far, 2.9, cx + bx * 0.5, cy + 7, 12, ph + Math.PI, o, 1.1); walk(c, p, far, 2.9, cx + bx * 0.28, cy + 8, 1, ph, o, 1.1);
+  solid(c, p, p.body, cy - by, cy + by + 2, () => { c.beginPath(); c.moveTo(cx + bx * 0.7, cy - by * 0.6); c.bezierCurveTo(cx + bx * 0.1, cy - by * 1.2, cx - bx * 0.7, cy - by, cx - bx * 1.1, cy + 2); c.bezierCurveTo(cx - bx * 0.7, cy + by * 1.25, cx + bx * 0.2, cy + by * 1.35, cx + bx * 0.7, cy + by * 0.8); c.closePath(); }, () => {
+    c.strokeStyle = alpha(shade(p.body, -0.4), 0.6); c.lineWidth = weta ? 2.2 : 1.5;
+    for (let i = 0; i < 7; i++) { const X = cx - bx * 0.95 + i * bx * 0.22; if (weta) { c.fillStyle = i % 2 ? shade(p.shell, -0.05) : shade(p.accent, -0.12); c.fillRect(X, cy - by * 1.4, bx * 0.2, by * 1.15); } c.beginPath(); c.moveTo(X, cy - by * 1.2); c.quadraticCurveTo(X + 6, cy, X, cy + by * 1.4); c.stroke(); }
+    dot(c, alpha(shade(p.accent, 0.3), 0.35), cx, cy + by * 1.1, bx, by * 0.5);
+    drawPattern(c, look, { x: cx - bx * 0.2, y: cy, w: bx * 1.7, h: by * 2 }, o.t);
+  });
+  if (weta) for (const k of [0, 1]) horn(c, p, shade(p.body, -0.1), cx - bx * 0.98, cy + 3 + k * 2, cx - bx * 1.12, cy + 1, cx - bx * 1.28, cy - 5 + k * 7, 2);
+  else {
+    const wc = p.sil ? p.body : art.leafy ? '#62C84E' : shade(p.shell, 0.04), k = art.leafy ? 1.55 : 0.85;
+    c.save(); c.translate(cx + bx * 0.45, cy - by * 0.55); c.rotate(0.1 - air * 0.45);
+    solid(c, p, wc, -by * k, by * 0.6, () => { c.beginPath(); c.moveTo(0, 4); c.bezierCurveTo(-bx * 0.2, -by * k, -bx * 0.95, -by * k * 0.8, -bx * 1.55, by * 0.55); c.bezierCurveTo(-bx * 0.9, by * 0.95, -bx * 0.35, by * 0.8, 0, 4); c.closePath(); }, () => { c.strokeStyle = alpha(shade(wc, art.leafy ? 0.45 : -0.35), 0.75); c.lineWidth = 1.3; c.beginPath(); c.moveTo(0, 3); c.quadraticCurveTo(-bx * 0.7, -by * 0.15, -bx * 1.5, by * 0.5); for (let i = 1; i < 7; i++) { const X = -bx * 0.2 * i; c.moveTo(X, 0); c.lineTo(X - 8, -by * 1.4); c.moveTo(X, 1); c.lineTo(X - 8, by); } c.stroke(); }, { w: 2 }); c.restore();
+  }
+  const sx = cx + bx * 0.62, sy = cy - 1, hx = sx + 18, hy = sy - 2, hr = 13, sw = Math.sin(o.t * 2.4) * 3, ac = p.sil ? p.leg : shade(p.leg, -0.05), ic = p.sil ? p.body : '#B8702A';
+  const feeler = (d: number) => line(c, p, ac, art.longAntennae ? 1.5 : 2, art.longAntennae ? [[hx + 2 + d, hy - 12], [hx + 9 + d, hy - 28], [hx + 1 + d, hy - 45 + sw], [hx - 22 + d, hy - 56 + sw], [hx - 46 + d, hy - 53 + sw]] : [[hx + 2 + d, hy - 12], [hx + 8 + d, hy - 24], [hx + 15 + d, hy - 33 + sw]]);
+  feeler(7);
+  solid(c, p, p.shell, sy - by, sy + by, () => { c.beginPath(); c.moveTo(sx - 14, sy - by * 0.95); c.quadraticCurveTo(sx, sy - by * 1.4, sx + 14, sy - by * 0.85); c.quadraticCurveTo(sx + 12, sy, sx + 11, sy + by); c.quadraticCurveTo(sx, sy + by * 1.25, sx - 13, sy + by * 0.75); c.quadraticCurveTo(sx - 8, sy, sx - 14, sy - by * 0.95); c.closePath(); }, () => { c.strokeStyle = alpha(p.accent, 0.9); c.lineWidth = 2.6; c.beginPath(); c.moveTo(sx - 14, sy - by * 0.35); c.quadraticCurveTo(sx, sy - by * 0.65, sx + 14, sy - by * 0.3); c.stroke(); });
+  eye(c, p, o, hx + hr * 0.5, hy - hr * 0.55, hr * 0.42, ic);
+  solid(c, p, p.sil ? p.body : shade(p.body, 0.08), hy - hr, hy + hr * 1.2, () => { c.beginPath(); c.moveTo(hx - 9, hy - hr * 0.8); c.bezierCurveTo(hx - 2, hy - hr * 1.3, hx + hr, hy - hr * 1.05, hx + hr, hy - 2); c.bezierCurveTo(hx + hr * 1.05, hy + hr, hx + 6, hy + hr * 1.3, hx, hy + hr * 1.15); c.bezierCurveTo(hx - 11, hy + hr, hx - 12, hy - 2, hx - 9, hy - hr * 0.8); c.closePath(); });
+  feeler(0);
+  eye(c, p, o, hx + 0.5, hy - hr * 0.28, hr * 0.53, ic);
+  mouth(c, p, o, hx + 5, hy + hr * 0.6, 3.5, true, !p.sil && lum(p.body) < 0.28 ? PALE : INK);
+  walk(c, p, p.leg, 3.2, sx + 5, sy + by * 0.7, 13, ph, o, 1.15); walk(c, p, p.leg, 3.2, sx - 6, sy + by * 0.8, 3, ph + Math.PI, o, 1.15);
+  kick(cx, cy + 5, p.leg);
+  return { head: { x: hx + 1, y: hy - hr * 0.9, s: 0.9, ang: 0.1 }, neck: { x: sx + 8, y: sy + by * 0.7, s: 0.8 }, back: { x: cx - 2, y: cy - by - 2, w: bx * 1.1, h: by, ang: 0.05 }, top: hy - 30, front: hx + 16 };
 }
 
-function fuzz(ctx: Ctx, x: number, y: number, rx: number, ry: number, color: string, t: number) {
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 1.3;
-  ctx.beginPath();
-  for (let i = 0; i < 28; i++) {
-    const a = (i / 28) * Math.PI * 2;
-    const wob = Math.sin(t * 3 + i) * 0.4;
-    const px = x + Math.cos(a) * rx;
-    const py = y + Math.sin(a) * ry;
-    ctx.moveTo(px, py);
-    ctx.lineTo(px + Math.cos(a) * (2.4 + wob), py + Math.sin(a) * (2.4 + wob));
-  }
-  ctx.stroke();
-}
-
-function drawAnt(ctx: Ctx, art: ArtSpec, pose: Pose, p: Pal, look?: Look): Anchors {
-  const slim = !!art.slim;
-  const atk = pose.attack > 0 ? Math.sin(pose.attack * Math.PI) : 0;
-  const lunge = atk * 9 - pose.windup * 4;
-  const bob = Math.sin(pose.t * 2.5) * 0.8;
-  const legH = 16;
-  const ph = pose.walk;
-  const gx = -26;
-  const gy = -legH - 10 + bob + pose.guard * 5;
-  const tx = 2 + lunge * 0.4;
-  const ty = -legH - 12 + bob + pose.guard * 5;
-  const hx = 24 + lunge;
-  const hy = -legH - 14 + bob + pose.guard * 6 + atk * 2;
-  const legW = 3;
-
-  // far legs
-  walkLeg(ctx, tx + 4, ty + 4, 18, ph + Math.PI, pose, legW, shade(p.leg, -0.25), p, 1.1, 1.1);
-  walkLeg(ctx, tx, ty + 4, 0, ph, pose, legW, shade(p.leg, -0.25), p, 1.1, 1.1);
-  walkLeg(ctx, tx - 4, ty + 4, -18, ph + Math.PI, pose, legW, shade(p.leg, -0.25), p, 1.1, 1.1);
-
-  // gaster (back part)
-  const grx = slim ? 15 : 17;
-  const gry = slim ? 11 : 13;
-  ell(ctx, gx, gy, grx, gry, -0.25);
-  let gg: string | CanvasGradient = p.body;
-  if (!p.sil) {
-    const g = ctx.createLinearGradient(gx, gy - gry, gx, gy + gry);
-    g.addColorStop(0, shade(art.plan === 'ant' && art.shell !== art.body && art.bigJaw && p.shell !== p.body ? p.shell : p.body, 0.2));
-    g.addColorStop(1, shade(art.bigJaw && p.shell !== p.body ? p.shell : p.body, -0.2));
-    gg = g;
-  }
-  fillStroke(ctx, gg, p, 2.2);
-  if (!p.sil) {
-    ctx.save();
-    ell(ctx, gx, gy, grx, gry, -0.25);
-    ctx.clip();
-    ctx.strokeStyle = shade(p.body, -0.3);
-    ctx.lineWidth = 1.2;
-    for (let i = -1; i <= 1; i++) {
-      ctx.beginPath();
-      ctx.ellipse(gx + i * 6, gy, 2, gry, 0, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    drawPattern(ctx, look, { x: gx, y: gy, w: grx * 2, h: gry * 2 }, pose.t);
-    ctx.restore();
-    gloss(ctx, gx, gy, grx, gry, p, 0.35);
-  }
-  // petiole node
-  ell(ctx, gx + grx + 1, gy - 2, 3.5, 4.5);
-  fillStroke(ctx, p.sil ? p.body : p.shell === p.body ? p.body : shade(p.shell, 0.1), p, 1.6);
-  // thorax
-  ctx.beginPath();
-  ctx.moveTo(gx + grx + 3, gy - 2);
-  ctx.quadraticCurveTo(tx, ty - 12, hx - 8, hy + 2);
-  ctx.quadraticCurveTo(tx + 4, ty + 8, gx + grx + 3, gy + 3);
-  ctx.closePath();
-  fillStroke(ctx, p.sil ? p.body : slim ? p.body : shade(p.body, 0.05), p, 2);
-  if (art.spiky && !p.sil) {
-    ctx.strokeStyle = p.outline;
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(tx - 4, ty - 7);
-    ctx.lineTo(tx - 6, ty - 13);
-    ctx.moveTo(tx + 4, ty - 6);
-    ctx.lineTo(tx + 4, ty - 12);
-    ctx.stroke();
-  }
-  // leafcutter carries a leaf
-  if (art.spiky && art.accent.startsWith('#6F') && !p.sil && pose.guard < 0.5) {
-    ctx.save();
-    ctx.translate(hx + 2, hy - 6);
-    ctx.rotate(-0.5 + Math.sin(pose.t * 2) * 0.05);
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.quadraticCurveTo(-6, -22, -26, -26);
-    ctx.quadraticCurveTo(-18, -6, 0, 0);
-    ctx.fillStyle = p.accent;
-    ctx.fill();
-    ctx.strokeStyle = shade(p.accent, -0.35);
-    ctx.lineWidth = 1.4;
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(-20, -22);
-    ctx.stroke();
-    ctx.restore();
-  }
-  // head
-  const hr = art.bigJaw ? 10.5 : 9.5;
-  ell(ctx, hx, hy, hr, hr * 0.9);
-  fillStroke(ctx, p.sil ? p.body : art.bigJaw && p.shell !== p.body && art.accent === '#F2C230' ? p.body : p.body, p, 2.2);
-  gloss(ctx, hx, hy, hr, hr * 0.9, p, 0.3);
-  // jaws
-  const open = 0.15 + atk * 0.55 + pose.windup * 0.3 + Math.sin(pose.t * 3) * 0.03;
-  const jl = art.bigJaw ? 13 : 9;
-  for (const side of [-1, 1]) {
-    ctx.save();
-    ctx.translate(hx + hr * 0.7, hy + 4);
-    ctx.rotate(side * open + 0.15);
-    horn(ctx, 0, 0, jl * 0.7, side * -3, jl, side * 3 + 2, 2.8, p.sil ? p.body : side < 0 ? shade(p.accent === '#F2C230' ? p.accent : p.leg, -0.3) : p.accent === '#F2C230' ? p.accent : shade(p.leg, -0.05), p);
-    ctx.restore();
-  }
-  eye(ctx, hx + 2, hy - 2, art.accent === '#F2C230' ? 5.4 : 4.4, p, pose);
-  // elbowed antennae
-  const sw = Math.sin(pose.t * 3.2) * 2;
-  antenna(ctx, hx + 2, hy - hr * 0.8, [[-2, -10], [10, -16 + sw], [16, -12 + sw]], 1.7, p.leg, p, 1.4);
-  // near legs
-  walkLeg(ctx, tx + 5, ty + 6, 22, ph, pose, legW, p.leg, p, 1.15, 1.1);
-  walkLeg(ctx, tx + 1, ty + 6, 2, ph + Math.PI, pose, legW, p.leg, p, 1.15, 1.1);
-  walkLeg(ctx, tx - 3, ty + 6, -20, ph, pose, legW, p.leg, p, 1.15, 1.1);
-  return {
-    head: { x: hx, y: hy - hr * 0.85, s: 0.85, ang: 0 },
-    neck: { x: hx - 9, y: hy + 6, s: 0.7 },
-    back: { x: gx + 2, y: gy - gry, w: 28, h: 12, ang: -0.25 },
-    top: hy - 24,
-    front: hx + 22,
-  };
-}
-
-function drawHopper(ctx: Ctx, art: ArtSpec, pose: Pose, p: Pal, look?: Look): Anchors {
-  const L = art.length ?? 1;
-  const weta = !!art.spiky;
-  const atk = pose.attack > 0 ? Math.sin(pose.attack * Math.PI) : 0;
-  const lunge = atk * 10 - pose.windup * 3;
-  const bob = Math.sin(pose.t * 2) * 0.8;
-  const air = pose.air;
-  const cx = -6 + lunge;
-  const cy = -24 + bob + pose.guard * 4 - air * 2;
-  const brx = 34 * L;
-  const bry = weta ? 13 : 11;
-  const ph = pose.walk;
-
-  // far big leg
-  const kick = atk * (pose.heavy ? 1 : 0.7);
-  bigLeg(ctx, cx - brx * 0.1, cy + 4, kick, air, shade(p.leg, -0.25), p, weta, L);
-  // far small legs
-  walkLeg(ctx, cx + brx * 0.45, cy + 6, 12, ph + Math.PI, pose, 2.6, shade(p.leg, -0.25), p, 0.9);
-  walkLeg(ctx, cx + brx * 0.25, cy + 7, 2, ph, pose, 2.6, shade(p.leg, -0.25), p, 0.9);
-
-  // body (abdomen + thorax)
-  ctx.beginPath();
-  ctx.ellipse(cx - brx * 0.2, cy + 2, brx * 0.85, bry * (weta ? 1.05 : 0.95), 0.05, 0, Math.PI * 2);
-  fillStroke(ctx, p.body, p, 2.2);
-  if (!p.sil) {
-    ctx.save();
-    ctx.beginPath();
-    ctx.ellipse(cx - brx * 0.2, cy + 2, brx * 0.85, bry, 0.05, 0, Math.PI * 2);
-    ctx.clip();
-    ctx.strokeStyle = shade(p.body, -0.22);
-    ctx.lineWidth = 1.3;
-    for (let i = 0; i < 6; i++) {
-      const sx = cx - brx * 0.95 + i * brx * 0.22;
-      ctx.beginPath();
-      ctx.moveTo(sx, cy - bry);
-      ctx.lineTo(sx + 2, cy + bry);
-      ctx.stroke();
-    }
-    if (weta) {
-      // weta: banded armour plates
-      ctx.fillStyle = shade(p.shell, -0.1);
-      for (let i = 0; i < 5; i++) {
-        ell(ctx, cx - brx * 0.8 + i * brx * 0.3, cy - bry * 0.55, brx * 0.13, bry * 0.5);
-        ctx.fill();
-      }
-    }
-    drawPattern(ctx, look, { x: cx - brx * 0.2, y: cy, w: brx * 1.7, h: bry * 2 }, pose.t);
-    ctx.restore();
-    gloss(ctx, cx - brx * 0.2, cy, brx * 0.8, bry, p, 0.25);
-  }
-  // folded wings along the back (not on wingless weta)
-  if (!weta) {
-    ctx.save();
-    ctx.translate(cx + brx * 0.35, cy - bry * 0.55);
-    ctx.rotate(0.12 - air * 0.4);
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.quadraticCurveTo(-brx * 0.6, -bry * (art.leafy ? 0.9 : 0.6), -brx * 1.25, bry * 0.4);
-    ctx.quadraticCurveTo(-brx * 0.6, bry * 0.5, 0, 6);
-    ctx.closePath();
-    fillStroke(ctx, p.sil ? p.body : art.leafy ? p.wing : shade(p.shell, 0.05), p, 1.8);
-    if (!p.sil) {
-      ctx.strokeStyle = shade(p.shell, -0.3);
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(0, 2);
-      ctx.lineTo(-brx * 1.15, bry * 0.25);
-      if (art.leafy) {
-        for (let i = 1; i < 5; i++) {
-          ctx.moveTo(-brx * 0.22 * i, 2 + i * 1.4);
-          ctx.lineTo(-brx * 0.22 * i - 8, -4 + i * 1.6);
-        }
-      }
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-  // saddle-shaped thorax shield
-  const sx = cx + brx * 0.55;
-  const sy = cy - 2;
-  ctx.beginPath();
-  ctx.moveTo(sx - 12, sy - bry * 0.9);
-  ctx.quadraticCurveTo(sx + 2, sy - bry * 1.25, sx + 12, sy - bry * 0.7);
-  ctx.lineTo(sx + 10, sy + bry * 0.8);
-  ctx.quadraticCurveTo(sx - 2, sy + bry * 0.95, sx - 12, sy + bry * 0.5);
-  ctx.closePath();
-  fillStroke(ctx, p.sil ? p.body : p.shell, p, 2);
-  if (!p.sil) {
-    ctx.strokeStyle = p.accent;
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(sx - 10, sy - bry * 0.4);
-    ctx.lineTo(sx + 9, sy - bry * 0.3);
-    ctx.stroke();
-  }
-  // head: blunt, tall
-  const hx = sx + 17;
-  const hy = sy + 1;
-  ctx.beginPath();
-  ctx.ellipse(hx, hy, 10, 12, 0.35, 0, Math.PI * 2);
-  fillStroke(ctx, p.sil ? p.body : shade(p.body, 0.05), p, 2);
-  eye(ctx, hx + 1, hy - 4, 5.6, p, pose);
-  // mouthparts
-  if (!p.sil) {
-    ctx.fillStyle = shade(p.body, -0.3);
-    ell(ctx, hx + 5, hy + 9, 3, 2.2, 0.4);
-    ctx.fill();
-  }
-  // antennae
-  const sw = Math.sin(pose.t * 2.4) * 3;
-  if (art.longAntennae) antenna(ctx, hx + 2, hy - 10, [[6, -14], [-2, -32 + sw], [-24, -44 + sw], [-48 * L, -42 + sw]], 1.3, p.leg, p);
-  else antenna(ctx, hx + 2, hy - 10, [[6, -10], [10, -20 + sw]], 1.8, p.leg, p);
-  // near small legs
-  walkLeg(ctx, sx + 4, sy + bry * 0.6, 14, ph, pose, 3, p.leg, p, 0.95);
-  walkLeg(ctx, sx - 6, sy + bry * 0.7, 4, ph + Math.PI, pose, 3, p.leg, p, 0.95);
-  // near big jumping leg
-  bigLeg(ctx, cx - brx * 0.05, cy + 5, kick, air, p.leg, p, weta, L);
-  return {
-    head: { x: hx + 1, y: hy - 12, s: 0.8, ang: 0.2 },
-    neck: { x: sx + 6, y: sy + bry * 0.6, s: 0.75 },
-    back: { x: cx - 2, y: cy - bry - 2, w: brx * 1.1, h: bry, ang: 0.05 },
-    top: hy - 26,
-    front: hx + 14,
-  };
-}
-
-/** Grasshopper hind leg: big muscular thigh folded into a Z, kicking out to attack and jump. */
-function bigLeg(ctx: Ctx, hx: number, hy: number, kick: number, air: number, color: string, p: Pal, spiky: boolean, L: number) {
-  const ext = Math.max(kick, air * 0.85);
-  const a1 = -2.75 + ext * 0.9; // thigh angles up and back
-  const l1 = 30 * L;
-  const kx = hx + Math.cos(a1) * l1;
-  const ky = hy + Math.sin(a1) * l1;
-  const a2 = 1.3 - ext * 1.3; // shin down/back
-  const l2 = 30 * L;
-  const fx = kx + Math.cos(a2) * l2;
-  const fy = Math.min(0, ky + Math.sin(a2) * l2);
-  // thigh as a drumstick shape
-  ctx.save();
-  ctx.translate(hx, hy);
-  ctx.rotate(a1);
-  ctx.beginPath();
-  ctx.moveTo(0, -5);
-  ctx.quadraticCurveTo(l1 * 0.4, -9, l1, -2);
-  ctx.lineTo(l1, 2);
-  ctx.quadraticCurveTo(l1 * 0.4, 9, 0, 5);
-  ctx.closePath();
-  fillStroke(ctx, color, p, 2);
-  if (!p.sil) {
-    ctx.strokeStyle = shade(color, -0.25);
-    ctx.lineWidth = 1;
-    for (let i = 1; i < 6; i++) {
-      ctx.beginPath();
-      ctx.moveTo(l1 * i * 0.15, -3);
-      ctx.lineTo(l1 * i * 0.15 + 4, 3);
-      ctx.stroke();
-    }
-  }
-  ctx.restore();
-  // shin
-  ctx.lineCap = 'round';
-  for (const pass of p.sil ? [0] : [1, 0]) {
-    ctx.strokeStyle = pass ? p.outline : color;
-    ctx.lineWidth = pass ? 5 : 2.8;
-    ctx.beginPath();
-    ctx.moveTo(kx, ky);
-    ctx.lineTo(fx, fy);
-    ctx.lineTo(fx + 5, fy);
-    ctx.stroke();
-  }
-  if (spiky && !p.sil) {
-    ctx.strokeStyle = p.outline;
-    ctx.lineWidth = 1.4;
-    for (let i = 1; i < 5; i++) {
-      const px = kx + (fx - kx) * (i / 5);
-      const py = ky + (fy - ky) * (i / 5);
-      ctx.beginPath();
-      ctx.moveTo(px, py);
-      ctx.lineTo(px - 4, py - 2);
-      ctx.stroke();
-    }
-  }
-}
-
-// ---- Public ----------------------------------------------------------------------------------
-
-/**
- * Draws an insect at the current transform (origin = ground under its body, facing right).
- * Returns anchor points for accessories, labels and effects.
- */
 export function drawInsect(ctx: Ctx, art: ArtSpec, pose: Pose, look?: Look, opts: { silhouette?: string; noAccessories?: boolean } = {}): Anchors {
-  const p = palette(art, look, opts.silhouette);
+  const p = palette(art, look, opts.silhouette), own = art.figure ? FIGURES[art.figure]?.draw : undefined;
   ctx.save();
-  let a: Anchors;
-  // back cosmetics (capes) go behind the body
-  switch (art.plan) {
-    case 'beetle':
-      a = drawBeetle(ctx, art, pose, p, look);
-      break;
-    case 'mantis':
-      a = drawMantis(ctx, art, pose, p, look);
-      break;
-    case 'odonata':
-      a = drawOdonata(ctx, art, pose, p, look);
-      break;
-    case 'bee':
-      a = drawBee(ctx, art, pose, p, look);
-      break;
-    case 'ant':
-      a = drawAnt(ctx, art, pose, p, look);
-      break;
-    case 'hopper':
-      a = drawHopper(ctx, art, pose, p, look);
-      break;
-  }
+  const a = own ? own(ctx, pose, p, look) : { beetle, mantis, odonata, bee, ant, hopper }[art.plan](ctx, art, pose, p, look);
   if (!opts.silhouette && !opts.noAccessories && look) drawAccessories(ctx, art.plan, look, a, pose);
   ctx.restore();
   return a;
 }
 
-/** Approximate drawing height (units) for fitting portraits. */
 export function artHeight(art: ArtSpec): number {
+  const fig = art.figure ? FIGURES[art.figure] : undefined;
+  if (fig) return fig.height;
   switch (art.plan) {
     case 'beetle':
       return art.horn === 'rhino' || art.horn === 'hercules' || art.horn === 'atlas' ? 82 : 60;

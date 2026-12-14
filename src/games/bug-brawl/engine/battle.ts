@@ -1,11 +1,11 @@
 import { abilityById, type AbilityDef, type FxStyle } from '../data/abilities';
-import { ARENA_D, ARENA_W, arenaById, type ArenaDef, type PropType } from '../data/arenas';
+import { ARENA_D, ARENA_W, arenaById, climbArena, type ArenaDef, type PropType } from '../data/arenas';
 import { CLASSES, DEF_K, type BasicStyle, type ClassDef, type DodgeStyle, type HeavyStyle, type MovementStyle, type SkillFlag, type Stats } from '../data/classes';
 import type { Look } from '../data/cosmetics';
 import { opponentById, type BossPhase, type OpponentDef, type Personality } from '../data/opponents';
 import { speciesById, type SpeciesDef } from '../data/species';
 import { aiInput, createAi, type AiState } from './ai';
-import { insectStats, loadoutFor, opponentStats, skillEffects, skillFlags, type AbilitySlot, type TreeChoices } from './rules';
+import { insectStats, loadoutFor, opponentStats, skillEffects, skillFlags, VERSUS_EDGE, type AbilitySlot, type TreeChoices } from './rules';
 import { mulberry32 } from './rng';
 
 /**
@@ -29,6 +29,12 @@ export interface Input {
   s1: boolean;
   s2: boolean;
   def: boolean;
+  /** Ability buttons still held down (for moves you hold, like the cicada's song). Left out by the AI. */
+  hold1?: boolean;
+  hold2?: boolean;
+  holdDef?: boolean;
+  /** Bug Buddies: swap with the bug that is resting. */
+  swap?: boolean;
 }
 
 export const NO_INPUT: Input = { mx: 0, my: 0, attack: false, dodge: false, s1: false, s2: false, def: false };
@@ -48,6 +54,17 @@ export interface BattleSetup {
   waves: FighterSetup[][];
   easy: boolean;
   seed: number;
+  /** Bug Buddies: a second bug that rests on the side and can swap in. */
+  buddy?: FighterSetup;
+  /** Two players: the second child's bug. No waves are used. */
+  rival?: FighterSetup;
+  /** Beanstalk Climb: waves that never run out (used instead of `waves`). */
+  endless?: (wave: number) => FighterSetup[];
+  /** Opponent health and attack multipliers (quicker fights in some modes). */
+  foeHp?: number;
+  foeAtk?: number | ((wave: number) => number);
+  /** Health the player gets back between waves, as a fraction (0.35 unless given). */
+  waveHeal?: number;
   /** The player insect is controlled by the AI (simulations, demo). */
   autoplay?: boolean;
   /** AI skill for autoplay (0..1). */
@@ -124,6 +141,8 @@ export interface Projectile {
   hit: Set<number>;
   pierce: boolean;
   heavy?: boolean;
+  wide?: number;
+  homing?: number;
   age: number;
 }
 
@@ -145,6 +164,8 @@ export interface Cloud {
   fx: FxStyle;
   color: string;
   tick: number;
+  /** Drags bugs on the ground towards the middle. */
+  pull: number;
 }
 
 export interface Trap {
@@ -200,6 +221,10 @@ export type BattleEvent =
   | { type: 'dash'; source: number }
   | { type: 'phase'; message: string; source: number }
   | { type: 'wave'; n: number; total: number }
+  | { type: 'swap'; source: number; forced: boolean }
+  | { type: 'decoy'; x: number; y: number; source: number }
+  | { type: 'vanish'; x: number; y: number; source: number }
+  | { type: 'dig'; x: number; y: number; up: boolean; source: number }
   | { type: 'fight' }
   | { type: 'end'; win: boolean };
 
@@ -224,6 +249,8 @@ export interface BattleResultSummary {
   met: string[];
   /** Opponent ids defeated. */
   defeated: string[];
+  /** Waves finished (Beanstalk Climb: leaves climbed). */
+  waves: number;
 }
 
 let nextId = 1;
@@ -235,6 +262,17 @@ export class Fighter {
   readonly opp: OpponentDef | null;
   readonly isPlayer: boolean;
   readonly isHelper: boolean;
+  /** A computer opponent (or its helper): slower wind-ups and big warnings, so it stays fair. */
+  readonly foe: boolean;
+  /** A pretend copy that opponents chase. */
+  decoy = false;
+  /** Standing still makes it invisible while this lasts. */
+  hideT = 0;
+  stillT = 0;
+  /** Digging underground. */
+  under = false;
+  /** Just swapped in (drawing only). */
+  swapT = 0;
   readonly owner: Fighter | null;
   readonly level: number;
   readonly look: Look;
@@ -324,6 +362,7 @@ export class Fighter {
     this.isHelper = !!o.owner;
     this.level = o.level;
     this.side = o.side;
+    this.foe = o.owner ? o.owner.foe : o.side === 1 && !o.player;
     this.look = o.look ?? {};
     this.name = this.opp?.name ?? o.sp.name;
     const effects = o.sp.playable && !this.opp ? skillEffects(this.cls, o.level, o.tree) : [];
@@ -355,7 +394,7 @@ export class Fighter {
       this.abilities = lo;
     }
     const p = o.sp.playable;
-    this.basic = this.cls.basic;
+    this.basic = { ...this.cls.basic, ...(p?.basic ?? {}) };
     this.heavy = this.cls.heavy;
     this.dodgeStyle = { ...this.cls.dodge, ...(p?.dodge ?? {}) };
     this.move = { ...this.cls.movement, ...(p?.movement ?? {}) };
@@ -384,6 +423,11 @@ export class Fighter {
     return m;
   }
 
+  /** Opponents can't find it. */
+  get hidden() {
+    return this.hideT > 0 && this.stillT > 0.12 && !this.action;
+  }
+
   get flying() {
     return this.move.flying;
   }
@@ -395,7 +439,7 @@ export class Fighter {
 }
 
 export class Battle {
-  readonly arena: ArenaDef;
+  arena: ArenaDef;
   readonly setup: BattleSetup;
   readonly rng: () => number;
   fighters: Fighter[] = [];
@@ -406,6 +450,12 @@ export class Battle {
   props: PropState[] = [];
   events: BattleEvent[] = [];
   player: Fighter;
+  /** Two players: the second child's bug. */
+  readonly rival: Fighter | null = null;
+  /** Bug Buddies: the bug resting on the side. */
+  bench: Fighter | null = null;
+  swapCd = 0;
+  private team: Fighter[] = [];
   wave = 0;
   phase: 'intro' | 'fight' | 'break' | 'end' = 'intro';
   phaseT = 0;
@@ -429,6 +479,29 @@ export class Battle {
     this.player.y = ARENA_D / 2;
     this.player.facing = 1;
     this.fighters.push(this.player);
+    this.team.push(this.player);
+    if (setup.buddy) {
+      this.bench = new Fighter({ sp: speciesById(setup.buddy.species), level: setup.buddy.level, side: 0, player: true, tree: setup.buddy.tree, look: setup.buddy.look });
+      this.team.push(this.bench);
+    }
+    if (setup.rival) {
+      const rv = new Fighter({ sp: speciesById(setup.rival.species), level: setup.rival.level, side: 1, player: true, tree: setup.rival.tree, look: setup.rival.look });
+      // start close enough for both to be on screen
+      this.player.x = ARENA_W / 2 - 4.5;
+      rv.x = ARENA_W / 2 + 4.5;
+      rv.y = ARENA_D / 2;
+      rv.facing = -1;
+      if (setup.autoplay) rv.ai = createAi(rv, setup.autoSkill ?? 0.8);
+      // a friendly match: pull both bugs' strength towards each other, so either can win
+      const mid = { hp: (this.player.base.hp + rv.base.hp) / 2, atk: (this.player.base.atk + rv.base.atk) / 2, def: (this.player.base.def + rv.base.def) / 2 };
+      for (const f of [this.player, rv]) {
+        f.base = { ...f.base, hp: Math.round((mid.hp * 0.8 + f.base.hp * 0.2) * (VERSUS_EDGE[f.sp.id] ?? 1)), atk: mid.atk * 0.6 + f.base.atk * 0.4, def: mid.def * 0.7 + f.base.def * 0.3 };
+        f.maxHp = f.base.hp;
+        f.hp = f.maxHp;
+      }
+      this.rival = rv;
+      this.fighters.push(rv);
+    }
     if (setup.autoplay) {
       this.autoAi = createAi(this.player, setup.autoSkill ?? 0.8);
       this.player.ai = this.autoAi;
@@ -437,7 +510,7 @@ export class Battle {
       const r = { mushroom: 0.75, glowshroom: 0.75, flower: 0.7, leaf: 0.75, log: 1.5, stone: 0.65, vine: 1.4, puddle: 1.2 }[p.type];
       this.props.push({ type: p.type, x: p.x, y: p.y, r: r * (p.size ?? 1), hue: p.hue ?? 0, size: p.size ?? 1, vx: 0, vy: 0, spin: 0, cd: 0, squash: 0 });
     }
-    this.spawnWave(0);
+    if (!setup.rival) this.spawnWave(0);
   }
 
   get opponents(): Fighter[] {
@@ -450,7 +523,7 @@ export class Battle {
 
   private spawnWave(n: number) {
     this.wave = n;
-    const wave = this.setup.waves[n] ?? [];
+    const wave = (this.setup.endless ? this.setup.endless(n) : this.setup.waves[n]) ?? [];
     wave.forEach((s, i) => {
       const opp = s.opponent ? opponentById(s.opponent) : null;
       const sp = speciesById(s.species);
@@ -460,6 +533,8 @@ export class Battle {
       f.facing = -1;
       f.ai = createAi(f, this.aiSkill(f));
       if (this.easy) f.base = { ...f.base, hp: Math.round(f.base.hp * 0.85), speed: f.base.speed * 0.88, atkSpeed: f.base.atkSpeed * 0.8 };
+      const { foeHp = 1, foeAtk = 1 } = this.setup;
+      f.base = { ...f.base, hp: Math.max(1, Math.round(f.base.hp * foeHp)), atk: f.base.atk * (typeof foeAtk === 'number' ? foeAtk : foeAtk(this.wave)) };
       f.maxHp = f.base.hp;
       f.hp = f.maxHp;
       f.enterT = 0;
@@ -479,8 +554,49 @@ export class Battle {
     this.player.ai = this.autoAi;
   }
 
-  /** Advance one fixed step. `input` controls the player (ignored on autoplay). */
-  step(input: Input = NO_INPUT): void {
+  /**
+   * Bug Buddies: the resting bug jumps in and the other one goes for a rest. Returns false when
+   * there's nobody to swap with or it's too soon. `forced` is the hand-over after a knock-out.
+   */
+  swap(forced = false): boolean {
+    const inn = this.bench;
+    const out = this.player;
+    if (!inn || inn.hp <= 0) return false;
+    if (!forced && (this.swapCd > 0 || !out.alive || out.stunT > 0 || out.under || this.phase !== 'fight')) return false;
+    inn.x = clamp(out.x, 1, ARENA_W - 1);
+    inn.y = clamp(out.y, 0.4, ARENA_D - 0.4);
+    inn.z = 0;
+    inn.vx = 0;
+    inn.vy = 0;
+    inn.vz = 0;
+    inn.facing = out.facing;
+    inn.action = null;
+    inn.attackHeld = true; // a button still held from before shouldn't start an attack
+    inn.iframes = 0.9;
+    inn.enterT = 9;
+    inn.swapT = 0.45;
+    out.action = null;
+    out.charge = 0;
+    out.buffs = [];
+    out.shield = 0;
+    out.slowT = 0;
+    out.blindT = 0;
+    out.rootT = 0;
+    out.hideT = 0;
+    this.fighters = [inn, ...this.fighters.filter((f) => f !== out || forced)];
+    this.player = inn;
+    this.bench = forced ? null : out;
+    this.swapCd = 4;
+    if (this.autoAi) {
+      this.autoAi = createAi(inn, this.autoAi.skill);
+      inn.ai = this.autoAi;
+    }
+    this.events.push({ type: 'swap', source: inn.id, forced });
+    return true;
+  }
+
+  /** Advance one fixed step. `input` controls the player, `input2` the second player (both ignored on autoplay). */
+  step(input: Input = NO_INPUT, input2: Input = NO_INPUT): void {
     const dt = STEP;
     this.time += dt;
     this.phaseT += dt;
@@ -501,6 +617,7 @@ export class Battle {
       if (this.phaseT >= 1.8) {
         this.fighters = this.fighters.filter((f) => f.side === 0 || !f.gone);
         this.spawnWave(this.wave + 1);
+        if (this.setup.arena === 'beanstalk') this.arena = climbArena(this.wave + 1);
         this.events.push({ type: 'wave', n: this.wave + 1, total: this.setup.waves.length });
         this.phase = 'fight';
         this.phaseT = 0;
@@ -509,13 +626,23 @@ export class Battle {
     }
 
     if (this.phase === 'fight') this.stats.time += dt;
+    this.swapCd = Math.max(0, this.swapCd - dt);
+    if (this.bench && this.phase === 'fight') {
+      // resting: health and abilities come back
+      const r = this.bench;
+      if (r.hp > 0) r.hp = Math.min(r.maxHp, r.hp + r.maxHp * (this.easy ? 0.03 : 0.018) * dt);
+      for (const k of Object.keys(r.cooldowns)) r.cooldowns[k] = Math.max(0, r.cooldowns[k] - dt);
+      const me = this.player;
+      const tired = !!this.autoAi && me.hp / me.maxHp < 0.35 && r.hp / r.maxHp > me.hp / me.maxHp + 0.2;
+      if (input.swap || tired) this.swap();
+    }
     for (const f of this.fighters) {
       f.age += dt;
       f.enterT += dt;
       if (!f.alive) continue;
       let inp: Input;
       if (this.phase !== 'fight') inp = NO_INPUT;
-      else if (f.isPlayer && !this.autoAi) inp = input;
+      else if (f.isPlayer && !f.ai) inp = f === this.rival ? input2 : input;
       else if (f.ai) inp = aiInput(this, f, f.ai, dt);
       else inp = NO_INPUT;
       this.control(f, inp, dt);
@@ -534,7 +661,7 @@ export class Battle {
   private control(f: Fighter, inp: Input, dt: number) {
     // timers
     for (const k of Object.keys(f.cooldowns)) f.cooldowns[k] = Math.max(0, f.cooldowns[k] - dt * this.cdRate(f));
-    f.dodgeCd = Math.max(0, f.dodgeCd - dt * (this.easy && f.side === 0 ? 1.4 : 1));
+    f.dodgeCd = Math.max(0, f.dodgeCd - dt * (this.easy && !f.foe ? 1.4 : 1));
     f.buffs = f.buffs.filter((b) => (b.t -= dt) > 0);
     f.armorT = Math.max(0, f.armorT - dt);
     f.slowT = Math.max(0, f.slowT - dt);
@@ -546,6 +673,9 @@ export class Battle {
     f.comboT = Math.max(0, f.comboT - dt);
     f.lastHurt += dt;
     f.sinceDodge += dt;
+    f.swapT = Math.max(0, f.swapT - dt);
+    f.hideT = Math.max(0, f.hideT - dt);
+    f.stillT = Math.hypot(inp.mx, inp.my) < 0.2 ? f.stillT + dt : 0;
     if (f.shieldT > 0) {
       f.shieldT -= dt;
       if (f.shieldT <= 0 && f.shield > 0) this.breakShield(f, false);
@@ -559,7 +689,7 @@ export class Battle {
     }
     // gentle regeneration: Sweet Nectar skill, and Easy Mode for the player
     if (f.lastHurt > 3 && f.hp < f.maxHp) {
-      const rate = (f.flags.has('sweetNectar') ? 0.012 : 0) + (this.easy && f.side === 0 && !f.isHelper ? 0.01 : 0);
+      const rate = (f.flags.has('sweetNectar') ? 0.012 : 0) + (this.easy && !f.foe && !f.isHelper ? 0.01 : 0);
       if (rate > 0) this.heal(f, f.maxHp * rate * dt, false);
     }
     if (f.phaseT > 0) {
@@ -660,7 +790,7 @@ export class Battle {
   private cdRate(f: Fighter): number {
     let r = 1;
     if (f.flags.has('busyWings')) r *= 1.18;
-    if (this.easy && f.side === 0) r *= 1.25;
+    if (this.easy && !f.foe) r *= 1.25;
     if (f.opp?.phases && f.phase > 0) r /= f.opp.phases[f.phase - 1].cooldown;
     return r;
   }
@@ -693,8 +823,9 @@ export class Battle {
     let best: Fighter | null = null;
     let bd = within;
     for (const e of this.enemiesOf(f)) {
-      // prefer main fighters over helpers a little
-      const d = Math.hypot(e.x - f.x, (e.y - f.y) * 1.3) + (e.isHelper ? 1.2 : 0);
+      if (e.hidden) continue;
+      // prefer main fighters over helpers a little, and always fall for a decoy
+      const d = Math.hypot(e.x - f.x, (e.y - f.y) * 1.3) + (e.decoy ? (within > 4 ? -6 : 0) : e.isHelper ? 1.2 : 0);
       if (d < bd) {
         bd = d;
         best = e;
@@ -713,7 +844,15 @@ export class Battle {
 
   // ---- Basic & heavy attacks -------------------------------------------------------------
 
+  /** Coming out of hiding to attack: the next hit is a surprise. */
+  private ambush(f: Fighter) {
+    if (f.hideT <= 0) return;
+    f.hideT = 0;
+    f.surprise = true;
+  }
+
   private startBasic(f: Fighter) {
+    this.ambush(f);
     const b = f.basic;
     if (f.comboT <= 0) f.comboIdx = 0;
     const idx = Math.min(f.comboIdx, b.chain.length - 1);
@@ -721,7 +860,7 @@ export class Battle {
     if (target) f.facing = target.x >= f.x ? 1 : -1;
     const period = 1 / this.atkSpeedOf(f);
     const finisher = idx === b.chain.length - 1;
-    const windup = f.side === 1 && !f.isHelper ? (this.easy ? 0.4 : 0.22) : 0.06;
+    const windup = f.foe && !f.isHelper ? (this.easy ? 0.4 : 0.22) : 0.06;
     f.action = { kind: 'basic', t: 0, dur: windup + period * (finisher ? 1.15 : 0.85), idx, hitDone: false, power: windup };
     f.comboIdx = idx + 1;
     // lunge assist: step toward the target
@@ -730,7 +869,7 @@ export class Battle {
       const d = Math.hypot(target.x - f.x, target.y - f.y);
       if (d > reach * 0.7 && d < reach + 2.2) {
         const aim = this.aimAt(f, target);
-        const push = (b.lunge + (f.side === 0 ? 1.2 : 0.5)) * Math.min(1, (d - reach * 0.6) / 2);
+        const push = (b.lunge + (f.foe ? 0.5 : 1.2)) * Math.min(1, (d - reach * 0.6) / 2);
         f.vx += aim.dx * push * 6;
         f.vy += aim.dy * push * 4;
       }
@@ -756,8 +895,8 @@ export class Battle {
             this.fire(f, aim.dx, aim.dy, { power: mult, knock: finisher ? b.finisherKnock : b.knock, stun: finisher ? b.finisherStun : 0, speed: spd, range, r: finisher ? 0.32 : 0.22, fx: 'spray', heavy: finisher });
           } else {
             const hits = this.meleeSweep(f, b.reach, { power: mult, knock: finisher ? b.finisherKnock : b.knock, stun: finisher ? b.finisherStun : 0, heavy: finisher, finisher });
-            if (finisher && hits > 0 && f.side === 0) {
-              if (f.isPlayer) this.stats.finishers++;
+            if (finisher && hits > 0 && !f.foe) {
+              if (f === this.player) this.stats.finishers++;
               this.events.push({ type: 'finisher', source: f.id });
               if (f.flags.has('finisherFrenzy')) for (const k of Object.keys(f.cooldowns)) f.cooldowns[k] = Math.max(0, f.cooldowns[k] - 1.5);
             }
@@ -822,6 +961,7 @@ export class Battle {
   }
 
   private startHeavy(f: Fighter, power: number) {
+    this.ambush(f);
     const h = f.heavy;
     const target = this.nearestEnemy(f, 10);
     if (target) f.facing = target.x >= f.x ? 1 : -1;
@@ -908,7 +1048,7 @@ export class Battle {
   /** Melee hit in front of `f`. Returns how many bugs were hit. */
   private meleeSweep(f: Fighter, reach: number, o: { power: number; knock: number; stun: number; heavy?: boolean; finisher?: boolean; fx?: FxStyle }): number {
     let n = 0;
-    const assist = f.side === 0 ? (this.easy ? 1.35 : 1.15) : 1;
+    const assist = f.foe ? 1 : this.easy ? 1.35 : 1.15;
     for (const e of this.enemiesOf(f)) {
       const dx = (e.x - f.x) * f.facing;
       const dy = Math.abs(e.y - f.y);
@@ -996,8 +1136,8 @@ export class Battle {
     const key = slot === 'ai' ? ab.id : slot;
     f.cooldowns[key] = ab.cooldown;
     let windup = ab.windup;
-    const foe = f.side === 1;
-    if (foe && !f.isHelper) windup = Math.max(windup * (this.easy ? 2.2 : 1.5), this.easy ? 0.8 : 0.5);
+    if (ab.kind !== 'hide') this.ambush(f);
+    if (f.foe && !f.isHelper) windup = Math.max(windup * (this.easy ? 2.2 : 1.5), this.easy ? 0.8 : 0.5);
     const a: Action = { kind: 'ability', t: 0, dur: windup, ability: ab, slot, phase: 'windup', hit: new Set(), n: 0, next: 0 };
     const target = this.nearestEnemy(f, 30);
     if (target) f.facing = target.x >= f.x ? 1 : -1;
@@ -1016,7 +1156,7 @@ export class Battle {
   }
 
   private telegraphFor(f: Fighter, ab: AbilityDef, target: Fighter | null, windup: number): Telegraph | null {
-    const danger = f.side === 1;
+    const danger = f.foe;
     const base = { t: 0, dur: windup, side: f.side, danger };
     const aim = this.aimAt(f, target);
     switch (ab.kind) {
@@ -1036,6 +1176,14 @@ export class Battle {
         if (ab.atTarget && target) return { ...base, shape: 'circle', x: target.x, y: target.y, r: ab.radius ?? 2 };
         return danger ? { ...base, shape: 'circle', x: f.x, y: f.y, r: ab.radius ?? 2 } : null;
       case 'projectile':
+        if (ab.wide) {
+          // waves roll along the arena in lanes; show every lane
+          const dir = (target ? target.x >= f.x : f.facing > 0) ? 1 : -1;
+          const make = (y: number): Telegraph => ({ ...base, shape: 'line', x: f.x, y, x2: clamp(f.x + dir * (ab.range ?? 10), 0, ARENA_W), y2: y, r: (ab.wide ?? 1) / 1.6 });
+          const lanes = this.waveLanes(ab, target ? target.y : f.y);
+          for (const y of lanes.slice(1)) this.telegraphs.push(make(y));
+          return make(lanes[0]);
+        }
         if (!danger) return null;
         return { ...base, shape: 'line', x: f.x, y: f.y, x2: f.x + aim.dx * Math.min(ab.range ?? 8, 9), y2: f.y + aim.dy * Math.min(ab.range ?? 8, 9), r: (ab.size ?? 0.3) + 0.2 };
       case 'flurry':
@@ -1054,7 +1202,7 @@ export class Battle {
         // keep aiming at the target during wind-up so it stays fair but readable
         const target = this.nearestEnemy(f, 30);
         if (target && (ab.kind === 'leap' || ab.kind === 'trap' || (ab.kind === 'cloud' && ab.atTarget))) {
-          const follow = f.side === 1 ? 0.35 : 1;
+          const follow = f.foe ? 0.35 : 1;
           const aim = this.aimAt(f, target);
           if (ab.kind === 'leap') {
             const d = Math.min(ab.range ?? 6, Math.hypot(target.x - f.x, target.y - f.y));
@@ -1131,6 +1279,49 @@ export class Battle {
         this.areaHit(f, f.x, f.y, ab.radius ?? 2, { power: ab.power ?? 1, knock: ab.knock ?? 4, stun: ab.stun ?? 0, fx: ab.fx, heavy: true }, true);
         this.recover(f, a, 0.35);
         break;
+      case 'decoy': {
+        const d = new Fighter({ sp: f.sp, level: f.level, side: f.side, owner: f, helperHp: ab.helperHp ?? 0.2, helperAtk: 0, lifetime: ab.duration, look: f.look });
+        d.decoy = true;
+        d.size = f.size;
+        d.r = f.r;
+        d.x = f.x;
+        d.y = f.y;
+        d.facing = f.facing;
+        d.enterT = 9;
+        this.fighters.push(d);
+        // slip away from the opponent (or past it, when there's no room behind)
+        const aim = this.aimAt(f, target);
+        const back = f.x - aim.dx * 3;
+        f.vx = aim.dx * (back > 1 && back < ARENA_W - 1 ? -13 : 13);
+        f.vy = (f.y > ARENA_D / 2 ? -1 : 1) * 6;
+        f.iframes = Math.max(f.iframes, 0.7);
+        if (ab.buff) this.applyBuffs(f, ab.buff, ab.duration ?? 4, false);
+        this.events.push({ type: 'decoy', x: d.x, y: d.y, source: f.id });
+        this.recover(f, a, 0.2);
+        break;
+      }
+      case 'hide':
+        f.hideT = ab.duration ?? 5;
+        f.stillT = 1;
+        f.vx = 0;
+        f.vy = 0;
+        f.action = null;
+        this.events.push({ type: 'vanish', x: f.x, y: f.y, source: f.id });
+        break;
+      case 'song':
+        a.power = 0;
+        if (ab.armor) f.armorT = Math.max(f.armorT, (ab.duration ?? 1.5) + 0.2);
+        a.tele = { shape: 'circle', x: f.x, y: f.y, r: ab.radius ?? 4, t: 0, dur: ab.duration ?? 1.5, side: f.side, danger: f.foe };
+        this.telegraphs.push(a.tele);
+        break;
+      case 'burrow':
+        a.dur = ab.duration ?? 1;
+        f.under = true;
+        f.z = 0;
+        a.tele = { shape: 'circle', x: f.x, y: f.y, r: ab.radius ?? 1.6, t: 0, dur: a.dur, side: f.side, danger: f.foe };
+        this.telegraphs.push(a.tele);
+        this.events.push({ type: 'dig', x: f.x, y: f.y, up: false, source: f.id });
+        break;
       case 'flurry':
         a.n = 0;
         a.next = 0;
@@ -1141,6 +1332,14 @@ export class Battle {
         const n = ab.count ?? 1;
         const spread = ab.spread ?? 0;
         const base = Math.atan2(aim.dy, aim.dx);
+        if (ab.wide) {
+          const dir = a.tele ? Math.sign((a.tele.x2 ?? a.tele.x + f.facing) - a.tele.x) || f.facing : f.facing;
+          this.waveLanes(ab, a.tele ? a.tele.y : f.y).forEach((lane, i) => {
+            this.fire(f, dir, 0, { power: ab.power ?? 1, knock: ab.knock ?? 4, stun: ab.stun ?? 0, speed: ab.speed ?? 8, range: ab.range ?? 10, r: ab.size ?? 0.5, fx: ab.fx, ability: ab, delay: i * 0.7, lane });
+          });
+          this.recover(f, a, 0.35);
+          break;
+        }
         const repeat = f.flags.has('doubleBurst') && a.slot === 'special2' ? 2 : 1;
         for (let rep = 0; rep < repeat; rep++) {
           for (let i = 0; i < n; i++) {
@@ -1170,6 +1369,8 @@ export class Battle {
           y = a.tele.y;
         }
         this.addCloud(f, x, y, ab);
+        // more sand pits open around the first one
+        for (let i = 1; i < (ab.count ?? 1); i++) this.addCloud(f, clamp(x + (i % 2 ? 1 : -1) * (4.2 + this.rng() * 1.5), 1.5, ARENA_W - 1.5), 1 + this.rng() * (ARENA_D - 2), ab);
         if (ab.buff) this.applyBuffs(f, ab.buff, ab.duration ?? 4, false);
         if (ab.blind && !ab.atTarget) f.iframes = Math.max(f.iframes, 0.3);
         this.recover(f, a, 0.25);
@@ -1182,7 +1383,7 @@ export class Battle {
         break;
       case 'shield': {
         const targets = ab.team ? this.alliesOf(f) : [f];
-        const foeMult = f.side === 1 ? 0.5 : 1;
+        const foeMult = f.foe ? 0.5 : 1;
         for (const t of targets) this.giveShield(t, t.maxHp * (ab.shield ?? 0.2) * foeMult, ab.duration ?? 6, ab.fx === 'honey' ? '#FFC21A' : f.fxColor);
         if (ab.armor) f.armorT = Math.max(f.armorT, ab.duration ?? 6);
         if (ab.buff) this.applyBuffs(f, ab.buff, ab.duration ?? 6, !!ab.team);
@@ -1191,7 +1392,7 @@ export class Battle {
         break;
       }
       case 'heal': {
-        const amount = f.maxHp * (ab.heal ?? 0.2) * (f.side === 1 ? 0.6 : 1);
+        const amount = f.maxHp * (ab.heal ?? 0.2) * (f.foe ? 0.6 : 1);
         this.heal(f, amount, true);
         if (ab.shield) this.giveShield(f, f.maxHp * ab.shield, ab.duration ?? 5, '#B07A4A');
         if (ab.buff) this.applyBuffs(f, ab.buff, ab.duration ?? 4, false);
@@ -1202,8 +1403,8 @@ export class Battle {
       case 'summon': {
         let n = ab.count ?? 2;
         if (f.flags.has('biggerColony')) n += 1;
-        const existing = this.fighters.filter((h) => h.owner === f && h.alive).length;
-        const cap = f.side === 1 ? 3 : 5;
+        const existing = this.fighters.filter((h) => h.owner === f && h.alive && !h.decoy).length;
+        const cap = f.foe ? 3 : 5;
         n = Math.max(0, Math.min(n, cap - existing));
         const helperSp = speciesById(f.opp?.helper ?? f.sp.id);
         for (let i = 0; i < n; i++) {
@@ -1211,11 +1412,11 @@ export class Battle {
           h.x = clamp(f.x - f.facing * (0.8 + i * 0.4), 0.5, ARENA_W - 0.5);
           h.y = clamp(f.y + (i % 2 ? 1 : -1) * (0.7 + i * 0.3), 0.3, ARENA_D - 0.3);
           h.facing = f.facing;
-          h.ai = createAi(h, f.side === 1 ? this.aiSkill(f) * 0.8 : 0.85);
+          h.ai = createAi(h, f.foe ? this.aiSkill(f) * 0.8 : 0.85);
           h.enterT = 0;
           this.fighters.push(h);
           this.events.push({ type: 'summon', x: h.x, y: h.y, source: f.id });
-          if (f.isPlayer) this.stats.helpers++;
+          if (f === this.player) this.stats.helpers++;
         }
         if (ab.buff) this.applyBuffs(f, ab.buff, 6, !!ab.team);
         this.recover(f, a, 0.3);
@@ -1261,7 +1462,7 @@ export class Battle {
     this.events.push({ type: 'dash', source: f.id });
   }
 
-  private activeAbility(f: Fighter, a: Action, _inp: Input, dt: number) {
+  private activeAbility(f: Fighter, a: Action, inp: Input, dt: number) {
     const ab = a.ability!;
     switch (ab.kind) {
       case 'charge': {
@@ -1325,6 +1526,53 @@ export class Battle {
         if (a.t >= a.dur) this.recover(f, a, 0.15);
         break;
       }
+      case 'song': {
+        const full = ab.duration ?? 1.5;
+        a.power = Math.min(1, a.t / full);
+        f.vx *= Math.max(0, 1 - 8 * dt);
+        f.vy *= Math.max(0, 1 - 8 * dt);
+        if (a.tele) {
+          a.tele.x = f.x;
+          a.tele.y = f.y;
+        }
+        // children hold the button; the computer sings most of the song
+        const held = a.slot === 'special1' ? inp.hold1 : a.slot === 'special2' ? inp.hold2 : inp.holdDef;
+        const letGo = held === undefined ? a.t >= full * 0.75 : !held;
+        if (a.t >= full || (a.t >= 0.2 && letGo)) {
+          const k = a.power;
+          this.areaHit(f, f.x, f.y, (ab.radius ?? 4) * (0.5 + 0.5 * k), { power: (ab.power ?? 3) * (0.3 + 0.7 * k), knock: (ab.knock ?? 6) * (0.4 + 0.6 * k), stun: (ab.stun ?? 1) * (0.25 + 0.75 * k), fx: ab.fx, heavy: k > 0.4 }, true);
+          if (a.tele) a.tele.dur = 0;
+          this.recover(f, a, 0.3);
+        }
+        break;
+      }
+      case 'burrow': {
+        // follow the opponent underground, then stop just before popping up so it can be dodged
+        const target = this.nearestEnemy(f, 30);
+        const left = a.dur - a.t;
+        if (target && left > (f.foe ? 0.4 : 0.16)) {
+          const aim = this.aimAt(f, target);
+          const sp = Math.min(f.foe ? 9 : 15, Math.hypot(target.x - f.x, target.y - f.y) * 8);
+          f.vx = aim.dx * sp;
+          f.vy = aim.dy * sp;
+        } else {
+          f.vx = 0;
+          f.vy = 0;
+        }
+        if (a.tele) {
+          a.tele.x = f.x;
+          a.tele.y = f.y;
+        }
+        if (a.t >= a.dur) {
+          f.under = false;
+          f.vz = 6;
+          f.iframes = Math.max(f.iframes, 0.2);
+          this.events.push({ type: 'dig', x: f.x, y: f.y, up: true, source: f.id });
+          this.areaHit(f, f.x, f.y, ab.radius ?? 1.6, { power: ab.power ?? 2.5, knock: ab.knock ?? 6, stun: ab.stun ?? 0.8, fx: ab.fx, heavy: true }, true);
+          this.recover(f, a, 0.35);
+        }
+        break;
+      }
       case 'dash': {
         f.vx = (a.dx ?? f.facing) * 16;
         f.vy = (a.dy ?? 0) * 16 * 0.8;
@@ -1375,10 +1623,12 @@ export class Battle {
   }
 
   heal(f: Fighter, amount: number, event: boolean) {
+    if (f.decoy) return;
+    if (this.rival) amount *= 0.35; // healers would never lose a two-player match
     const before = f.hp;
     f.hp = Math.min(f.maxHp, f.hp + amount);
     const got = f.hp - before;
-    if (f.side === 0 && !f.isHelper) this.stats.healed += got;
+    if (this.team.includes(f)) this.stats.healed += got;
     if (event && got > 0) this.events.push({ type: 'heal', target: f.id, amount: Math.round(got) });
   }
 
@@ -1390,10 +1640,10 @@ export class Battle {
     o: { power: number; knock: number; stun: number; dirX: number; dirY: number; melee: boolean; heavy?: boolean; fx: FxStyle; ability?: boolean; flat?: number },
   ): boolean {
     if (!tgt.alive) return false;
-    if (tgt.phaseT > 0) return false;
+    if (tgt.phaseT > 0 || tgt.under) return false;
     if (tgt.iframes > 0 || (tgt.z > 0.6 && tgt.action?.kind === 'dodge')) {
       this.events.push({ type: 'dodge', x: tgt.x, y: tgt.y, target: tgt.id });
-      if (tgt.isPlayer) this.stats.dodges++;
+      if (tgt === this.player) this.stats.dodges++;
       return false;
     }
     // counter stance
@@ -1433,11 +1683,13 @@ export class Battle {
       dmg = atk * o.power * (DEF_K / (DEF_K + def)) * (0.92 + this.rng() * 0.16);
       if (crit) dmg *= 1.8;
     }
+    // two players: after a minute every hit counts for more, so a match never drags on
+    if (this.rival) dmg *= 1 + Math.max(0, this.stats.time - 60) / 40;
     if (tgt.flags.has('thickShell')) dmg *= 0.85;
     const guarding = tgt.action?.kind === 'guard';
     if (guarding) dmg *= tgt.dodgeStyle.guardMult ?? 0.25;
     if (this.easy) {
-      if (tgt.side === 0) dmg *= 0.55;
+      if (!tgt.foe) dmg *= 0.55;
       else dmg *= 1.1;
     }
     // shields soak damage first
@@ -1453,11 +1705,12 @@ export class Battle {
     tgt.hp -= dmg;
     tgt.hitT = 0.22;
     tgt.lastHurt = 0;
-    if (src?.side === 0 && src.isPlayer) {
+    if (o.flat === undefined) tgt.hideT = 0;
+    if (src && src === this.player) {
       this.stats.damageDealt += dmg;
       this.stats.maxHit = Math.max(this.stats.maxHit, dmg);
     }
-    if (tgt.isPlayer) this.stats.damageTaken += dmg;
+    if (this.team.includes(tgt)) this.stats.damageTaken += dmg;
     const z = tgt.height + tgt.r * 2;
     this.events.push({ type: 'hit', x: tgt.x, y: tgt.y, z, dmg, crit, heavy: !!o.heavy, target: tgt.id, source: src?.id ?? 0, fx: o.fx, color: src?.fxColor ?? '#fff', blocked, side: tgt.side });
 
@@ -1496,7 +1749,7 @@ export class Battle {
           tgt.slowAmt = Math.max(tgt.slowAmt, 0.4);
         }
       }
-    } else if (!armored && !boss && tgt.side === 1 && tgt.action?.kind === 'basic' && (tgt.action.t < (tgt.action.power ?? 0))) {
+    } else if (!armored && !boss && tgt.foe && tgt.action?.kind === 'basic' && (tgt.action.t < (tgt.action.power ?? 0))) {
       // hitting an opponent while it winds up a basic attack interrupts it
       tgt.action = null;
     }
@@ -1539,6 +1792,13 @@ export class Battle {
     f.action = null;
     f.shield = 0;
     f.buffs = [];
+    f.hideT = 0;
+    f.under = false;
+    if (f.decoy) {
+      // pops into a puff of glitter that dazzles anyone close by
+      f.gone = true;
+      this.addCloud(f.owner ?? f, f.x, f.y, { id: 'glitter', name: '', description: '', icon: '', kind: 'cloud', fx: 'scales', cooldown: 0, windup: 0, power: 0.4, radius: 1.8, duration: 1.8, slow: 0.3, blind: true });
+    }
     if (!quiet) {
       f.vx = -f.facing * 4;
       f.vz = 4;
@@ -1551,7 +1811,12 @@ export class Battle {
 
   // ---- Projectiles, clouds, traps --------------------------------------------------------
 
-  private fire(f: Fighter, dx: number, dy: number, o: { power: number; knock: number; stun: number; speed: number; range: number; r: number; fx: FxStyle; heavy?: boolean; ability?: AbilityDef; delay?: number }) {
+  private fire(f: Fighter, dx: number, dy: number, o: { power: number; knock: number; stun: number; speed: number; range: number; r: number; fx: FxStyle; heavy?: boolean; ability?: AbilityDef; delay?: number; lane?: number }) {
+    const wide = o.ability?.wide;
+    if (wide) {
+      dx = dx >= 0 ? 1 : -1;
+      dy = 0;
+    }
     const d = Math.hypot(dx, dy) || 1;
     dx /= d;
     dy /= d;
@@ -1561,8 +1826,8 @@ export class Battle {
       side: f.side,
       owner: f,
       x: f.x + dx * (f.r + 0.2),
-      y: f.y + dy * 0.3,
-      z: f.height + f.r * 0.8,
+      y: o.lane ?? f.y + dy * 0.3,
+      z: wide ? 0 : f.height + f.r * 0.8,
       vx: dx * o.speed,
       vy: dy * o.speed * 0.8,
       r: o.r,
@@ -1574,8 +1839,10 @@ export class Battle {
       color,
       ability: o.ability,
       hit: new Set(),
-      pierce: (o.ability?.size ?? 0) >= 1,
-      heavy: o.heavy,
+      pierce: !!wide || (o.ability?.size ?? 0) >= 1,
+      heavy: o.heavy || !!wide,
+      wide,
+      homing: o.ability?.homing,
       age: -(o.delay ?? 0),
     });
     if (!o.delay) this.events.push({ type: 'shot', source: f.id, fx: o.fx });
@@ -1590,12 +1857,23 @@ export class Battle {
         continue;
       }
       if (p.age - dt < 0) this.events.push({ type: 'shot', source: p.owner.id, fx: p.fx });
+      const prey = p.homing ? this.preyOf(p) : null;
+      if (prey && p.homing) {
+        const sp = Math.hypot(p.vx, p.vy);
+        const d = Math.hypot(prey.x - p.x, prey.y - p.y) || 1;
+        p.vx += ((prey.x - p.x) / d) * p.homing * dt;
+        p.vy += ((prey.y - p.y) / d) * p.homing * dt;
+        const k = sp / (Math.hypot(p.vx, p.vy) || 1);
+        p.vx *= k;
+        p.vy *= k;
+      }
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.life -= dt;
       let dead = p.life <= 0 || p.x < -1 || p.x > ARENA_W + 1 || p.y < -0.5 || p.y > ARENA_D + 0.5;
       // logs and stones block shots
       for (const pr of this.props) {
+        if (p.wide) break;
         if ((pr.type === 'log' || pr.type === 'stone') && Math.hypot((p.x - pr.x) / (pr.type === 'log' ? 1 : 1), (p.y - pr.y) * (pr.type === 'log' ? 3 : 1.2)) < pr.r + p.r * 0.5) dead = true;
         if (pr.type === 'flower' && pr.cd <= 0 && Math.hypot(p.x - pr.x, p.y - pr.y) < pr.r + p.r) this.pollen(pr);
         if (pr.type === 'leaf' && Math.hypot(p.x - pr.x, p.y - pr.y) < pr.r + p.r) {
@@ -1607,7 +1885,10 @@ export class Battle {
       if (!dead) {
         for (const e of this.fighters) {
           if (e.side === p.side || !e.alive || p.hit.has(e.id)) continue;
-          if (Math.hypot(e.x - p.x, (e.y - p.y) * 1.2) < e.r + p.r + 0.1) {
+          const touch = p.wide
+            ? Math.abs(e.x - p.x) < e.r * 0.7 + p.r && Math.abs(e.y - p.y) < p.wide + e.r * 0.2 && e.height < 1.4
+            : Math.hypot(e.x - p.x, (e.y - p.y) * 1.2) < e.r + p.r + 0.1;
+          if (touch) {
             p.hit.add(e.id);
             const owner = p.owner;
             const landed = this.dealHit(owner.alive || owner.ko ? owner : null, e, { power: p.power, knock: p.knock, stun: p.stun, dirX: p.vx, dirY: p.vy, melee: false, heavy: p.heavy, fx: p.fx, ability: !!p.ability });
@@ -1625,6 +1906,30 @@ export class Battle {
       } else keep.push(p);
     }
     this.projectiles = keep;
+  }
+
+  /** Who a steering shot is after. */
+  private preyOf(p: Projectile): Fighter | null {
+    let best: Fighter | null = null;
+    let bd = 99;
+    for (const e of this.fighters) {
+      if (e.side === p.side || !e.alive || e.hidden || p.hit.has(e.id)) continue;
+      const d = Math.hypot(e.x - p.x, e.y - p.y);
+      if (d < bd) {
+        bd = d;
+        best = e;
+      }
+    }
+    return best;
+  }
+
+  /** Which lanes (y) rolling waves use: the first at the target, the next on the other side. */
+  private waveLanes(ab: AbilityDef, y: number): number[] {
+    const w = ab.wide ?? 1;
+    const first = clamp(y, w * 0.8, ARENA_D - w * 0.8);
+    const out = [first];
+    for (let i = 1; i < (ab.count ?? 1); i++) out.push(first > ARENA_D / 2 ? w * 0.9 : ARENA_D - w * 0.9);
+    return out;
   }
 
   private addCloud(f: Fighter, x: number, y: number, ab: AbilityDef) {
@@ -1646,6 +1951,7 @@ export class Battle {
       fx: ab.fx,
       color: f.fxColor,
       tick: 0,
+      pull: ab.pull ?? 0,
     });
   }
 
@@ -1660,6 +1966,17 @@ export class Battle {
         const inside = Math.hypot(e.x - c.x, (e.y - c.y) * 1.2) < c.r + e.r * 0.5;
         if (!inside) continue;
         if (e.side !== c.side) {
+          if (c.pull > 0) {
+            // sand slides towards the middle, faster the closer you get; flyers feel it less
+            if (e.height > 1.2 || e.under || e.iframes > 0) continue;
+            const d = Math.hypot(c.x - e.x, c.y - e.y);
+            const k = c.pull * (e.flying ? 0.55 : 1) * (1.15 - Math.min(1, d / c.r) * 0.5) * dt;
+            if (d > 0.15) {
+              e.x += ((c.x - e.x) / d) * k;
+              e.y += ((c.y - e.y) / d) * k;
+            }
+            if (d > c.r * 0.55) continue;
+          }
           if (c.slow > 0 && !e.flying) {
             e.slowT = Math.max(e.slowT, 0.3);
             e.slowAmt = Math.max(e.slowAmt * (e.slowT > 0.3 ? 1 : 0), c.slow);
@@ -1751,6 +2068,7 @@ export class Battle {
       for (let j = i + 1; j < live.length; j++) {
         const a = live[i];
         const b = live[j];
+        if (a.under || b.under || a.decoy || b.decoy) continue;
         if (a.z > 0.8 || b.z > 0.8 || a.iframes > 0 || b.iframes > 0) continue;
         const dx = b.x - a.x;
         const dy = (b.y - a.y) * 1.6;
@@ -1768,7 +2086,7 @@ export class Battle {
     }
     // solid props
     for (const f of this.fighters) {
-      if (f.gone || f.ko) continue;
+      if (f.gone || f.ko || f.under) continue;
       for (const p of this.props) {
         if (p.type === 'log' || p.type === 'stone') {
           if (f.height > 0.9) continue;
@@ -1812,7 +2130,7 @@ export class Battle {
       }
       if ((p.type === 'mushroom' || p.type === 'glowshroom') && p.cd <= 0) {
         for (const f of this.fighters) {
-          if (!f.alive || f.z > 0.05 || f.flying || f.isHelper) continue;
+          if (!f.alive || f.z > 0.05 || f.flying || f.isHelper || f.under || f.hideT > 0) continue;
           if (f.action && f.action.kind !== 'charging' && f.action.kind !== 'basic') continue;
           if (Math.hypot(f.x - p.x, (f.y - p.y) * 1.3) < p.r * 0.8) {
             f.vz = 9.5;
@@ -1845,9 +2163,9 @@ export class Battle {
   private pollen(p: PropState) {
     p.cd = 9;
     p.squash = 1;
-    this.clouds.push({ id: this.uid++, side: 0, owner: null, x: p.x, y: p.y, r: 1.8, life: 3.5, max: 3.5, power: 0, slow: 0, blind: false, heal: 0.03, fx: 'pollen', color: '#FFE04A', tick: 0 });
+    this.clouds.push({ id: this.uid++, side: 0, owner: null, x: p.x, y: p.y, r: 1.8, life: 3.5, max: 3.5, power: 0, slow: 0, blind: false, heal: 0.03, fx: 'pollen', color: '#FFE04A', tick: 0, pull: 0 });
     // the meadow is kind to everyone: also heal the other side
-    this.clouds.push({ id: this.uid++, side: 1, owner: null, x: p.x, y: p.y, r: 1.8, life: 3.5, max: 3.5, power: 0, slow: 0, blind: false, heal: 0.015, fx: 'pollen', color: 'transparent', tick: 0 });
+    this.clouds.push({ id: this.uid++, side: 1, owner: null, x: p.x, y: p.y, r: 1.8, life: 3.5, max: 3.5, power: 0, slow: 0, blind: false, heal: 0.015, fx: 'pollen', color: 'transparent', tick: 0, pull: 0 });
     this.events.push({ type: 'pollen', x: p.x, y: p.y });
   }
 
@@ -1859,19 +2177,27 @@ export class Battle {
       return;
     }
     if (!this.player.alive) {
+      if (this.bench && this.bench.hp > 0) {
+        // the buddy takes over once the other one has had its dizzy moment
+        if (this.player.koT > 1.1) this.swap(true);
+        return;
+      }
       this.finish(false);
       return;
     }
     const foes = this.fighters.filter((f) => f.side === 1 && !f.isHelper);
     if (foes.length && foes.every((f) => f.ko)) {
-      if (this.wave + 1 < this.setup.waves.length) {
+      if (this.setup.endless || this.wave + 1 < this.setup.waves.length) {
         this.phase = 'break';
         this.phaseT = 0;
         this.projectiles = [];
         this.clouds = this.clouds.filter((c) => c.side === 0 && c.owner === null);
         this.traps = [];
         this.telegraphs = [];
-        this.heal(this.player, this.player.maxHp * 0.35, true);
+        const rest = this.setup.waveHeal ?? 0.35;
+        this.heal(this.player, this.player.maxHp * rest, true);
+        if (this.bench) this.bench.hp = Math.min(this.bench.maxHp, this.bench.hp + this.bench.maxHp * rest);
+        this.player.under = false;
         this.player.action = null;
         return;
       }
@@ -1887,6 +2213,8 @@ export class Battle {
     for (const f of this.fighters) {
       if (f.alive) {
         f.action = null;
+        f.under = false;
+        f.hideT = 0;
         f.stunT = 0;
         if (f.side === (win ? 0 : 1)) f.victoryT = 0;
       }
@@ -1895,7 +2223,8 @@ export class Battle {
     for (const f of this.fighters) if (f.alive && f.isHelper && f.side === (win ? 1 : 0)) this.knockOut(f, true);
     this.result = {
       win,
-      hpLeft: Math.max(0, this.player.hp / this.player.maxHp),
+      hpLeft: this.team.reduce((a, f) => a + Math.max(0, f.hp), 0) / this.team.reduce((a, f) => a + f.maxHp, 0),
+      waves: this.wave + (win ? 1 : 0),
       stats: { ...this.stats, damageDealt: Math.round(this.stats.damageDealt), damageTaken: Math.round(this.stats.damageTaken), healed: Math.round(this.stats.healed) },
       met: [...this.met],
       defeated: [...new Set(this.defeated)],
@@ -1904,8 +2233,7 @@ export class Battle {
   }
 
   /** Cooldown progress for the HUD: 0 = ready, 1 = just used. */
-  cooldownFrac(slot: AbilitySlot | 'dodge'): number {
-    const f = this.player;
+  cooldownFrac(slot: AbilitySlot | 'dodge', f: Fighter = this.player): number {
     if (slot === 'dodge') return f.dodgeStyle.cooldown > 0 ? f.dodgeCd / f.dodgeStyle.cooldown : 0;
     const ab = f.abilities[slot];
     if (!ab) return 1;

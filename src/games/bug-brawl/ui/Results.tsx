@@ -5,12 +5,26 @@ import { BATTLES, TIERS, type BattleDef } from '../data/campaign';
 import { COSMETIC_BY_ID } from '../data/cosmetics';
 import { opponentById } from '../data/opponents';
 import { SPECIES_BY_ID } from '../data/species';
+import { MAX_LEVEL } from '../engine/rules';
 import { battleOpen, type BugSave, type Reward } from '../progress/save';
 import { InsectPic } from './art';
 import { Icon, TokenIcon } from './icons';
 import { Bar, Btn, ClassBadge, RarityBadge } from './kit';
 
 type Overlay = { kind: 'level'; level: number; unlocks: string[] } | { kind: 'insect'; id: string } | { kind: 'tier'; tier: number };
+
+export interface Outcome {
+  title: string;
+  kind?: string;
+  /** The small line above the rewards. */
+  line: string;
+  mode: string;
+  /** Who to show (defaults to the child's own bug). */
+  species?: string;
+  /** Derby scores, best first. */
+  table?: { name: string; you: boolean; size: number; bonus: number; score: number }[];
+  again: string;
+}
 
 export function ResultsScreen({
   reward,
@@ -20,6 +34,7 @@ export function ResultsScreen({
   foes,
   calm,
   sfx,
+  outcome,
   onNext,
   onRetry,
   onEasier,
@@ -35,6 +50,8 @@ export function ResultsScreen({
   foes: { opp: string; level: number }[];
   calm: boolean;
   sfx: (s: Sfx) => void;
+  /** The other ways to play say how it went in their own words. */
+  outcome?: Outcome;
   onNext: (b: BattleDef) => void;
   onRetry: () => void;
   onEasier: () => void;
@@ -44,7 +61,6 @@ export function ResultsScreen({
   onBook: (id: string) => void;
 }) {
   const sp = SPECIES_BY_ID.get(insect)!;
-  const rec = save.insects[insect];
   const r = reward;
   const overlays = useMemo<Overlay[]>(() => {
     const out: Overlay[] = [];
@@ -84,37 +100,61 @@ export function ResultsScreen({
 
   const next = def && r.win ? BATTLES.find((b) => battleOpen(save, b) && !save.cleared[b.id]) : null;
   const mainFoe = opponentById(foes[foes.length - 1]?.opp ?? 'garden-ant');
+  const friendly = !!r.mode && r.mode.kind !== 'buddies';
+  const happy = r.win || friendly;
+  const hero = outcome?.species ?? insect;
   return (
-    <div className={`bb-results${r.win ? ' is-win' : ' is-loss'}`}>
+    <div className={`bb-results${happy ? ' is-win' : ' is-loss'}`}>
       <div className="bb-results__card">
         <div className="bb-results__left">
-          <h2 className="bb-results__title">{r.win ? (def?.boss ? 'Champion beaten!' : 'Victory!') : 'Nice try!'}</h2>
-          {r.win ? (
+          <h2 className="bb-results__title">{outcome?.title ?? (r.win ? (def?.boss ? 'Champion beaten!' : 'Victory!') : 'Nice try!')}</h2>
+          {r.newBest && <p className="bb-results__best">New personal best!</p>}
+          {outcome?.kind && <p className="bb-results__kind">{outcome.kind}</p>}
+          {friendly && !r.stars ? null : happy ? (
             <div className="bb-results__stars" aria-label={`${r.stars} of 3 stars`}>
               {[1, 2, 3].map((k) => (
                 <Icon key={k} name="star" size={40} className={k <= r.stars ? 'is-on' : ''} style={{ animationDelay: `${0.2 + k * 0.25}s` }} />
               ))}
             </div>
-          ) : (
+          ) : outcome?.kind ? null : (
             <p className="bb-results__kind">Your {sp.name} got a bit dizzy and went for a rest. Nothing is lost. You still earned XP!</p>
           )}
-          <InsectPic species={insect} size={250} height={170} animate={!calm} look={rec.look} pose={(t) => (r.win ? { victory: t } : { dizzy: true })} />
+          <InsectPic species={hero} size={250} height={170} animate={!calm} look={save.insects[hero]?.look} pose={(t) => (happy ? { victory: t } : { dizzy: true })} />
           <div className="bb-results__lvl">
             <span className="bb-lvlnum">Lv {r.levelAfter}</span>
             <div>
-              <Bar value={r.levelAfter >= 30 ? 1 : r.xpInto * count} max={r.levelAfter >= 30 ? 1 : r.xpNeed} color="#8A5AE0" label="Experience" />
-              <small>{r.levelAfter >= 30 ? 'Max level!' : `${r.xpInto} / ${r.xpNeed} XP`}</small>
+              <Bar value={r.levelAfter >= MAX_LEVEL ? 1 : r.xpInto * count} max={r.levelAfter >= MAX_LEVEL ? 1 : r.xpNeed} color="#8A5AE0" label="Experience" />
+              <small>{r.levelAfter >= MAX_LEVEL ? 'Max level!' : `${r.xpInto} / ${r.xpNeed} XP`}</small>
             </div>
           </div>
         </div>
         <div className="bb-results__right">
-          <div className="bb-results__vs">
+          {outcome?.table && (
+            <ol className="bb-scores">
+              {outcome.table.map((row, i) => (
+                <li key={i} className={row.you ? 'is-you' : ''}>
+                  <b>{i + 1}</b>
+                  <span>{row.name}</span>
+                  <small>
+                    {row.size} cm + {row.bonus}
+                  </small>
+                  <b>{row.score}</b>
+                </li>
+              ))}
+            </ol>
+          )}
+          {outcome && !outcome.table && (
+            <p className="bb-results__line">
+              <b>{outcome.mode}</b> {outcome.line}
+            </p>
+          )}
+          {!outcome && (<div className="bb-results__vs">
             <InsectPic species={mainFoe.species} size={70} height={46} flip pose={() => ({ dizzy: r.win })} />
             <span>
               {r.win ? 'Beat' : 'Fought'} <b>{foes.length > 1 ? `${foes.length} opponents` : mainFoe.name}</b>
               {def ? <small>{def.name}</small> : <small>Training</small>}
             </span>
-          </div>
+          </div>)}
           <ul className="bb-rewards">
             <li className="bb-rewards__total">
               <Icon name="xp" size={22} /> <b>+{Math.round(r.xp * count)} XP</b>
@@ -182,7 +222,12 @@ export function ResultsScreen({
                 Next battle
               </Btn>
             )}
-            {!r.win && (
+            {outcome && (
+              <Btn kind="go" icon="retry" onClick={onRetry}>
+                {outcome.again}
+              </Btn>
+            )}
+            {!outcome && !r.win && (
               <Btn kind="go" icon="retry" onClick={onRetry}>
                 Try again
               </Btn>
@@ -192,13 +237,13 @@ export function ResultsScreen({
                 Easier practice
               </Btn>
             )}
-            {r.win && (
+            {!outcome && r.win && (
               <Btn kind="plain" icon="retry" onClick={onRetry}>
                 Fight again
               </Btn>
             )}
-            <Btn kind="plain" icon="map" onClick={onMap}>
-              {def ? 'Map' : 'Training'}
+            <Btn kind="plain" icon={outcome ? 'two' : 'map'} onClick={onMap}>
+              {outcome ? 'More games' : def ? 'Map' : 'Training'}
             </Btn>
             <Btn kind="soft" onClick={onMenu} label="Main menu">
               <Icon name="back" size={18} /> Menu
