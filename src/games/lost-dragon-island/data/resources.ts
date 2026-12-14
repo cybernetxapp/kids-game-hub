@@ -5,8 +5,8 @@
  * costs and storage all use the same simple shape: `{ wood: 10, stone: 5 }`.
  */
 
-export type MaterialId = 'gold' | 'wood' | 'stone' | 'crystals' | 'embers' | 'frost';
-export type FoodId = 'dragonberry' | 'sunfruit' | 'sweetflower' | 'moonberry' | 'crystalapple' | 'goldenfruit' | 'emberfig' | 'frostmelon';
+export type MaterialId = 'gold' | 'wood' | 'stone' | 'crystals' | 'embers' | 'frost' | 'wind';
+export type FoodId = 'dragonberry' | 'sunfruit' | 'sweetflower' | 'moonberry' | 'crystalapple' | 'goldenfruit' | 'emberfig' | 'frostmelon' | 'cloudberry';
 export type ResourceId = MaterialId | FoodId;
 export type Bag = Partial<Record<ResourceId, number>>;
 
@@ -26,6 +26,7 @@ export const MATERIALS: readonly MaterialDef[] = [
   { id: 'crystals', name: 'Crystals', stored: true, colors: ['#B98CFF', '#6E44D9'], text: 'Magic crystals for special upgrades and rare areas.' },
   { id: 'embers', name: 'Embers', stored: true, colors: ['#FF8A3D', '#D63A1A'], text: 'Warm glowing embers from Emberfall Island.' },
   { id: 'frost', name: 'Frost Shards', stored: true, colors: ['#BFF2FF', '#5CB8E6'], text: 'Sparkly ice shards from Frostmoon Island.' },
+  { id: 'wind', name: 'Wind Crystals', stored: true, colors: ['#A8F0E4', '#2F9FB0'], text: 'Singing crystals blown in on the winds of Skyhaven.' },
 ];
 
 export interface FoodDef {
@@ -56,6 +57,7 @@ export const FOODS: readonly FoodDef[] = [
   { id: 'goldenfruit', name: 'Golden Fruit', growSeconds: 40, harvest: 4, seedCost: 22, farmLevel: 3, xp: 16, colors: ['#FFE36B', '#D9A400', '#5DBB53'], text: 'A rare golden treat full of magic.' },
   { id: 'emberfig', name: 'Ember Figs', growSeconds: 25, harvest: 5, seedCost: 12, farmLevel: 1, island: 'emberfall', xp: 12, colors: ['#FF5B3B', '#9E1F1F', '#7A6A3A'], text: 'Spicy figs that grow in warm volcanic soil.' },
   { id: 'frostmelon', name: 'Frost Melons', growSeconds: 25, harvest: 5, seedCost: 12, farmLevel: 1, island: 'frostmoon', xp: 12, colors: ['#D8F6FF', '#77C6E8', '#5AA88F'], text: 'Cool, crunchy melons from the snowy fields.' },
+  { id: 'cloudberry', name: 'Cloudberries', growSeconds: 25, harvest: 5, seedCost: 12, farmLevel: 1, island: 'skyhaven', xp: 12, colors: ['#FFD6EC', '#C77FC9', '#5DBB8F'], text: 'So light they float off the bush if you are slow.' },
 ];
 
 export const FOOD_BY_ID = new Map(FOODS.map((f) => [f.id, f]));

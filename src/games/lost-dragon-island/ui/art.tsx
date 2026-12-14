@@ -1,7 +1,8 @@
 import { memo, useEffect, useRef } from 'react';
 import { SPECIES_BY_ID, type Stage } from '../data/dragons';
 import { RESOURCE_IDS, resourceName, type Bag, type ResourceId } from '../data/resources';
-import { drawBuilding, drawHabitat } from '../render/buildingArt';
+import { drawBuilding } from '../render/buildingArt';
+import { drawHabitat } from '../render/habitatArt';
 import { drawDecor } from '../render/decorArt';
 import { drawDragon, dragonHeight, dragonScale, type DragonPose } from '../render/dragonArt';
 import { drawEgg } from '../render/eggArt';

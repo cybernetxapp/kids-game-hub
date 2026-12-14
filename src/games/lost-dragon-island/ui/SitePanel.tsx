@@ -45,6 +45,7 @@ const KIND_NAMES: Record<string, string> = {
   forge: 'Forge',
   mine: 'Mine',
   lighthouse: 'Lighthouse',
+  skytemple: 'Sky Temple',
 };
 
 function needText(needs?: Partial<Record<string, number>>, save?: LdiSave): string | null {
@@ -72,12 +73,21 @@ function HelperPicker({ save, element, value, onChange }: { save: LdiSave; eleme
       </p>
     );
   }
+  const grown = fits.filter((d) => d.stage >= L.HELPER_STAGE);
+  if (!grown.length) {
+    const baby = fits[0];
+    return (
+      <p className="ldi-note ldi-note--warn">
+        <Icon name="heart" size={18} /> {baby.name} is still a baby. Feed and pet {baby.name} to grow big enough to help!
+      </p>
+    );
+  }
   const chosen = value ?? L.findHelper(save, element ?? 'any')?.id ?? null;
   return (
     <div className="ldi-helpers">
       <span className="ldi-helpers__label">Helper:</span>
       <div className="ldi-helpers__list">
-        {fits.slice(0, 12).map((d) => (
+        {grown.slice(0, 12).map((d) => (
           <DragonChip key={d.id} d={d} size={46} selected={d.id === chosen} onClick={() => onChange(d.id)} />
         ))}
       </div>

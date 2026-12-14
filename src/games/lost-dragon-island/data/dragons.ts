@@ -104,7 +104,7 @@ export interface SpeciesDef {
   rarity: Rarity;
   source: SpeciesSource;
   /** Island whose eggs can contain this species. */
-  island: 'lost' | 'emberfall' | 'frostmoon';
+  island: 'lost' | 'emberfall' | 'frostmoon' | 'skyhaven';
   personalities: Personality[];
   /** Relative size of the adult (1 = normal). */
   size: number;
@@ -339,6 +339,63 @@ export const SPECIES: readonly SpeciesDef[] = [
     text: 'A frosty little trickster that skates across frozen lakes.',
     names: ['Shiver', 'Skate', 'Blizz', 'Icicle', 'Pip'],
   },
+  // ---- The second flock: new friends on the main island and on Skyhaven --------------------
+  {
+    id: 'honeyhum', name: 'Honeyhum', element: 'nature', rarity: 'uncommon', source: 'wild', island: 'lost',
+    personalities: ['curious', 'friendly'], size: 0.9, flies: true,
+    art: { body: 'fluffy', head: 'round', horns: 'curved', ears: 'floppy', wings: 'butterfly', tail: 'spade', back: 'none', pattern: 'stripes', legs: 4, extras: ['cheeks'], colors: C('#FFC23D', '#FFF1C2', '#6B4320', '#E9F7FF', '#6B4320', '#2A1A33', '#FFE7A8') },
+    text: 'Buzzes from flower to flower and hums a tune while it works.',
+    names: ['Honey', 'Buzz', 'Bumble', 'Nectar', 'Daisy'],
+  },
+  {
+    id: 'dunehopper', name: 'Dunehopper', element: 'earth', rarity: 'uncommon', source: 'wild', island: 'lost',
+    personalities: ['curious', 'playful'], size: 0.95, flies: false,
+    art: { body: 'sleek', head: 'cat', horns: 'none', ears: 'pointy', wings: 'tiny', tail: 'curl', back: 'spikes', pattern: 'spots', legs: 4, extras: ['whiskers', 'freckles'], colors: C('#E9B872', '#FFF3DC', '#C9703D', '#D99A5B', '#FFF3DC') },
+    text: 'Huge ears, tiny wings. Can hear a treasure chest from three hills away.',
+    names: ['Sandy', 'Hopper', 'Dusty', 'Biscuit', 'Sahara'],
+  },
+  {
+    id: 'nightbloom', name: 'Nightbloom', element: 'shadow', rarity: 'uncommon', source: 'wild', island: 'lost',
+    personalities: ['shy', 'sleepy'], size: 1, flies: true,
+    art: { body: 'sleek', head: 'long', horns: 'antlers', ears: 'leaf', wings: 'petal', tail: 'leaf', back: 'leaves', pattern: 'stars', legs: 4, extras: ['flowerCrown'], colors: C('#4B3B8F', '#D9CCFF', '#FF8FD0', '#B06BE0', '#8C78D9', '#2A1A33', '#FF9EE0') },
+    text: 'Dozes all day and wakes up to play when the lanterns are lit.',
+    names: ['Bloom', 'Violet', 'Jasmine', 'Dusky', 'Orchid'],
+  },
+  {
+    id: 'sorbetta', name: 'Sorbetta', element: 'air', rarity: 'rare', source: 'wild', island: 'skyhaven',
+    personalities: ['sleepy', 'friendly'], size: 0.95, flies: true,
+    art: { body: 'fluffy', head: 'round', horns: 'unicorn', ears: 'floppy', wings: 'cloud', tail: 'puff', back: 'none', pattern: 'spots', legs: 4, extras: ['cheeks', 'tuft'], colors: C('#FFC4DD', '#FFFFFF', '#7FE0C8', '#FFFFFF', '#FFE08A') },
+    text: 'Naps on sunset clouds until it turns the same colour as them.',
+    names: ['Sorbet', 'Candy', 'Sundae', 'Peaches', 'Mallow'],
+  },
+  {
+    id: 'runeback', name: 'Runeback', element: 'ancient', rarity: 'rare', source: 'wild', island: 'lost',
+    personalities: ['brave', 'sleepy'], size: 1.12, flies: false,
+    art: { body: 'stocky', head: 'blunt', horns: 'ram', ears: 'none', wings: 'none', tail: 'club', back: 'plates', pattern: 'swirls', legs: 4, extras: ['beard', 'glowEyes'], colors: C('#4F8F8A', '#E6F5E6', '#FFD86B', '#4F8F8A', '#E8DCC2', '#FFE7A3') },
+    text: 'Remembers every story ever told on the island, and some that were not.',
+    names: ['Rune', 'Tome', 'Merlin', 'Fable', 'Tortle'],
+  },
+  {
+    id: 'jellydrift', name: 'Jellydrift', element: 'water', rarity: 'epic', source: 'cave', island: 'lost',
+    personalities: ['shy', 'curious'], size: 1.1, flies: true,
+    art: { body: 'serpent', head: 'round', horns: 'none', ears: 'fin', wings: 'butterfly', tail: 'feather', back: 'fins', pattern: 'stars', legs: 0, extras: ['aura', 'cheeks'], colors: C('#C79BF2', '#FFF0FB', '#7FE8F2', '#FFA6D9', '#FFF0FB', '#2A1A33', '#9BE8F7') },
+    text: 'Floats through the air as if it were water. Glows when it is happy.',
+    names: ['Jelly', 'Drift', 'Wobble', 'Lagoona', 'Bloop'],
+  },
+  {
+    id: 'thundermane', name: 'Thundermane', element: 'lightning', rarity: 'epic', source: 'cave', island: 'skyhaven',
+    personalities: ['brave', 'friendly'], size: 1.15, flies: true,
+    art: { body: 'stocky', head: 'cat', horns: 'swept', ears: 'pointy', wings: 'bat', tail: 'bolt', back: 'mane', pattern: 'zigzag', legs: 4, extras: ['fangs'], colors: C('#35509E', '#CFE0FF', '#FFD62E', '#5B7BE0', '#FFE98A') },
+    text: 'A big voice and a bigger heart. Purrs like distant thunder.',
+    names: ['Roary', 'Storm', 'Rumble', 'Boomer', 'Jolt'],
+  },
+  {
+    id: 'skycrown', name: 'Skycrown', element: 'air', rarity: 'legendary', source: 'monument', island: 'skyhaven',
+    personalities: ['brave', 'friendly'], size: 1.3, flies: true,
+    art: { body: 'long', head: 'long', horns: 'crown', ears: 'feather', wings: 'feather', tail: 'feather', back: 'mane', pattern: 'none', legs: 4, extras: ['aura', 'gem'], colors: C('#F7FBFF', '#FFE9B8', '#FFC23D', '#8FD0FF', '#FFC23D', '#1D3A6A', '#FFFFFF') },
+    text: 'The legendary keeper of Skyhaven. The wind waits for its permission.',
+    names: ['Skye', 'Regal', 'Halo', 'Majesty', 'Cirrus'],
+  },
 ];
 
 export const SPECIES_BY_ID = new Map(SPECIES.map((s) => [s.id, s]));
@@ -347,6 +404,6 @@ export const speciesById = (id: string) => SPECIES_BY_ID.get(id);
 /** Growth points needed to reach the next stage (index = current stage). */
 export function growthNeeded(species: SpeciesDef, stage: Stage): number {
   if (stage >= 2) return 0;
-  const base = stage === 0 ? 30 : 60;
+  const base = stage === 0 ? 55 : 120;
   return Math.round(base * RARITY[species.rarity].growth);
 }

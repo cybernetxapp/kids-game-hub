@@ -1,4 +1,5 @@
 import { WORLD_H, WORLD_W, type IslandDef } from '../data/islands';
+import { paintFloatingBase } from './skyArt';
 import { mix, mulberry32, rgba, shade } from './color';
 
 /**
@@ -52,28 +53,44 @@ export function buildTerrain(input: TerrainInput): { ground: HTMLCanvasElement |
   ctx.lineCap = 'round';
   const all = island.regions.flatMap((r) => r.circles);
 
-  // Shallow water glow around the island
-  ctx.fillStyle = rgba('#FFFFFF', 0.18);
-  circles(ctx, all, 52);
-  ctx.fill();
-  ctx.fillStyle = rgba('#FFFFFF', 0.16);
-  circles(ctx, all, 34);
-  ctx.fill();
-  // Cliffs (island thickness)
-  ctx.fillStyle = shade(th.cliff, -0.2);
-  circles(ctx, all, 18, 30);
-  ctx.fill();
-  ctx.fillStyle = th.cliff;
-  circles(ctx, all, 18, 18);
-  ctx.fill();
-  // Beach
-  ctx.fillStyle = th.sand;
-  circles(ctx, all, 20);
-  ctx.fill();
-  ctx.strokeStyle = rgba('#FFFFFF', 0.5);
-  ctx.lineWidth = 3;
-  circles(ctx, all, 20);
-  ctx.stroke();
+  if (th.floating) paintFloatingBase(ctx, island);
+  else {
+    // Shallow water glow around the island
+    ctx.fillStyle = rgba('#FFFFFF', 0.18);
+    circles(ctx, all, 52);
+    ctx.fill();
+    ctx.fillStyle = rgba('#FFFFFF', 0.16);
+    circles(ctx, all, 34);
+    ctx.fill();
+    // Cliffs (island thickness)
+    ctx.fillStyle = shade(th.cliff, -0.2);
+    circles(ctx, all, 18, 30);
+    ctx.fill();
+    ctx.fillStyle = mix(shade(th.cliff, -0.42), '#2B1B52', 0.25);
+    circles(ctx, all, 19, 34);
+    ctx.fill();
+    ctx.fillStyle = shade(th.cliff, -0.16);
+    circles(ctx, all, 18, 26);
+    ctx.fill();
+    ctx.fillStyle = th.cliff;
+    circles(ctx, all, 18, 15);
+    ctx.fill();
+    ctx.fillStyle = shade(th.cliff, 0.2);
+    circles(ctx, all, 18, 6);
+    ctx.fill();
+    // Beach
+    ctx.fillStyle = th.sand;
+    circles(ctx, all, 20);
+    ctx.fill();
+    ctx.strokeStyle = rgba('#FFFFFF', 0.5);
+    ctx.lineWidth = 3;
+    circles(ctx, all, 20);
+    ctx.stroke();
+
+    ctx.fillStyle = shade(th.sand, 0.22);
+    circles(ctx, all, 13);
+    ctx.fill();
+  }
 
   // Ground per region: locked first, open on top.
   const order = island.regions.map((_, i) => i).sort((a, b) => Number(open.includes(a)) - Number(open.includes(b)));
@@ -83,8 +100,11 @@ export function buildTerrain(input: TerrainInput): { ground: HTMLCanvasElement |
     const b = isOpen ? bloom[ri] : 0;
     const col = mix(th.withered, th.lush, b);
     const col2 = mix(th.withered2, th.lush2, b);
-    ctx.fillStyle = shade(col2, -0.05);
-    circles(ctx, r.circles, 2, 3);
+    ctx.fillStyle = mix(shade(col2, -0.17), '#2B1B52', 0.05);
+    circles(ctx, r.circles, 3, 7);
+    ctx.fill();
+    ctx.fillStyle = shade(col, 0.22);
+    circles(ctx, r.circles, 2, -1);
     ctx.fill();
     ctx.fillStyle = col;
     circles(ctx, r.circles);
@@ -100,10 +120,18 @@ export function buildTerrain(input: TerrainInput): { ground: HTMLCanvasElement |
         const d = Math.sqrt(rnd()) * rad;
         const x = cx + Math.cos(a) * d;
         const y = cy + Math.sin(a) * d * 0.92;
-        ctx.fillStyle = rgba(rnd() < 0.5 ? col2 : shade(col, 0.12), 0.55);
-        ctx.beginPath();
-        ctx.ellipse(x, y, 18 + rnd() * 30, 8 + rnd() * 12, 0, 0, Math.PI * 2);
-        ctx.fill();
+        const pr = 40 + rnd() * 60,
+          pc = rnd() < 0.5 ? shade(col2, -0.06) : shade(col, 0.24);
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(1, 0.46);
+        const pg = ctx.createRadialGradient(0, 0, 0, 0, 0, pr);
+        pg.addColorStop(0, rgba(pc, 0.6));
+        pg.addColorStop(1, rgba(pc, 0));
+        ctx.fillStyle = pg;
+        ctx.fillRect(-pr, -pr, pr * 2, pr * 2);
+        ctx.restore();
+        rnd();
       }
       for (let i = 0; i < rad / 2.2; i++) {
         const a = rnd() * Math.PI * 2;
@@ -124,16 +152,20 @@ export function buildTerrain(input: TerrainInput): { ground: HTMLCanvasElement |
           ctx.fillRect(x - 1, y - 1, 2, 2);
         } else if (kind < 0.75) {
           // grass tuft
-          ctx.strokeStyle = shade(col2, -0.18);
-          ctx.lineWidth = 1.6;
-          ctx.beginPath();
-          ctx.moveTo(x - 3, y);
-          ctx.lineTo(x - 4, y - 6);
-          ctx.moveTo(x, y);
-          ctx.lineTo(x, y - 8);
-          ctx.moveTo(x + 3, y);
-          ctx.lineTo(x + 4, y - 6);
-          ctx.stroke();
+          if (rnd() < 0.55)
+            for (const [d, hh, c] of [
+              [-2.4, 6, -0.22],
+              [2.4, 6, -0.22],
+              [0, 9, -0.12],
+              [1.2, 7, 0.22],
+            ]) {
+              ctx.strokeStyle = shade(col2, c);
+              ctx.lineWidth = 1.7;
+              ctx.beginPath();
+              ctx.moveTo(x + d * 0.5, y);
+              ctx.quadraticCurveTo(x + d * 0.7, y - hh * 0.6, x + d * 1.9, y - hh);
+              ctx.stroke();
+            }
         } else if (b < 0.6) {
           // withered weeds and pebbles
           ctx.strokeStyle = rgba('#7A6A40', 0.7);
@@ -188,8 +220,14 @@ export function buildTerrain(input: TerrainInput): { ground: HTMLCanvasElement |
     const mx = (sa.x + sb.x) / 2 + (sa.y - sb.y) * 0.12;
     const my = (sa.y + sb.y) / 2 + (sb.x - sa.x) * 0.06;
     ctx.globalAlpha = ok ? 1 : 0.45;
-    ctx.strokeStyle = shade(th.path, -0.18);
-    ctx.lineWidth = 26;
+    ctx.strokeStyle = rgba(shade(th.path, -0.3), 0.35);
+    ctx.lineWidth = 32;
+    ctx.beginPath();
+    ctx.moveTo(sa.x, sa.y + 2);
+    ctx.quadraticCurveTo(mx, my + 2, sb.x, sb.y + 2);
+    ctx.stroke();
+    ctx.strokeStyle = shade(th.path, -0.16);
+    ctx.lineWidth = 25;
     ctx.beginPath();
     ctx.moveTo(sa.x, sa.y);
     ctx.quadraticCurveTo(mx, my, sb.x, sb.y);
@@ -201,7 +239,13 @@ export function buildTerrain(input: TerrainInput): { ground: HTMLCanvasElement |
     ctx.setLineDash([]);
     if (fixed) {
       // stepping stones
-      ctx.fillStyle = rgba(shade(th.path, -0.12), 0.8);
+      ctx.strokeStyle = rgba(shade(th.path, 0.35), 0.6);
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(sa.x, sa.y - 4);
+      ctx.quadraticCurveTo(mx, my - 4, sb.x, sb.y - 4);
+      ctx.stroke();
+      ctx.fillStyle = rgba(shade(th.path, -0.2), 0.75);
       for (let u = 0.15; u < 0.9; u += 0.12) {
         const x = (1 - u) * (1 - u) * sa.x + 2 * (1 - u) * u * mx + u * u * sb.x;
         const y = (1 - u) * (1 - u) * sa.y + 2 * (1 - u) * u * my + u * u * sb.y;

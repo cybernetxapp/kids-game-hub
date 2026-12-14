@@ -54,6 +54,7 @@ const MUSIC: Record<string, IslandMusic> = {
   lost: { root: 67, scale: [0, 2, 4, 7, 9], tempo: 88, bell: false },
   emberfall: { root: 62, scale: [0, 2, 3, 5, 7, 9, 10], tempo: 96, bell: false },
   frostmoon: { root: 65, scale: [0, 2, 4, 6, 7, 9, 11], tempo: 76, bell: true },
+  skyhaven: { root: 67, scale: [0, 2, 4, 7, 9, 12, 14], tempo: 82, bell: true },
 };
 
 /** Scale degrees per eighth note (null = rest). 4 bars, loops. */
@@ -343,6 +344,16 @@ export class Sound {
     this.sweep(base, base * (happy ? 1.9 : 1.4), t, 0.12, 'triangle', 0.16);
     this.sweep(base * 1.3, base * (happy ? 2.4 : 1.1), t + 0.12, 0.14, 'sine', 0.12);
     if (happy) this.sweep(base * 1.6, base * 2.6, t + 0.28, 0.12, 'sine', 0.1);
+  }
+
+  /** One of three soft bell notes (singing to an egg, or to a dragon that wished for a song). */
+  sing(i: number): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.soundOn || this.paused || ctx.state !== 'running' || !this.sfxBus) return;
+    const t = ctx.currentTime + 0.005;
+    const hz = midiHz([72, 76, 79][i] ?? 72);
+    this.tone(hz, t, 1.1, 'sine', 0.22, this.sfxBus, 0.03);
+    this.tone(hz * 2, t, 0.7, 'triangle', 0.06, this.sfxBus, 0.02);
   }
 
   play(name: Sfx): void {

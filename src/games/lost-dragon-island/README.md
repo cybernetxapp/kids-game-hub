@@ -6,7 +6,8 @@ The child arrives on an abandoned island where one small egg is still glowing. T
 restore the island bit by bit: clearing rubble and vines, rebuilding the hatchery, farm, workshop,
 castle and harbour, building habitats, growing food, raising dragons from babies to adults, and
 decorating. A rebuilt harbour opens **Emberfall Island** (volcanic) and later **Frostmoon Island**
-(frozen), each with new dragons, resources, buildings and a legendary monument.
+(frozen), and a sky boat flies up to **Skyhaven** (floating islands joined by rainbow bridges), each
+with new dragons, resources, buildings and a legendary monument.
 
 No real-world waiting, no hunger or neglect penalties, no purchases, no ads, no online features.
 Dragons can never be lost. Everything is drawn in code (canvas), so it works fully offline.
@@ -15,9 +16,12 @@ Dragons can never be lost. Everything is drawn in code (canvas), so it works ful
 
 | Thing | How it works |
 | --- | --- |
-| Hatching | Eggs sit in nests. Tap the egg to warm it (8–14 taps). Cracks appear, light shines through, it bursts and the baby is revealed, then named with a letters-only keyboard. Warmth is saved after every tap. |
+| Hatching | Eggs sit in nests. Three gentle steps: hold it to keep it warm, rock it to turn it, then sing three notes (taps work for every step too). Cracks appear, it bursts and the baby is revealed, then named with a letters-only keyboard. Progress is saved all the way. |
 | Eggs | From the starter nest, restored nests, caves, quests and the Hatchery's **Find an egg** (choose an element; new eggs always prefer species the child doesn't have yet). Hatchery level 3 also finds Rare/Epic cave species. |
 | Growing | Baby → Young → Adult from feeding (favourite foods count double), care actions and Sanctuary Play Time. Nothing ever decreases. |
+| Helpers | Big jobs (obstacles, caves, some buildings) need a Young or Adult dragon, so raising a baby comes first. Petting is always free, so nobody can get stuck. |
+| Wishes | Every few minutes a dragon on this island thinks of something it would love: a snack, a splash, a friend, a song or a cuddle. It waits as long as it takes and can be ignored. Granting it gives growth and a little gold. Only things that can be done right now are ever asked for (`possibleWishes`). |
+| Evenings | After about six minutes of play the sun sets for three: lanterns, fireflies, sleepy dragons, and night dragons waking up. Only for looks; Settings can turn it off. |
 | Habitats | Built on plots, one per element family (Mystic holds Light, Shadow and Ancient). Capacity 2/3/4 by level. Homeless dragons relax in the meadow and move in automatically when a matching habitat is built. |
 | Production | Dragons in habitats (and the windmill, forge and mine) fill up over a few minutes, capped, so being away never wastes or punishes anything. Tap the bubble to collect. |
 | Restoring | Buildings start as ruins (level 0). Each level costs resources, sometimes needs another building's level or a dragon of a certain element, and visibly changes the building. Restoration plays a helper-dragon animation and the land around it turns greener. |
@@ -30,9 +34,9 @@ Dragons can never be lost. Everything is drawn in code (canvas), so it works ful
 
 ```
 data/          what's in the game (all plain data)
-  dragons.ts     30 species: element, rarity, source, personality, art recipe, name ideas
+  dragons.ts     38 species: element, rarity, source, personality, art recipe, name ideas
   elements.ts    10 elements + 8 habitat types, favourite foods, what each element produces
-  islands.ts     3 islands: regions, sites (buildings, plots, obstacles, caves), water, paths
+  islands.ts     4 islands: regions, sites (buildings, plots, obstacles, caves), water, paths
   buildings.ts   building levels, habitat costs/capacity, storage, workshop recipes
   resources.ts   materials and foods
   quests.ts      the quest list
@@ -46,9 +50,13 @@ render/
   World.ts       the island view: camera, touch input, dragon behaviour, effects, indicators
   dragonArt.ts   procedural dragons (body, head, horns, ears, wings, tail, back, pattern, extras)
   eggArt.ts      element egg designs, cracks and glow
-  buildingArt.ts buildings (ruined + every level), habitats, obstacles, caves, forage
+  shapes.ts      shared building blocks: stone, roofs, windows, crystals, rocks, leaves, ground
+  buildingArt.ts buildings (ruined + every level), obstacles, caves, forage
+  habitatArt.ts  the eight habitats and empty plots
   decorArt.ts    decorations and trees
   terrain.ts     the island ground (withered -> lush), paths, water, fog
+  skyArt.ts      Skyhaven: open sky, floating rock, rainbow bridges
+  evening.ts     when evening comes, its colours, lanterns and fireflies
 ui/              React panels (site, dragon, hatchery + hatch scene + keyboard, book, quests, map, settings, decorate)
 audio/Sound.ts   synthesized music, ambience and effects (Web Audio, no files)
 ```
@@ -75,7 +83,8 @@ rivers, paths, `harbourLevel` to reach it) and its `arrive-<id>` story. Add a ha
 
 After any change, run `npm test`. `engine/balance.test.ts` replays the whole game on three seeds
 and fails if anything becomes unreachable or the pacing drifts (second island under ~75 bot
-minutes, everything finished under ~300).
+minutes, everything finished under ~300). The pace is meant to be calm: slow it down with growth,
+wishes and helpers rather than prices, because higher prices only add more bubble-tapping.
 
 ## Saving
 
@@ -90,6 +99,7 @@ In `npm run dev`, `window.__ldi` is available in the browser console:
 
 - `__ldi.save` (current save), `__ldi.give({ gold: 500, wood: 100 })`
 - `__ldi.act((s, L, now) => L.upgradeSite(s, 'lost', 'castle', now))`: apply any rule
+- `__ldi.evening(true)` jumps to sunset, `__ldi.wish()` gives a dragon a wish
 - `__ldi.focus('castle')`, `__ldi.world()`, `__ldi.perf()` (ms per frame)
 
 Test saves live in `localStorage` under `kgh.progress.<profile>.lost-dragon-island`.

@@ -10,11 +10,11 @@ import type { Bag, MaterialId } from './resources';
  * Adding an island = adding an entry here (plus its sea crossing in `unlock`).
  */
 
-export type IslandId = 'lost' | 'emberfall' | 'frostmoon';
+export type IslandId = 'lost' | 'emberfall' | 'frostmoon' | 'skyhaven';
 export const WORLD_W = 1600;
 export const WORLD_H = 1100;
 
-export type ObstacleStyle = 'rubble' | 'vines' | 'bridge' | 'boulder' | 'lava' | 'icewall' | 'snowdrift' | 'fog';
+export type ObstacleStyle = 'rubble' | 'vines' | 'bridge' | 'boulder' | 'lava' | 'icewall' | 'snowdrift' | 'fog' | 'rainbow';
 
 export interface EggGrant {
   /** A specific species, or a random new one of this element. */
@@ -64,6 +64,8 @@ export interface ObstacleSite extends SiteBase {
   reward?: Reward;
   /** Rotation of bridges/rivers, radians. */
   angle?: number;
+  /** Rainbow bridges: how far across and up the far end is. */
+  span?: [number, number];
   text: string;
 }
 
@@ -101,7 +103,9 @@ export interface IslandTheme {
   withered: string;
   withered2: string;
   path: string;
-  trees: 'green' | 'volcanic' | 'snowy';
+  trees: 'green' | 'volcanic' | 'snowy' | 'sky';
+  /** Islands that hang in the sky above the clouds instead of sitting in the sea. */
+  floating?: boolean;
   flowers: string[];
   sky: string;
 }
@@ -177,7 +181,7 @@ export const ISLANDS: readonly IslandDef[] = [
       { id: 'harbour', kind: 'building', building: 'harbour', x: 1220, y: 960, region: 0 },
       {
         id: 'rubble', kind: 'obstacle', name: 'Fallen Rubble', style: 'rubble', x: 800, y: 760, region: 0, unlocks: 1,
-        cost: { gold: 10 }, reward: { bag: { stone: 30, wood: 20 } },
+        cost: { gold: 60 }, reward: { bag: { stone: 30, wood: 20 } },
         text: 'A pile of old stones blocks the path to the castle.',
       },
       // Castle Meadow
@@ -225,7 +229,7 @@ export const ISLANDS: readonly IslandDef[] = [
       { id: 'nest4', kind: 'building', building: 'nest', x: 1400, y: 470, region: 3, reward: { eggs: [{ element: 'lightning' }] }, levels: [{ cost: { wood: 80, stone: 60, gold: 200 }, unlock: 'A Lightning egg!' }] },
       {
         id: 'coralgrotto', kind: 'cave', name: 'Coral Grotto', x: 1420, y: 360, region: 3, helper: 'water',
-        reward: { eggs: [{ species: 'coralcrown' }], bag: { gold: 120 } },
+        reward: { eggs: [{ species: 'coralcrown' }, { species: 'jellydrift' }], bag: { gold: 120 } },
         text: 'An underwater cave behind the waterfall. A Water dragon could swim in.',
       },
       // Sky Cliffs
@@ -438,6 +442,99 @@ export const ISLANDS: readonly IslandDef[] = [
       ['icewall', 'snowdrift'],
       ['snowdrift', 'fmonument'],
       ['fmonument', 'fPlotD'],
+    ],
+  },
+  {
+    id: 'skyhaven',
+    name: 'Skyhaven',
+    tagline: 'Floating islands high above the clouds.',
+    harbourLevel: 3,
+    resource: 'wind',
+    theme: {
+      sea: ['#5E8FE8', '#FFE3D6'],
+      sand: '#D9C4D6',
+      cliff: '#9A6E8A',
+      lush: '#8FDDA4',
+      lush2: '#5FC3A0',
+      withered: '#B5B4C4',
+      withered2: '#9C9AB2',
+      path: '#F6E6D2',
+      trees: 'sky',
+      flowers: ['#FFC6E4', '#FFFFFF', '#FFE38A', '#C9B8FF'],
+      sky: '#BFE0FF',
+      floating: true,
+    },
+    home: { x: 570, y: 830 },
+    dock: { x: 560, y: 1000 },
+    arrival: 'Skyhaven! Islands that float on the wind. Can you light the rainbows between them?',
+    features: ['Rainbow bridges to light', 'The Sky Temple', 'Wind Crystals', 'A new legendary dragon'],
+    regions: [
+      { name: 'Cloud Landing', circles: [[560, 800, 200], [390, 780, 140], [730, 830, 130]] },
+      { name: 'Temple Isle', circles: [[1060, 520, 220], [1240, 560, 150], [900, 490, 130]] },
+      { name: 'Thunder Shelf', circles: [[420, 380, 180], [560, 330, 120], [290, 410, 110]] },
+      { name: 'Crown Peak', circles: [[1340, 190, 130], [1210, 160, 90], [1450, 230, 95]] },
+    ],
+    water: [],
+    rivers: [],
+    sites: [
+      {
+        id: 'skygarden', kind: 'building', building: 'farm', x: 400, y: 790, region: 0, name: 'Cloud Garden', ruinName: 'Windblown Garden',
+        levels: [{ cost: { wood: 100, stone: 80, gold: 300 }, unlock: '2 fields. Grow floaty Cloudberries.' }, { cost: { wood: 170, stone: 140, gold: 600, wind: 40 }, unlock: '3 fields.' }],
+      },
+      { id: 'sPlotA', kind: 'plot', x: 610, y: 910, region: 0 },
+      { id: 'sPlotB', kind: 'plot', x: 580, y: 730, region: 0 },
+      { id: 'sNest', kind: 'building', building: 'nest', x: 765, y: 850, region: 0, reward: { eggs: [{ element: 'air' }] }, levels: [{ cost: { wood: 40, gold: 120 }, unlock: 'An Air egg!' }] },
+      {
+        id: 'rainbow1', kind: 'obstacle', name: 'Faded Rainbow', style: 'rainbow', x: 862, y: 706, region: 0, unlocks: 1, helper: 'light', span: [170, -150],
+        cost: { gold: 300, wind: 15 }, reward: { bag: { wind: 15 } },
+        text: 'A rainbow bridge that lost its colours. A Light dragon can make it shine again.',
+      },
+      { id: 'skytemple', kind: 'building', building: 'skytemple', x: 1060, y: 510, region: 1, reward: { eggs: [{ element: 'air' }] } },
+      {
+        id: 'windcatcher', kind: 'building', building: 'windmill', x: 1270, y: 590, region: 1, name: 'Wind Catcher', ruinName: 'Still Wind Catcher',
+        levels: [
+          { cost: { wood: 140, stone: 120, gold: 450 }, helper: 'air', unlock: 'Catches Wind Crystals by itself.', produce: { wind: 5, gold: 6 } },
+          { cost: { wood: 230, stone: 200, gold: 900, wind: 50 }, unlock: 'Catches twice as many Wind Crystals.', produce: { wind: 10, gold: 12 } },
+        ],
+      },
+      { id: 'sPlotC', kind: 'plot', x: 890, y: 520, region: 1 },
+      { id: 'sPlotD', kind: 'plot', x: 1090, y: 660, region: 1 },
+      { id: 'sNest2', kind: 'building', building: 'nest', x: 1210, y: 450, region: 1, reward: { eggs: [{ element: 'lightning' }] }, levels: [{ cost: { wood: 60, gold: 200, wind: 20 }, unlock: 'A Lightning egg!' }] },
+      {
+        id: 'rainbow2', kind: 'obstacle', name: 'Sleepy Rainbow', style: 'rainbow', x: 725, y: 405, region: 1, unlocks: 2, helper: 'water', span: [180, 80],
+        cost: { gold: 350, wind: 35 }, reward: { bag: { crystals: 20 } },
+        text: 'Every rainbow needs a little rain. A Water dragon can help this one wake up.',
+      },
+      {
+        id: 'rainbow3', kind: 'obstacle', name: 'Highest Rainbow', style: 'rainbow', x: 1226, y: 322, region: 1, unlocks: 3, helper: 'air', span: [110, -130],
+        cost: { gold: 400, wind: 50 }, reward: { bag: { crystals: 30 } },
+        text: 'Clouds are hiding this rainbow. An Air dragon can blow them away.',
+      },
+      {
+        id: 'thunderden', kind: 'cave', name: 'Thunder Den', x: 400, y: 320, region: 2, helper: 'lightning',
+        reward: { eggs: [{ species: 'thundermane' }], bag: { wind: 40 } },
+        text: 'Something purrs like thunder in there. A Lightning dragon could say hello.',
+      },
+      { id: 'sPlotE', kind: 'plot', x: 340, y: 450, region: 2 },
+      { id: 'sPlotF', kind: 'plot', x: 560, y: 360, region: 2 },
+      {
+        id: 'skymonument', kind: 'building', building: 'monument', x: 1330, y: 200, region: 3, name: 'Crown Monument', ruinName: 'Cloudy Monument',
+        levels: [{ cost: { stone: 300, gold: 1200, wind: 120, crystals: 50 }, needs: { skytemple: 2 }, helper: 'air', unlock: 'A Legendary egg!' }],
+        reward: { eggs: [{ species: 'skycrown' }] },
+      },
+      { id: 'sPlotG', kind: 'plot', x: 1455, y: 245, region: 3 },
+    ],
+    paths: [
+      ['sPlotA', 'skygarden'],
+      ['sPlotA', 'sPlotB'],
+      ['sPlotA', 'sNest'],
+      ['skytemple', 'sPlotC'],
+      ['skytemple', 'sPlotD'],
+      ['skytemple', 'windcatcher'],
+      ['skytemple', 'sNest2'],
+      ['thunderden', 'sPlotE'],
+      ['thunderden', 'sPlotF'],
+      ['skymonument', 'sPlotG'],
     ],
   },
 ];

@@ -6,13 +6,17 @@ import { ISLANDS, WORLD_H, WORLD_W, islandById, type IslandDef, type SiteDef } f
 import { FOOD_BY_ID, type ResourceId } from '../data/resources';
 import * as L from '../engine/logic';
 import type { LdiSave } from '../engine/state';
-import { drawBuilding, drawCave, drawForage, drawHabitat, drawObstacle, drawPlot, farmFieldRects, hatcheryNests, sparkleStar } from './buildingArt';
+import { drawBuilding, drawCave, drawForage, drawObstacle, farmFieldRects, hatcheryNests } from './buildingArt';
 import { clamp, ease, lerp, rgba } from './color';
 import { drawDecor, drawTree } from './decorArt';
 import { HOP_TIME, drawDragon, dragonHeight, dragonScale, flightHeight, hop, mouthPoint, type DragonPose } from './dragonArt';
 import { drawEgg } from './eggArt';
 import { drawResourceIcon } from './icons';
 import { Particles, type FxKind } from './particles';
+import { DAY_LENGTH, drawEvening, eveningAmount, type Light } from './evening';
+import { drawHabitat, drawPlot } from './habitatArt';
+import { sparkleStar } from './shapes';
+import { drawRainbowBridge, drawSky } from './skyArt';
 import { buildTerrain, terrainKey, treeSpots } from './terrain';
 
 /**
@@ -24,6 +28,7 @@ import { buildTerrain, terrainKey, treeSpots } from './terrain';
 export type Hit =
   | { type: 'site'; id: string }
   | { type: 'dragon'; id: string }
+  | { type: 'wish'; id: string }
   | { type: 'decor'; id: string }
   | { type: 'forage'; index: number }
   | { type: 'ground'; x: number; y: number };
@@ -32,6 +37,8 @@ export interface WorldCallbacks {
   onTap(hit: Hit): void;
   /** Decorate mode: a decoration was dragged and dropped at a new spot. */
   onDecorDrop(id: string, x: number, y: number): void;
+  /** The sun has just gone down. */
+  onEvening?(): void;
 }
 
 export type WorldMode = 'normal' | 'decor' | 'move';
@@ -53,6 +60,7 @@ const ICON_HEIGHT: Record<string, number> = {
   forge: 110,
   mine: 100,
   lighthouse: 200,
+  skytemple: 190,
 };
 
 type Mode = 'idle' | 'walk' | 'sleep' | 'fly' | 'play' | 'eat' | 'special' | 'dance' | 'jump' | 'stretch' | 'happy' | 'work';
@@ -87,7 +95,18 @@ interface Actor {
   squash: number;
   /** The loop a flight circles: centre, radii, starting angle and how long it lasts. */
   flight: { cx: number; cy: number; rx: number; ry: number; a0: number; total: number } | null;
+  /** The last picture of this dragon, reused for a frame or two when the island is busy. */
+  sprite: { canvas: HTMLCanvasElement; at: number; scale: number; noShadow: boolean } | null;
 }
+
+/** Room around a dragon in its picture, in dragon-art units (wings up, tail out, glow and all). */
+const SPRITE = { left: 135, right: 115, up: 190, down: 30 };
+/** With more dragons than this on screen, each one is repainted about 24 times a second instead of 60. */
+const BUSY = 8;
+/** Room around a building or habitat in its picture, in world units (light beams and all). */
+const SITE = { side: 225, up: 410, down: 95 };
+/** With more places than this on screen, their flags, smoke and water are repainted about 15 times a second. */
+const BUSY_SITES = 7;
 
 interface RestoreFx {
   siteId: string;
@@ -160,6 +179,13 @@ export class World {
   private mode: WorldMode = 'normal';
   private moveFrom: string | null = null;
   private focusSite: string | null = null;
+  private evenings = true;
+  private dayTime = 0;
+  private evening = 0;
+  private lights: Light[] = [];
+  private drawn = 0;
+  private busySites = false;
+  private sitePics = new Map<string, { canvas: HTMLCanvasElement; at: number; scale: number; key: string }>();
   private hud: Partial<Record<ResourceId, { x: number; y: number }>> = {};
   private indicators: { siteId: string; kind: 'collect' | 'crop' | 'helper' | 'cave' | 'ruin' | 'plot' | 'egg'; res?: ResourceId; element?: string; full?: boolean }[] = [];
   private indicatorAt = -1;
@@ -192,6 +218,7 @@ export class World {
       this.island = islandById(save.island);
       this.trees = treeSpots(this.island);
       this.actors.clear();
+      this.sitePics.clear();
       this.fx.clear();
       this.restores = [];
       this.tKey = '';
@@ -237,6 +264,24 @@ export class World {
     this.mode = mode;
     this.moveFrom = moveFrom;
     if (mode !== 'decor') this.dragDecor = null;
+  }
+
+  setEvenings(on: boolean) {
+    this.evenings = on;
+  }
+
+  /** Dev tools: skip to sunset or to morning. */
+  jumpToEvening(on: boolean) {
+    this.dayTime = on ? DAY_LENGTH.day + DAY_LENGTH.dusk * 0.9 : 0;
+  }
+
+  /** Hearts and sparkles when a wish comes true. */
+  wishFx(id: string) {
+    const a = this.actors.get(id);
+    if (!a) return;
+    const top = a.y - this.dragonTop(a);
+    this.fx.emit('heart', a.x, top, 12, { speed: 60, up: 80, size: 6, life: 1.8 });
+    this.fx.emit('sparkle', a.x, top + 10, 18, { speed: 90, color: '#FFF6C2', size: 4 });
   }
 
   setQuestFocus(siteId: string | null) {
@@ -600,6 +645,10 @@ export class World {
     if (!save) return { type: 'ground', x: w.x, y: w.y };
     const st = save.islands[this.island.id];
     const tol = 10 / this.cam.zoom;
+    if (this.mode === 'normal' && save.wish) {
+      const b = this.wishBubble();
+      if (b && Math.hypot(w.x - b.x, w.y - b.y) < 30 * b.s + tol) return { type: 'wish', id: save.wish.dragon };
+    }
     if (this.mode === 'decor') {
       const ds = [...st.decor].sort((a, b) => b.y - a.y);
       for (const d of ds) {
@@ -652,7 +701,7 @@ export class World {
       const hab = this.save?.islands[this.island.id].sites[s.id]?.habitat;
       return hab ? 80 : 46;
     }
-    if (s.kind === 'obstacle') return s.style === 'bridge' || s.style === 'lava' ? 30 : 90;
+    if (s.kind === 'obstacle') return s.style === 'bridge' || s.style === 'lava' ? 30 : s.style === 'rainbow' ? 60 : 90;
     return 80;
   }
 
@@ -670,6 +719,7 @@ export class World {
       if (s.kind === 'building' ? ss.level > 0 : s.kind === 'plot' ? !!ss.habitat || st.regions.includes(s.region) : ss.done) restored.add(s.id);
     }
     const input = { island: this.island, open: st.regions, bloom: this.island.regions.map((_, i) => L.regionBloom(save, id, i)), restored };
+    this.syncLights(restored);
     const key = terrainKey(input);
     if (key === this.tKey) return;
     const first = !this.tKey;
@@ -687,6 +737,35 @@ export class World {
       this.ground = null;
       this.fog = null;
     }
+  }
+
+  /** Where the light comes from in the evening: lanterns on mended paths, windows, and glowing habitats. */
+  private syncLights(restored: Set<string>) {
+    const st = this.save!.islands[this.island.id];
+    const out: Light[] = [];
+    const at = new Map(this.island.sites.map((s) => [s.id, s]));
+    for (const s of this.island.sites) {
+      const ss = st.sites[s.id];
+      if (s.kind === 'building' && ss.level > 0 && s.building !== 'nest') {
+        const k = s.building === 'castle' || s.building === 'skytemple' ? 1.7 : 1;
+        out.push({ x: s.x, y: s.y - 34 * k, r: 140 * k, color: 'warm', strength: 0.42 });
+      }
+      if (ss.habitat) out.push({ x: s.x, y: s.y, r: 120, color: ss.habitat === 'fire' ? 'fire' : ss.habitat === 'water' || ss.habitat === 'ice' ? 'blue' : ss.habitat === 'nature' ? 'green' : 'violet', strength: 0.34 });
+    }
+    for (const [a, b] of this.island.paths) {
+      const p = at.get(a);
+      const q = at.get(b);
+      if (!p || !q || !restored.has(a) || !restored.has(b)) continue;
+      const mx = (p.x + q.x) / 2 + (p.y - q.y) * 0.12;
+      const my = (p.y + q.y) / 2 + (q.x - p.x) * 0.06;
+      for (const u of [0.36, 0.64]) {
+        const x = (1 - u) * (1 - u) * p.x + 2 * (1 - u) * u * mx + u * u * q.x;
+        const y = (1 - u) * (1 - u) * p.y + 2 * (1 - u) * u * my + u * u * q.y;
+        const crowded = this.island.sites.some((s) => s.kind === 'building' && s.building !== 'nest' && Math.hypot(s.x - x, s.y - y) < (s.building === 'castle' ? 150 : 95));
+        if (!crowded) out.push({ x: x + 17, y: y - 26, r: 62, color: 'warm', strength: 0.55, post: true });
+      }
+    }
+    this.lights = out;
   }
 
   private homeFor(d: LdiSave['dragons'][number]): { key: string; x: number; y: number; rx: number; ry: number } | null {
@@ -740,6 +819,7 @@ export class World {
           since: 0,
           squash: 0,
           flight: null,
+          sprite: null,
         };
         this.actors.set(d.id, a);
       } else {
@@ -784,6 +864,16 @@ export class World {
 
   private update(dt: number) {
     this.time += dt;
+    const before = this.evening;
+    if (this.evenings) {
+      this.dayTime += dt;
+      this.evening = eveningAmount(this.dayTime);
+      if (before < 0.5 && this.evening >= 0.5) this.cb.onEvening?.();
+    } else {
+      // switched off in Settings: the sun comes straight back up
+      this.dayTime = 0;
+      this.evening = Math.max(0, before - dt / 2);
+    }
     // camera easing & inertia
     if (this.camTarget) {
       const k = 1 - Math.pow(0.0025, dt);
@@ -815,7 +905,17 @@ export class World {
   }
 
   private pickMode(a: Actor): Mode {
-    const w = WEIGHTS[a.personality];
+    const w = { ...WEIGHTS[a.personality] };
+    const night = a.sp.element === 'shadow';
+    if (this.evening > 0.6) {
+      // everyone gets sleepy except the night dragons, who have been waiting for this
+      if (night) {
+        delete w.sleep;
+        w.play = 4;
+        w.dance = 3;
+        w.fly = 3;
+      } else w.sleep = (w.sleep ?? 1) * 3;
+    } else if (a.sp.id === 'nightbloom') w.sleep = 14;
     const entries = (Object.entries(w) as [Mode, number][]).filter(([m]) => (m === 'fly' ? a.sp.flies && a.stage > 0 && a.homeKey !== 'meadow' : true));
     const total = entries.reduce((n, [, v]) => n + v, 0);
     let r = Math.random() * total;
@@ -1124,6 +1224,7 @@ export class World {
     }
 
     // sites
+    this.busySites = this.island.sites.filter((s) => visible(s.x, s.y)).length > BUSY_SITES;
     for (const s of this.island.sites) {
       if (!visible(s.x, s.y)) continue;
       // habitats are flat, so dragons living on them always draw on top
@@ -1179,9 +1280,10 @@ export class World {
       });
     }
     // dragons
-    for (const a of this.actors.values()) {
-      if (!visible(a.x, a.y)) continue;
-      items.push({ y: a.y, draw: () => this.drawActor(ctx, a) });
+    const inView = [...this.actors.values()].filter((a) => visible(a.x, a.y));
+    const busy = inView.length > BUSY;
+    for (const a of inView) {
+      items.push({ y: a.y, draw: () => this.drawActor(ctx, a, busy) });
     }
     items.sort((p, q) => p.y - q.y);
     for (const it of items) it.draw();
@@ -1200,7 +1302,15 @@ export class World {
       ctx.globalAlpha = 1;
     }
 
+    if (this.evening > 0) {
+      ctx.save();
+      ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      // a softer evening while decorating, so colours are easy to see
+      drawEvening(ctx, this.evening * (this.mode === 'decor' ? 0.4 : 1), this.w, this.h, z, this.time, this.lights, (x, y) => this.worldToScreen(x, y), this.calm);
+      ctx.restore();
+    }
     this.drawIndicators(ctx, now);
+    if (this.mode === 'normal') this.drawWish(ctx);
     this.drawTexts(ctx);
     ctx.restore();
     this.drawFlyers(ctx);
@@ -1208,6 +1318,10 @@ export class World {
 
   private drawSea(ctx: CanvasRenderingContext2D) {
     const [a, b] = this.island.theme.sea;
+    if (this.island.theme.floating) {
+      drawSky(ctx, this.w, this.h, this.cam, this.calm ? 0 : this.time, [a, b]);
+      return;
+    }
     const g = ctx.createLinearGradient(0, 0, 0, this.h);
     g.addColorStop(0, a);
     g.addColorStop(1, b);
@@ -1307,12 +1421,47 @@ export class World {
     } else if (theme === 'volcanic') {
       kind = bloom < 0.35 ? 'ash' : tr.kind % 2 ? 'palm' : 'green';
       color = tr.kind % 2 ? '#4FA84A' : '#E8743A';
+    } else if (theme === 'sky') {
+      kind = bloom < 0.35 ? 'dead' : tr.kind % 2 ? 'blossom' : 'green';
+      color = tr.kind % 2 ? '#F3B6F2' : '#58C6A0';
     } else {
       kind = 'snowy';
       color = bloom < 0.35 ? '#5A7A70' : ['#3E8E5A', '#2F6F6A', '#4A9A6A', '#3E8E5A'][tr.kind];
     }
     drawTree(ctx, kind, color, tr.size, this.calm ? 0 : this.time + tr.x * 0.01);
     ctx.restore();
+  }
+
+  /** Paints a place, or stamps its last picture when a lot of the island is on screen at once. */
+  private stampSite(ctx: CanvasRenderingContext2D, id: string, key: string, paint: (c: CanvasRenderingContext2D) => void) {
+    if (!this.busySites) {
+      paint(ctx);
+      return;
+    }
+    const scale = Math.min(2, Math.max(0.4, this.cam.zoom * this.dpr));
+    let pic = this.sitePics.get(id);
+    if (!pic || pic.key !== key || Math.abs(pic.scale / scale - 1) > 0.15 || (!this.calm && this.time - pic.at > 1 / 15) || this.time < pic.at) {
+      const canvas = pic?.canvas ?? document.createElement('canvas');
+      const w = Math.ceil(SITE.side * 2 * scale);
+      const h = Math.ceil((SITE.up + SITE.down) * scale);
+      const c = canvas.getContext('2d');
+      if (!c) {
+        paint(ctx);
+        return;
+      }
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      } else {
+        c.setTransform(1, 0, 0, 1, 0, 0);
+        c.clearRect(0, 0, w, h);
+      }
+      c.setTransform(scale, 0, 0, scale, SITE.side * scale, SITE.up * scale);
+      paint(c);
+      pic = { canvas, at: this.time - (pic ? 0 : (this.drawn++ % 6) / 90), scale, key };
+      this.sitePics.set(id, pic);
+    }
+    ctx.drawImage(pic.canvas, -SITE.side, -SITE.up, pic.canvas.width / pic.scale, pic.canvas.height / pic.scale);
   }
 
   private drawSite(ctx: CanvasRenderingContext2D, s: SiteDef, now: number) {
@@ -1333,19 +1482,25 @@ export class World {
     const regionOpen = st.regions.includes(s.region);
     if (s.kind === 'building') {
       const level = working && fx ? fx.prev : ss.level;
-      drawBuilding(ctx, s.building, { level, t: this.calm ? 0 : this.time, island: this.island.id, activity: s.building === 'windmill' ? 0.5 : 0 });
+      this.stampSite(ctx, s.id, `b${level}`, (c) => drawBuilding(c, s.building, { level, t: this.calm ? 0 : this.time, island: this.island.id, activity: s.building === 'windmill' ? 0.5 : 0 }));
       if (s.building === 'farm' && level > 0) this.drawCrops(ctx, s.id, now);
       // eggs in nests
       if (s.building === 'hatchery' || (s.building === 'nest' && s.id === 'oldnest')) this.drawNestEggs(ctx, s, level);
     } else if (s.kind === 'plot') {
-      if (ss.habitat && !(working && fx?.prev === 0)) drawHabitat(ctx, ss.habitat, working && fx ? Math.max(1, fx.prev) : ss.level, this.calm ? 0 : this.time, ss.flip);
+      if (ss.habitat && !(working && fx?.prev === 0)) {
+        const type = ss.habitat;
+        const level = working && fx ? Math.max(1, fx.prev) : ss.level;
+        this.stampSite(ctx, s.id, `${type}${level}${ss.flip ? 'f' : ''}`, (c) => drawHabitat(c, type, level, this.calm ? 0 : this.time, ss.flip));
+      }
     } else if (s.kind === 'obstacle') {
       const done = !!ss.done && !working;
-      if (s.style === 'bridge' || s.style === 'lava') drawObstacle(ctx, s.style, done, this.time, s.angle ?? 0);
+      if (s.style === 'rainbow') drawRainbowBridge(ctx, s.span ?? [150, 0], done, this.calm ? 0 : this.time);
+      else if (s.style === 'bridge' || s.style === 'lava') drawObstacle(ctx, s.style, done, this.time, s.angle ?? 0);
       else drawObstacle(ctx, s.style, done, this.time);
     } else if (s.kind === 'cave') {
       const tint = s.reward.eggs?.[0]?.species ? (SPECIES_BY_ID.get(s.reward.eggs[0].species)?.art.colors.accent ?? '#B98CFF') : '#B98CFF';
-      drawCave(ctx, !!ss.done && !working, this.time, tint);
+      const done = !!ss.done && !working;
+      this.stampSite(ctx, s.id, `c${done}`, (c) => drawCave(c, done, this.time, tint));
     }
     ctx.restore();
     if (fx) this.drawRestoreFx(ctx, s, age);
@@ -1427,7 +1582,135 @@ export class World {
     });
   }
 
-  private drawActor(ctx: CanvasRenderingContext2D, a: Actor) {
+  /** Paints a dragon straight on, or (when the island is busy) stamps a picture that's a frame or two old. */
+  private paintDragon(ctx: CanvasRenderingContext2D, a: Actor, s: number, busy: boolean) {
+    const noShadow = a.z > 2;
+    const opts = { ...this.poseFor(a), stage: a.stage, noShadow };
+    if (!busy) {
+      a.sprite = null;
+      drawDragon(ctx, a.sp, opts);
+      return;
+    }
+    const scale = Math.min(3, Math.max(0.5, s * this.cam.zoom * this.dpr));
+    const old = a.sprite;
+    const stale = !old || old.noShadow !== noShadow || Math.abs(old.scale / scale - 1) > 0.15 || this.time - old.at > (this.actors.size > 16 ? 1 / 18 : 1 / 24) || this.time < old.at;
+    if (stale) {
+      const canvas = old?.canvas ?? document.createElement('canvas');
+      const w = Math.ceil((SPRITE.left + SPRITE.right) * scale);
+      const h = Math.ceil((SPRITE.up + SPRITE.down) * scale);
+      const c = canvas.getContext('2d');
+      if (!c) {
+        drawDragon(ctx, a.sp, opts);
+        return;
+      }
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      } else {
+        c.setTransform(1, 0, 0, 1, 0, 0);
+        c.clearRect(0, 0, w, h);
+      }
+      c.setTransform(scale, 0, 0, scale, SPRITE.left * scale, SPRITE.up * scale);
+      drawDragon(c, a.sp, opts);
+      // spread the repaints out, so they don't all land on the same frame
+      a.sprite = { canvas, at: this.time - (old ? 0 : (this.drawn++ % 5) / 120), scale, noShadow };
+    }
+    const sp = a.sprite!;
+    ctx.drawImage(sp.canvas, -SPRITE.left, -SPRITE.up, sp.canvas.width / sp.scale, sp.canvas.height / sp.scale);
+  }
+
+  /** Where the thought bubble floats, if the wishing dragon is on this island. */
+  private wishBubble(): { x: number; y: number; s: number; a: Actor } | null {
+    const w = this.save?.wish;
+    const a = w ? this.actors.get(w.dragon) : undefined;
+    if (!a) return null;
+    const s = 1 / Math.max(0.55, Math.min(1.4, this.cam.zoom));
+    return { a, s, x: a.x + a.facing * 26 * s, y: a.y - this.dragonTop(a) - 40 * s + (this.calm ? 0 : Math.sin(this.time * 2) * 3) };
+  }
+
+  private drawWish(ctx: CanvasRenderingContext2D) {
+    const w = this.save?.wish;
+    const b = this.wishBubble();
+    if (!w || !b) return;
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    ctx.scale(b.s, b.s);
+    const d = b.a.facing;
+    for (const [pad, fill] of [
+      [3.5, '#FF8FB9'],
+      [0, '#FFFFFF'],
+    ] as const) {
+      ctx.fillStyle = fill;
+      for (const [x, y, r] of [
+        [0, 0, 24],
+        [-18, 4, 15],
+        [18, 4, 15],
+        [-d * 16, 27, 5],
+        [-d * 22, 36, 3],
+      ]) {
+        ctx.beginPath();
+        ctx.arc(x, y, r + pad, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    const heart = (x: number, y: number, r: number, color: string) => {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(x, y + r);
+      ctx.bezierCurveTo(x - r * 1.6, y - r * 0.2, x - r * 0.7, y - r * 1.2, x, y - r * 0.35);
+      ctx.bezierCurveTo(x + r * 0.7, y - r * 1.2, x + r * 1.6, y - r * 0.2, x, y + r);
+      ctx.fill();
+    };
+    switch (w.kind) {
+      case 'snack':
+        drawResourceIcon(ctx, w.food ?? 'dragonberry', 0, 1, 15);
+        break;
+      case 'splash':
+        for (const [x, y, r] of [
+          [-11, 4, 6],
+          [0, -5, 8.5],
+          [12, 5, 5.5],
+        ]) {
+          ctx.fillStyle = '#2E9BE6';
+          ctx.beginPath();
+          ctx.moveTo(x, y - r * 1.5);
+          ctx.quadraticCurveTo(x + r * 1.3, y + r * 0.2, x, y + r);
+          ctx.quadraticCurveTo(x - r * 1.3, y + r * 0.2, x, y - r * 1.5);
+          ctx.fill();
+        }
+        break;
+      case 'friend':
+        heart(-8, 2, 9, '#FF6F9C');
+        heart(10, -2, 7, '#FFB13D');
+        break;
+      case 'song':
+        ctx.fillStyle = ctx.strokeStyle = '#7A4CD9';
+        ctx.lineWidth = 3;
+        for (const [x, y] of [
+          [-9, 7],
+          [8, 3],
+        ]) {
+          ctx.beginPath();
+          ctx.ellipse(x, y, 5, 3.8, -0.35, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.moveTo(x + 4, y);
+          ctx.lineTo(x + 4, y - 16);
+          ctx.stroke();
+        }
+        ctx.beginPath();
+        ctx.moveTo(-5, -9);
+        ctx.lineTo(12, -13);
+        ctx.stroke();
+        break;
+      case 'cuddle':
+        heart(0, 1, 14, '#E8466E');
+        break;
+    }
+    ctx.restore();
+  }
+
+  private drawActor(ctx: CanvasRenderingContext2D, a: Actor, busy = false) {
     const s = DRAGON_WORLD * dragonScale(a.sp, a.stage) * (1 + Math.sin(a.growPop * Math.PI) * 0.25);
     ctx.save();
     // shadow stays on the ground while flying
@@ -1439,7 +1722,7 @@ export class World {
     }
     ctx.translate(a.x, a.y - a.z);
     ctx.scale(s * a.facing, s);
-    drawDragon(ctx, a.sp, { ...this.poseFor(a), stage: a.stage, noShadow: a.z > 2 });
+    this.paintDragon(ctx, a, s, busy);
     ctx.restore();
     if (this.selected.dragon === a.id) {
       const top = a.y - this.dragonTop(a) - 16;

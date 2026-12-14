@@ -88,6 +88,16 @@ export interface IslandState {
   forageAt: number;
 }
 
+/** Small things a dragon might wish for. Every one can be granted straight away. */
+export type WishKind = 'snack' | 'splash' | 'friend' | 'song' | 'cuddle';
+export const WISH_KINDS: readonly WishKind[] = ['snack', 'splash', 'friend', 'song', 'cuddle'];
+export interface WishState {
+  dragon: string;
+  kind: WishKind;
+  /** Snack wishes: the food it's dreaming about. */
+  food?: FoodId;
+}
+
 export interface LdiSave {
   version: 1;
   res: Record<ResourceId, number>;
@@ -110,10 +120,16 @@ export interface LdiSave {
   /** Tips already shown. */
   tips: string[];
   groupPlayAt: number;
+  /** The wish a dragon is thinking about right now (it waits as long as it takes). */
+  wish: WishState | null;
+  /** When the next wish may appear (ms). */
+  wishAt: number;
   nextId: number;
   seed: number;
   soundOn: boolean;
   musicOn: boolean;
+  /** Let the sun go down now and then. */
+  evenings: boolean;
   createdAt: number;
 }
 
@@ -163,10 +179,13 @@ export function defaultSave(now = Date.now(), seed = 12345): LdiSave {
     stories: [],
     tips: [],
     groupPlayAt: 0,
+    wish: null,
+    wishAt: 0,
     nextId: 2,
     seed: seed >>> 0 || 1,
     soundOn: true,
     musicOn: true,
+    evenings: true,
     createdAt: now,
   };
 }
@@ -329,6 +348,14 @@ export function normalizeSave(raw: unknown, now = Date.now()): LdiSave {
   if (Array.isArray(raw.stories)) save.stories = raw.stories.filter((s): s is string => typeof s === 'string').slice(0, 100);
   if (Array.isArray(raw.tips)) save.tips = raw.tips.filter((s): s is string => typeof s === 'string').slice(0, 100);
   save.groupPlayAt = Math.min(num(raw.groupPlayAt, 0, 1e15), now);
+  if (isObj(raw.wish) && WISH_KINDS.includes(raw.wish.kind as WishKind)) {
+    const who = str(raw.wish.dragon);
+    const kind = raw.wish.kind as WishKind;
+    const food = typeof raw.wish.food === 'string' && FOOD_BY_ID.has(raw.wish.food as FoodId) ? (raw.wish.food as FoodId) : undefined;
+    if (who && ids.has(who) && (kind !== 'snack' || food)) save.wish = kind === 'snack' ? { dragon: who, kind, food } : { dragon: who, kind };
+  }
+  // never further off than the longest gap, even if the clock was changed
+  save.wishAt = Math.min(num(raw.wishAt, 0, 1e15), now + 5 * 60_000);
   // ids stay unique even if a save was edited: never reuse a number already taken
   const idNum = (id: string) => Number(/\d+$/.exec(id)?.[0] ?? 0);
   const taken = [...save.dragons.map((d) => d.id), ...save.eggs.map((e) => e.id), ...save.nests.flatMap((n) => (n ? [n.egg.id] : [])), ...ISLAND_IDS.flatMap((i) => save.islands[i].decor.map((d) => d.id))].map(idNum);
@@ -336,6 +363,7 @@ export function normalizeSave(raw: unknown, now = Date.now()): LdiSave {
   save.seed = Math.floor(num(raw.seed, 1, 2 ** 32 - 1, save.seed));
   save.soundOn = raw.soundOn !== false;
   save.musicOn = raw.musicOn !== false;
+  save.evenings = raw.evenings !== false;
   save.createdAt = num(raw.createdAt, 0, 1e15, now);
   return save;
 }

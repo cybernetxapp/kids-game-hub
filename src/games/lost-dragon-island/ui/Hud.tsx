@@ -6,6 +6,7 @@ import type { LdiSave } from '../engine/state';
 import { ResIcon } from './art';
 import { Icon, type IconName } from './icons';
 import { Bar } from './kit';
+import { wishText } from './WishPanel';
 
 export interface HudHandle {
   anchors(): Partial<Record<ResourceId, { x: number; y: number }>>;
@@ -19,8 +20,9 @@ export const Hud = forwardRef<
     save: LdiSave;
     onButton: (b: 'book' | 'hatchery' | 'decor' | 'map' | 'quests' | 'settings') => void;
     onZoom: (dir: 1 | -1) => void;
+    onWish: () => void;
   }
->(function Hud({ save, onButton, onZoom }, ref) {
+>(function Hud({ save, onButton, onZoom, onWish }, ref) {
   const refs = useRef<Partial<Record<ResourceId, HTMLSpanElement | null>>>({});
   useImperativeHandle(ref, () => ({
     anchors() {
@@ -83,6 +85,11 @@ export const Hud = forwardRef<
             <b>{claimable ? 'Reward ready!' : q.quest.title}</b>
             {!claimable && <Bar value={q.current} max={q.target} color="#FFB300" />}
           </span>
+        </button>
+      )}
+      {save.wish && (
+        <button type="button" className={`ldi-wishcard${q ? '' : ' is-top'}`} onClick={onWish} aria-label={`${wishText(save)}. Tap to help.`}>
+          <Icon name="heart" size={18} /> <b>{wishText(save)}</b>
         </button>
       )}
 

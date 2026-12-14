@@ -34,7 +34,22 @@ describe('Lost Dragon Island data', () => {
     for (const h of HABITATS) expect(HABITAT_COSTS[h.type]).toHaveLength(3);
   });
 
-  it('defines three islands with unique sites, valid regions and paths', () => {
+  it('asks for exactly every species in the last collecting quest', () => {
+    expect(QUESTS.find((q) => q.id === 'speciesAll')!.goal).toEqual({ type: 'species', count: SPECIES.length });
+  });
+
+  it('keeps every plot, building and cave on its own land, and rainbows between islands', () => {
+    for (const island of ISLANDS) {
+      for (const s of island.sites) {
+        const onLand = island.regions[s.region].circles.some(([x, y, r]) => Math.hypot(s.x - x, (s.y - y) / 0.92) <= r + (island.theme.floating ? 0 : 22));
+        if (s.kind === 'obstacle') {
+          if (s.style === 'rainbow') expect(s.span, s.id).toBeDefined();
+        } else if (s.kind !== 'building' || s.building !== 'harbour') expect(onLand, `${island.id}/${s.id}`).toBe(true);
+      }
+    }
+  });
+
+  it('defines the islands with unique sites, valid regions and paths', () => {
     expect(ISLANDS.length).toBeGreaterThanOrEqual(3);
     for (const island of ISLANDS) {
       const ids = island.sites.map((s) => s.id);
@@ -53,7 +68,7 @@ describe('Lost Dragon Island data', () => {
       // each island has a monument with a legendary
       expect(island.sites.some((s) => s.kind === 'building' && s.building === 'monument')).toBe(true);
     }
-    expect(new Set(ISLANDS.map((i) => i.resource).filter(Boolean)).size).toBe(2);
+    expect(new Set(ISLANDS.map((i) => i.resource).filter(Boolean)).size).toBe(3);
   });
 
   it('keeps quests pointing at real places', () => {

@@ -52,7 +52,7 @@ export function runSim(opts: { minutes: number; until?: (s: LdiSave) => boolean;
     for (const e of [...save.eggs]) if (!apply(L.placeEgg(save, e.id))) break;
     save.nests.forEach((n, i) => {
       if (!n) return;
-      apply(L.warmEgg(save, i, 20));
+      for (const _ of L.HATCH_STEPS) apply(L.tendEgg(save, i, 100));
       if (apply(L.hatch(save, i, now))) mark(`hatch${save.stats.hatched}`);
     });
 
@@ -87,6 +87,13 @@ export function runSim(opts: { minutes: number; until?: (s: LdiSave) => boolean;
       if (!built && full) apply(L.upgradeSite(save, full.i, full.id, now));
     }
 
+    // The "upgrade a habitat" quest.
+    if (L.activeQuests(save).some((q) => q.quest.goal.type === 'habitatLevel')) {
+      for (const island of L.unlockedIslands(save)) {
+        for (const [id, st] of Object.entries(save.islands[island].sites)) if (st.habitat && st.level === 1) apply(L.upgradeSite(save, island, id, now));
+      }
+    }
+
     // Collect and forage everywhere.
     for (const island of L.unlockedIslands(save)) {
       if (!save.islands[island].visited) continue;
@@ -119,9 +126,16 @@ export function runSim(opts: { minutes: number; until?: (s: LdiSave) => boolean;
       if (d.stage >= 2) continue;
       apply(L.careFor(save, d.id, 'pet', now));
       const foods = FOODS.filter((f) => save.res[f.id] > 4).sort((a, b) => Number(L.isFavouriteFood(d, b.id)) - Number(L.isFavouriteFood(d, a.id)));
-      if (foods[0] && L.foodTotal(save) > 12) apply(L.feedDragon(save, d.id, foods[0].id as FoodId));
+      if (foods[0] && L.foodTotal(save) > 12) apply(L.feedDragon(save, d.id, foods[0].id as FoodId, now));
     }
     apply(L.groupPlay(save, now));
+
+    // Wishes: feed the snack it wants if there is one, otherwise do the little activity.
+    save = L.refreshWish(save, now);
+    const w = save.wish;
+    if (w && w.kind === 'snack') {
+      if (!apply(L.feedDragon(save, w.dragon, w.food!, now))) save = L.skipWish(save, now);
+    } else if (w) apply(L.grantWish(save, now));
 
     // Unlocking new land and caves.
     for (const island of L.unlockedIslands(save)) {

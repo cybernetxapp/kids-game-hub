@@ -16,17 +16,33 @@ export function rgb(hex: string): [number, number, number] {
 const hex2 = (v: number) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
 export const toHex = (r: number, g: number, b: number) => `#${hex2(r)}${hex2(g)}${hex2(b)}`;
 
+// The art asks for the same few hundred colours every frame, so answers are remembered.
+const memo = new Map<string, string>();
+function remember(key: string, make: () => string): string {
+  let v = memo.get(key);
+  if (v === undefined) {
+    if (memo.size > 6000) memo.clear();
+    v = make();
+    memo.set(key, v);
+  }
+  return v;
+}
+
 /** amt -1..1: negative darkens towards black, positive lightens towards white. */
 export function shade(hex: string, amt: number): string {
-  const [r, g, b] = rgb(hex);
-  if (amt < 0) return toHex(r * (1 + amt), g * (1 + amt), b * (1 + amt));
-  return toHex(r + (255 - r) * amt, g + (255 - g) * amt, b + (255 - b) * amt);
+  return remember(`s${hex}${amt}`, () => {
+    const [r, g, b] = rgb(hex);
+    if (amt < 0) return toHex(r * (1 + amt), g * (1 + amt), b * (1 + amt));
+    return toHex(r + (255 - r) * amt, g + (255 - g) * amt, b + (255 - b) * amt);
+  });
 }
 
 export function mix(a: string, b: string, t: number): string {
-  const [r1, g1, b1] = rgb(a);
-  const [r2, g2, b2] = rgb(b);
-  return toHex(r1 + (r2 - r1) * t, g1 + (g2 - g1) * t, b1 + (b2 - b1) * t);
+  return remember(`m${a}${b}${t}`, () => {
+    const [r1, g1, b1] = rgb(a);
+    const [r2, g2, b2] = rgb(b);
+    return toHex(r1 + (r2 - r1) * t, g1 + (g2 - g1) * t, b1 + (b2 - b1) * t);
+  });
 }
 
 export function rgba(hex: string, a: number): string {

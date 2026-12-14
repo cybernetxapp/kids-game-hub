@@ -1,127 +1,11 @@
 import type { DecorArt } from '../data/decorations';
-import { bush, crystal, ellipsePath, fillStroke, flag, flowers, rock, sparkleStar } from './buildingArt';
 import { rgba, shade } from './color';
+import { bush, crystal, dk, ell, fillStroke, flag, flowers, leafy, lg, lineOf, rock, sparkleStar } from './shapes';
 
 /** Decorations, drawn standing on (0, 0) in world units, in the chosen colour. */
 
 type Ctx = CanvasRenderingContext2D;
 const PI = Math.PI;
-
-export function drawTree(ctx: Ctx, kind: 'green' | 'blossom' | 'pine' | 'palm' | 'dead' | 'snowy' | 'ash', color: string, s = 1, t = 0) {
-  ctx.save();
-  ctx.scale(s, s);
-  ctx.fillStyle = 'rgba(40,50,20,0.2)';
-  ellipsePath(ctx, 0, 2, 20, 6);
-  ctx.fill();
-  const sway = Math.sin(t * 1.3) * 0.02;
-  ctx.rotate(sway);
-  switch (kind) {
-    case 'green':
-    case 'blossom': {
-      ctx.fillStyle = '#8A5A35';
-      ctx.beginPath();
-      ctx.moveTo(-5, 0);
-      ctx.lineTo(-3, -30);
-      ctx.lineTo(3, -30);
-      ctx.lineTo(5, 0);
-      ctx.fill();
-      for (const [dx, dy, r] of [
-        [-12, -36, 15],
-        [12, -38, 15],
-        [0, -52, 18],
-        [0, -34, 14],
-      ]) {
-        ellipsePath(ctx, dx, dy, r, r * 0.92);
-        fillStroke(ctx, color, shade(color, -0.3), 1.5);
-      }
-      ctx.fillStyle = 'rgba(255,255,255,0.18)';
-      ellipsePath(ctx, -6, -56, 8, 5);
-      ctx.fill();
-      if (kind === 'blossom') {
-        ctx.fillStyle = '#FFFFFF';
-        for (const [dx, dy] of [
-          [-14, -40],
-          [8, -50],
-          [14, -34],
-          [-4, -30],
-          [0, -60],
-        ]) {
-          ellipsePath(ctx, dx, dy, 2.2, 2.2);
-          ctx.fill();
-        }
-      }
-      break;
-    }
-    case 'pine':
-    case 'snowy': {
-      ctx.fillStyle = '#6E4428';
-      ctx.fillRect(-3, -12, 6, 12);
-      for (let i = 0; i < 3; i++) {
-        const y = -10 - i * 16;
-        const w = 22 - i * 5;
-        ctx.beginPath();
-        ctx.moveTo(-w, y);
-        ctx.lineTo(0, y - 26);
-        ctx.lineTo(w, y);
-        ctx.closePath();
-        fillStroke(ctx, color, shade(color, -0.35), 1.5);
-        if (kind === 'snowy') {
-          ctx.fillStyle = '#FFFFFF';
-          ctx.beginPath();
-          ctx.moveTo(-w * 0.55, y - 12);
-          ctx.lineTo(0, y - 26);
-          ctx.lineTo(w * 0.55, y - 12);
-          ctx.quadraticCurveTo(0, y - 8, -w * 0.55, y - 12);
-          ctx.fill();
-        }
-      }
-      break;
-    }
-    case 'palm': {
-      ctx.strokeStyle = '#9A6A40';
-      ctx.lineWidth = 6;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.quadraticCurveTo(-6, -30, 4, -56);
-      ctx.stroke();
-      for (let i = 0; i < 6; i++) {
-        const a = -PI / 2 + (i - 2.5) * 0.55;
-        ctx.save();
-        ctx.translate(4, -56);
-        ctx.rotate(a);
-        ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.quadraticCurveTo(14, -8, 28, 4);
-        ctx.quadraticCurveTo(14, 2, 0, 0);
-        fillStroke(ctx, color, shade(color, -0.35), 1.2);
-        ctx.restore();
-      }
-      break;
-    }
-    case 'dead':
-    case 'ash': {
-      ctx.strokeStyle = kind === 'ash' ? '#3A2E2C' : '#7A6448';
-      ctx.lineWidth = 5;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(0, -36);
-      ctx.moveTo(0, -22);
-      ctx.lineTo(-12, -36);
-      ctx.moveTo(0, -30);
-      ctx.lineTo(10, -42);
-      ctx.stroke();
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.moveTo(-12, -36);
-      ctx.lineTo(-16, -44);
-      ctx.moveTo(10, -42);
-      ctx.lineTo(16, -46);
-      ctx.stroke();
-      break;
-    }
-  }
-  ctx.restore();
-}
 
 export function drawDecor(ctx: Ctx, art: DecorArt, color: string, t: number) {
   ctx.save();
@@ -141,7 +25,7 @@ export function drawDecor(ctx: Ctx, art: DecorArt, color: string, t: number) {
       drawTree(ctx, 'palm', color, 1, t);
       break;
     case 'flowerbed':
-      ellipsePath(ctx, 0, 0, 26, 10);
+      ell(ctx, 0, 0, 26, 10);
       fillStroke(ctx, '#8A5A35', '#5E3A1E', 1.5);
       flowers(ctx, 0, -2, 44, 9, 3, [color, shade(color, 0.4), color]);
       break;
@@ -153,7 +37,7 @@ export function drawDecor(ctx: Ctx, art: DecorArt, color: string, t: number) {
         [5, -16],
         [8, -8],
       ]) {
-        ellipsePath(ctx, x, y, 2.2, 2.2);
+        ell(ctx, x, y, 2.2, 2.2);
         ctx.fill();
       }
       break;
@@ -163,7 +47,7 @@ export function drawDecor(ctx: Ctx, art: DecorArt, color: string, t: number) {
         [2, -2, 8],
         [16, 3, 8],
       ]) {
-        ellipsePath(ctx, x, y, r, r * 0.5);
+        ell(ctx, x, y, r, r * 0.5);
         fillStroke(ctx, color, shade(color, -0.3), 1.4);
       }
       break;
@@ -213,18 +97,18 @@ export function drawDecor(ctx: Ctx, art: DecorArt, color: string, t: number) {
         [6, -34, 2.5],
         [10, -26, 2],
       ]) {
-        ellipsePath(ctx, x, y, r, r);
+        ell(ctx, x, y, r, r);
         ctx.fill();
       }
       break;
     case 'fountain': {
-      ellipsePath(ctx, 0, 0, 30, 11);
+      ell(ctx, 0, 0, 30, 11);
       fillStroke(ctx, color, shade(color, -0.35), 2);
-      ellipsePath(ctx, 0, -2, 24, 8);
+      ell(ctx, 0, -2, 24, 8);
       fillStroke(ctx, '#5CC4F0', '#2E8FC0', 1.5);
       ctx.fillStyle = color;
       ctx.fillRect(-4, -30, 8, 28);
-      ellipsePath(ctx, 0, -30, 12, 4);
+      ell(ctx, 0, -30, 12, 4);
       fillStroke(ctx, color, shade(color, -0.35), 1.5);
       ctx.strokeStyle = 'rgba(200,240,255,0.9)';
       ctx.lineWidth = 2;
@@ -253,7 +137,7 @@ export function drawDecor(ctx: Ctx, art: DecorArt, color: string, t: number) {
       ctx.quadraticCurveTo(-8, -46, -4, -40);
       fillStroke(ctx, shade(color, -0.1), shade(color, -0.4), 1.4);
       ctx.fillStyle = shade(color, -0.5);
-      ellipsePath(ctx, 9, -50, 1.6, 1.6);
+      ell(ctx, 9, -50, 1.6, 1.6);
       ctx.fill();
       ctx.beginPath();
       ctx.moveTo(2, -55);
@@ -285,7 +169,7 @@ export function drawDecor(ctx: Ctx, art: DecorArt, color: string, t: number) {
         const x = Math.cos(a) * 24;
         const y = -30 + Math.sin(a) * 24;
         ctx.fillStyle = i % 2 ? color : '#FFFFFF';
-        ellipsePath(ctx, x, y, 3.5, 3.5);
+        ell(ctx, x, y, 3.5, 3.5);
         ctx.fill();
       }
       break;
@@ -293,18 +177,18 @@ export function drawDecor(ctx: Ctx, art: DecorArt, color: string, t: number) {
       flag(ctx, 0, 0, color, t, 1.6);
       break;
     case 'pond':
-      ellipsePath(ctx, 0, 0, 30, 12);
+      ell(ctx, 0, 0, 30, 12);
       fillStroke(ctx, color, shade(color, -0.4), 2);
       ctx.fillStyle = '#4FB648';
-      ellipsePath(ctx, -10, -1, 6, 2.5);
+      ell(ctx, -10, -1, 6, 2.5);
       ctx.fill();
       ctx.fillStyle = '#FF8FD0';
-      ellipsePath(ctx, -10, -3, 2, 2);
+      ell(ctx, -10, -3, 2, 2);
       ctx.fill();
       rock(ctx, 24, 4, 7, '#9AA8B8');
       break;
     case 'well':
-      ellipsePath(ctx, 0, -8, 18, 7);
+      ell(ctx, 0, -8, 18, 7);
       fillStroke(ctx, '#3A4A5A', shade(color, -0.4), 1.5);
       ctx.beginPath();
       ctx.rect(-18, -8, 36, 14);
@@ -323,7 +207,7 @@ export function drawDecor(ctx: Ctx, art: DecorArt, color: string, t: number) {
     case 'rock':
       rock(ctx, 0, 0, 16, color);
       ctx.fillStyle = 'rgba(110,160,80,0.7)';
-      ellipsePath(ctx, -2, -12, 8, 3);
+      ell(ctx, -2, -12, 8, 3);
       ctx.fill();
       break;
     case 'bridge':
@@ -346,7 +230,7 @@ export function drawDecor(ctx: Ctx, art: DecorArt, color: string, t: number) {
         [-8, 0, 9],
         [9, 2, 7],
       ]) {
-        ellipsePath(ctx, x, y - r * 0.8, r * 1.15, r * 0.85);
+        ell(ctx, x, y - r * 0.8, r * 1.15, r * 0.85);
         fillStroke(ctx, color, shade(color, -0.35), 1.5);
         ctx.strokeStyle = rgba(shade(color, -0.35), 0.7);
         ctx.beginPath();
@@ -358,12 +242,12 @@ export function drawDecor(ctx: Ctx, art: DecorArt, color: string, t: number) {
       }
       break;
     case 'snowman': {
-      ellipsePath(ctx, 0, -10, 14, 11);
+      ell(ctx, 0, -10, 14, 11);
       fillStroke(ctx, '#FFFFFF', '#AFC9DE', 1.5);
-      ellipsePath(ctx, 4, -28, 10, 9);
+      ell(ctx, 4, -28, 10, 9);
       fillStroke(ctx, '#FFFFFF', '#AFC9DE', 1.5);
       ctx.fillStyle = '#2A2A3A';
-      ellipsePath(ctx, 7, -30, 1.4, 1.4);
+      ell(ctx, 7, -30, 1.4, 1.4);
       ctx.fill();
       ctx.beginPath();
       ctx.moveTo(12, -27);
@@ -390,9 +274,9 @@ export function drawDecor(ctx: Ctx, art: DecorArt, color: string, t: number) {
     case 'topiary': {
       ctx.fillStyle = '#8A5A35';
       ctx.fillRect(-3, -10, 6, 10);
-      ellipsePath(ctx, -4, -24, 18, 14);
+      ell(ctx, -4, -24, 18, 14);
       fillStroke(ctx, color, shade(color, -0.35), 1.5);
-      ellipsePath(ctx, 12, -42, 9, 8);
+      ell(ctx, 12, -42, 9, 8);
       fillStroke(ctx, color, shade(color, -0.35), 1.5);
       ctx.beginPath();
       ctx.moveTo(-18, -26);
@@ -401,10 +285,169 @@ export function drawDecor(ctx: Ctx, art: DecorArt, color: string, t: number) {
       ctx.closePath();
       fillStroke(ctx, color, shade(color, -0.35), 1.5);
       ctx.fillStyle = '#2A3A2A';
-      ellipsePath(ctx, 15, -44, 1.5, 1.5);
+      ell(ctx, 15, -44, 1.5, 1.5);
       ctx.fill();
       break;
     }
   }
   ctx.restore();
+}
+
+export type TreeKind = 'green' | 'blossom' | 'pine' | 'palm' | 'dead' | 'snowy' | 'ash';
+
+// Trees never change shape, only sway, so each kind and colour is painted once and then stamped.
+const TREE = { w: 92, h: 104, foot: 94, scale: 2.5 };
+const treeCache = new Map<string, HTMLCanvasElement>();
+
+function treeSprite(kind: TreeKind, color: string): HTMLCanvasElement | null {
+  const key = `${kind}${color}`;
+  const hit = treeCache.get(key);
+  if (hit) return hit;
+  const c = document.createElement('canvas');
+  c.width = TREE.w * TREE.scale;
+  c.height = TREE.h * TREE.scale;
+  const ctx = c.getContext('2d');
+  if (!ctx) return null;
+  ctx.scale(TREE.scale, TREE.scale);
+  ctx.translate(TREE.w / 2, TREE.foot);
+  paintTree(ctx, kind, color);
+  if (treeCache.size > 60) treeCache.clear();
+  treeCache.set(key, c);
+  return c;
+}
+
+export function drawTree(ctx: Ctx, kind: TreeKind, color: string, s = 1, t = 0) {
+  ctx.save();
+  ctx.scale(s, s);
+  ctx.fillStyle = 'rgba(28,24,60,0.2)';
+  for (const r of [25, 18]) {
+    ell(ctx, 3, 2, r, r * 0.3);
+    ctx.fill();
+  }
+  ctx.rotate(Math.sin(t * 1.3) * 0.02);
+  const sprite = treeSprite(kind, color);
+  if (sprite) ctx.drawImage(sprite, -TREE.w / 2, -TREE.foot, TREE.w, TREE.h);
+  ctx.restore();
+}
+
+function paintTree(ctx: Ctx, kind: TreeKind, color: string) {
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  const G = (x0: number, y0: number, x1: number, y1: number, ...c: string[]) => lg(ctx, x0, y0, x1, y1, ...c);
+  if (kind === 'green' || kind === 'blossom') {
+    ctx.beginPath();
+    ctx.moveTo(-9, 2);
+    ctx.bezierCurveTo(-3, -4, -4, -16, -5, -30);
+    ctx.lineTo(6, -30);
+    ctx.bezierCurveTo(4, -16, 4, -5, 10, 2);
+    ctx.quadraticCurveTo(4, -1, 1, 3);
+    ctx.quadraticCurveTo(-3, -1, -9, 2);
+    ctx.closePath();
+    fillStroke(ctx, G(-6, 0, 7, 0, '#B57C4C', '#8C5733', '#573247'), '#3C2026', 1.9);
+    leafy(ctx, 0, -46, 24, color, 7);
+    if (kind === 'blossom')
+      for (const [x, y] of [
+        [-15, -42],
+        [9, -56],
+        [16, -38],
+        [-3, -32],
+        [-5, -64],
+      ]) {
+        for (let k = 0; k < 5; k++) {
+          ctx.fillStyle = '#FFF4FA';
+          ell(ctx, x + Math.cos(k * 1.257) * 2.4, y + Math.sin(k * 1.257) * 2.2, 1.9, 1.8);
+          ctx.fill();
+        }
+        ctx.fillStyle = '#FF7AB0';
+        ell(ctx, x, y, 1.4, 1.4);
+        ctx.fill();
+      }
+  } else if (kind === 'pine' || kind === 'snowy') {
+    ctx.beginPath();
+    ctx.rect(-4, -14, 8, 15);
+    fillStroke(ctx, G(-4, 0, 4, 0, '#9A6440', '#573247'), '#3C2026', 1.7);
+    for (let i = 0; i < 3; i++) {
+      const y = -9 - i * 15,
+        w = 24 - i * 5.5,
+        top = y - 28;
+      ctx.beginPath();
+      ctx.moveTo(0, top);
+      ctx.quadraticCurveTo(w * 0.4, y - 12, w, y - 1);
+      ctx.quadraticCurveTo(w * 0.72, y + 5, w * 0.5, y + 1);
+      ctx.quadraticCurveTo(w * 0.25, y + 7, 0, y + 2);
+      ctx.quadraticCurveTo(-w * 0.25, y + 7, -w * 0.5, y + 1);
+      ctx.quadraticCurveTo(-w * 0.72, y + 5, -w, y - 1);
+      ctx.quadraticCurveTo(-w * 0.4, y - 12, 0, top);
+      ctx.closePath();
+      fillStroke(ctx, G(-w, top, w, y, shade(color, 0.28), color, dk(color, 0.8)), lineOf(color), 1.9);
+      if (kind === 'snowy') {
+        ctx.beginPath();
+        ctx.moveTo(0, top + 1);
+        ctx.quadraticCurveTo(w * 0.36, y - 14, w * 0.72, y - 5);
+        ctx.quadraticCurveTo(w * 0.5, y - 2, w * 0.36, y - 7);
+        ctx.quadraticCurveTo(w * 0.16, y - 1, 0, y - 8);
+        ctx.quadraticCurveTo(-w * 0.2, y, -w * 0.4, y - 7);
+        ctx.quadraticCurveTo(-w * 0.56, y - 2, -w * 0.72, y - 5);
+        ctx.quadraticCurveTo(-w * 0.36, y - 14, 0, top + 1);
+        ctx.fillStyle = G(-w, 0, w, 0, '#FFFFFF', '#EAF5FF', '#B7D3F0');
+        ctx.fill();
+      }
+    }
+  } else if (kind === 'palm') {
+    ctx.beginPath();
+    ctx.moveTo(-6, 2);
+    ctx.quadraticCurveTo(-9, -28, 1, -56);
+    ctx.lineTo(7, -55);
+    ctx.quadraticCurveTo(0, -28, 6, 2);
+    ctx.closePath();
+    fillStroke(ctx, G(-7, 0, 6, 0, '#D2A06C', '#A06C42', '#6A3F45'), '#43262A', 1.8);
+    for (const a of [-3.3, 0.15, -2.75, -0.4, -2.1, -1.0, -1.55]) {
+      ctx.save();
+      ctx.translate(4, -56);
+      ctx.rotate(a);
+      const d = Math.cos(a) < 0 ? -1 : 1;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.bezierCurveTo(10, -9 * d, 24, -8 * d, 33, 7 * d);
+      for (let i = 1; i < 6; i++) ctx.lineTo(33 - i * 5.6, (i % 2 ? 1 : 5.5) * d);
+      ctx.closePath();
+      fillStroke(ctx, G(0, 0, 33, 0, dk(color, 0.6), color, shade(color, 0.3)), lineOf(color), 1.6);
+      ctx.restore();
+    }
+    for (const [x, y] of [
+      [0, -53],
+      [8, -52],
+    ]) {
+      ell(ctx, x, y, 3.8, 3.8);
+      fillStroke(ctx, '#8A5638', '#3C2026', 1.3);
+    }
+  } else {
+    const c = kind === 'ash' ? '#5A464A' : '#9A8260';
+    const br = [
+      [0, -20, -5, -32, -15, -37, 3.6],
+      [1, -26, 8, -34, 13, -46, 3.6],
+      [-14, -37, -20, -40, -21, -47, 2],
+      [12, -42, 18, -44, 22, -50, 2],
+      [0, 0, 3, -18, -1, -42, 6],
+      [0, -38, 0, -46, 5, -52, 2.2],
+    ];
+    for (const [k, q] of [
+      [3, lineOf(c)],
+      [0, c],
+    ] as const)
+      for (const [x0, y0, cx, cy, x1, y1, w] of br) {
+        ctx.strokeStyle = q;
+        ctx.lineWidth = w + k;
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.quadraticCurveTo(cx, cy, x1, y1);
+        ctx.stroke();
+      }
+    ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(-1.5, -2);
+    ctx.quadraticCurveTo(0.5, -18, -2.5, -38);
+    ctx.stroke();
+  }
 }

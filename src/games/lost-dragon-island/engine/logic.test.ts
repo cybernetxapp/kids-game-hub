@@ -14,12 +14,26 @@ function must<T extends object>(r: L.Result<T>): { save: LdiSave; events: L.Game
 /** Fresh save with the first egg hatched. */
 function withFirstDragon(): LdiSave {
   let s = defaultSave(T0, 42);
-  s = must(L.warmEgg(s, 0, 20)).save;
+  s = ready(s);
   return must(L.hatch(s, 0, T0)).save;
 }
 
+/** Takes the egg in a nest through all three hatching steps. */
+function ready(s: LdiSave, nest = 0): LdiSave {
+  for (const _ of L.HATCH_STEPS) s = must(L.tendEgg(s, nest, 100)).save;
+  return s;
+}
+
+/** Everyone grows to at least this stage (babies can't help with big jobs). */
+function grown(s: LdiSave, stage: 1 | 2 = 1): LdiSave {
+  return { ...s, dragons: s.dragons.map((d) => ({ ...d, stage: d.stage > stage ? d.stage : stage })) };
+}
+
+/** Fresh save whose first dragon has grown big enough to help. */
+const withHelper = () => grown(withFirstDragon());
+
 function rich(s: LdiSave): LdiSave {
-  const res = { ...s.res, gold: 100000, wood: 5000, stone: 5000, crystals: 5000, embers: 5000, frost: 5000 };
+  const res = { ...s.res, gold: 100000, wood: 5000, stone: 5000, crystals: 5000, embers: 5000, frost: 5000, wind: 5000 };
   return { ...s, res };
 }
 
@@ -45,14 +59,20 @@ describe('starting a new island', () => {
 });
 
 describe('eggs and hatching', () => {
-  it('hatches only after enough warming taps, keeping warmth if interrupted', () => {
+  it('hatches after warming, turning and singing, keeping its place if interrupted', () => {
     let s = defaultSave(T0);
-    for (let i = 0; i < 4; i++) s = must(L.warmEgg(s, 0)).save;
+    expect(L.hatchStep(0).step).toBe('warm');
+    s = must(L.tendEgg(s, 0, 20)).save;
     expect(L.hatch(s, 0, T0)).toMatchObject({ ok: false, reason: 'notReady' });
+    // however hard a step is worked at, the next one is never skipped
+    const turned = must(L.tendEgg(s, 0, 500));
+    expect(turned.step).toBe('turn');
     // "closing the game" = saving and loading again
-    s = normalizeSave(JSON.parse(JSON.stringify(s)), T0);
-    expect(s.nests[0]!.warmth).toBeGreaterThan(40);
-    for (let i = 0; i < 4; i++) s = must(L.warmEgg(s, 0)).save;
+    s = normalizeSave(JSON.parse(JSON.stringify(turned.save)), T0);
+    expect(L.hatchStep(s.nests[0]!.warmth).step).toBe('turn');
+    const singing = must(L.tendEgg(s, 0, 100));
+    expect(singing.step).toBe('sing');
+    s = must(L.tendEgg(singing.save, 0, 100)).save;
     const r = must(L.hatch(s, 0, T0));
     expect(r.dragon.species).toBe('emberwing');
     expect(r.isNew).toBe(true);
@@ -102,6 +122,7 @@ describe('habitats', () => {
     const living = L.residents(s, 'lost', 'plotA');
     expect(living).toHaveLength(HABITAT_CAPACITY[1]);
     const extra = s.dragons.find((d) => !d.home)!;
+    s = grown(s);
     expect(L.assignDragon(s, extra.id, 'lost', 'plotA', T0)).toMatchObject({ ok: false, reason: 'full' });
     // upgrading makes room (the workshop is in the forest, behind the rubble and vines)
     s = must(L.clearObstacle(s, 'lost', 'rubble')).save;
@@ -162,14 +183,14 @@ describe('growing up and care', () => {
     let s = withFirstDragon();
     const id = s.dragons[0].id;
     s = { ...s, res: { ...s.res, sunfruit: 50, dragonberry: 50 } };
-    const plain = must(L.feedDragon(s, id, 'dragonberry'));
-    const fav = must(L.feedDragon(s, id, 'sunfruit'));
+    const plain = must(L.feedDragon(s, id, 'dragonberry', T0));
+    const fav = must(L.feedDragon(s, id, 'sunfruit', T0));
     expect(fav.favourite).toBe(true);
     expect(fav.xp).toBeGreaterThan(plain.xp);
     const sp = SPECIES_BY_ID.get('emberwing')!;
     let grew = 0;
     for (let i = 0; i < 40 && s.dragons[0].stage < 2; i++) {
-      const r = must(L.feedDragon(s, id, 'sunfruit'));
+      const r = must(L.feedDragon(s, id, 'sunfruit', T0));
       grew += r.events.filter((e) => e.type === 'grew').length;
       s = r.save;
     }
@@ -192,7 +213,7 @@ describe('growing up and care', () => {
 
 describe('restoring the island', () => {
   it('explains missing resources, missing buildings and missing helpers', () => {
-    const s = withFirstDragon();
+    const s = withHelper();
     expect(L.upgradeSite(s, 'lost', 'castle', T0)).toMatchObject({ ok: false, reason: 'locked' });
     const opened = must(L.clearObstacle(rich(s), 'lost', 'rubble')).save;
     const poor = { ...opened, res: { ...opened.res, gold: 0, wood: 0, stone: 0 } };
@@ -206,7 +227,7 @@ describe('restoring the island', () => {
   });
 
   it('clearing an obstacle opens new land and rewards the child', () => {
-    const s = withFirstDragon();
+    const s = withHelper();
     const r = must(L.clearObstacle(s, 'lost', 'rubble'));
     expect(r.save.islands.lost.regions).toContain(1);
     expect(r.events).toContainEqual({ type: 'region', island: 'lost', region: 1 });
@@ -215,18 +236,21 @@ describe('restoring the island', () => {
   });
 
   it('restoring a nest finds an egg and a cave needs the right dragon', () => {
-    let s = rich(must(L.clearObstacle(withFirstDragon(), 'lost', 'rubble')).save);
+    let s = rich(must(L.clearObstacle(withHelper(), 'lost', 'rubble')).save);
     const r = must(L.upgradeSite(s, 'lost', 'nest2', T0));
     expect(r.events.some((e) => e.type === 'egg')).toBe(true);
     s = must(L.clearObstacle(r.save, 'lost', 'vines')).save;
     expect(L.exploreCave(s, 'lost', 'crystalcave')).toMatchObject({ ok: false, reason: 'helper', element: 'earth' });
     s = addDragon(s, 'pebblehorn');
+    const baby = s.dragons.find((d) => d.species === 'pebblehorn')!;
+    expect(L.exploreCave(s, 'lost', 'crystalcave')).toEqual({ ok: false, reason: 'young', dragon: baby.id });
+    s = grown(s);
     const c = must(L.exploreCave(s, 'lost', 'crystalcave'));
     expect(c.save.eggs.some((e) => e.species === 'crystalhorn')).toBe(true);
   });
 
   it('unlocks the second island once the harbour is rebuilt', () => {
-    let s = rich(must(L.clearObstacle(withFirstDragon(), 'lost', 'rubble')).save);
+    let s = rich(must(L.clearObstacle(withHelper(), 'lost', 'rubble')).save);
     expect(L.travel(s, 'emberfall')).toMatchObject({ ok: false, reason: 'locked' });
     s = must(L.clearObstacle(s, 'lost', 'vines')).save;
     for (const id of ['castle', 'workshop', 'castle', 'harbour']) s = must(L.upgradeSite(s, 'lost', id, T0)).save;
@@ -240,7 +264,7 @@ describe('restoring the island', () => {
 
 describe('farming and crafting', () => {
   it('plants, helps crops grow with taps, and harvests', () => {
-    let s = rich(must(L.clearObstacle(withFirstDragon(), 'lost', 'rubble')).save);
+    let s = rich(must(L.clearObstacle(withHelper(), 'lost', 'rubble')).save);
     s = must(L.upgradeSite(s, 'lost', 'farm', T0)).save;
     s = must(L.plant(s, 'lost', 'farm', 0, 'dragonberry', T0)).save;
     expect(L.harvest(s, 'lost', 'farm', 0, T0 + 1000)).toMatchObject({ ok: false, reason: 'notReady' });
@@ -251,7 +275,7 @@ describe('farming and crafting', () => {
   });
 
   it('crafts at the workshop', () => {
-    let s = rich(must(L.clearObstacle(withFirstDragon(), 'lost', 'rubble')).save);
+    let s = rich(must(L.clearObstacle(withHelper(), 'lost', 'rubble')).save);
     expect(L.craft(s, 'crystal-small')).toMatchObject({ ok: false, reason: 'needs' });
     s = must(L.clearObstacle(s, 'lost', 'vines')).save;
     s = must(L.upgradeSite(s, 'lost', 'workshop', T0)).save;
@@ -262,7 +286,7 @@ describe('farming and crafting', () => {
 
 describe('decorating', () => {
   it('places, moves, recolours and removes decorations with a full refund', () => {
-    let s = rich(must(L.clearObstacle(withFirstDragon(), 'lost', 'rubble')).save);
+    let s = rich(must(L.clearObstacle(withHelper(), 'lost', 'rubble')).save);
     s = must(L.upgradeSite(s, 'lost', 'castle', T0)).save;
     const gold = s.res.gold;
     const spot = { x: 720, y: 830 };
@@ -290,6 +314,119 @@ describe('decorating', () => {
   });
 });
 
+describe('helpers', () => {
+  it('asks babies to grow up before big jobs, and says which one', () => {
+    const s = withFirstDragon();
+    const id = s.dragons[0].id;
+    expect(L.clearObstacle(s, 'lost', 'rubble')).toEqual({ ok: false, reason: 'young', dragon: id });
+    expect(L.clearObstacle(s, 'lost', 'rubble', id)).toEqual({ ok: false, reason: 'young', dragon: id });
+    expect(L.clearObstacle(grown(s), 'lost', 'rubble', id).ok).toBe(true);
+  });
+
+  it('can always raise the first dragon to a helper with what a new game starts with', () => {
+    let s = withFirstDragon();
+    const id = s.dragons[0].id;
+    let t = T0;
+    // petting is free and always works, so nobody can ever get stuck
+    for (let i = 0; i < 40 && s.dragons[0].stage < L.HELPER_STAGE; i++) s = must(L.careFor(s, id, 'pet', (t += L.CARE_COOLDOWN))).save;
+    expect(s.dragons[0].stage).toBe(1);
+  });
+});
+
+describe('dragon wishes', () => {
+  const learnt = (s: LdiSave) => ({ ...s, quests: [...s.quests, 'feed1'] });
+  const wishing = (s: LdiSave, wish: LdiSave['wish']): LdiSave => ({ ...learnt(s), wish });
+
+  it('waits until feeding is learnt, then appears and stays as long as it takes', () => {
+    const s = withFirstDragon();
+    expect(L.refreshWish(s, T0 + 1e9)).toBe(s);
+    let w = L.refreshWish(learnt(s), T0);
+    expect(w.wish).toBeNull();
+    expect(L.refreshWish(w, T0 + 1000).wish).toBeNull();
+    w = L.refreshWish(w, T0 + 60_000);
+    expect(w.wish?.dragon).toBe(s.dragons[0].id);
+    expect(L.refreshWish(w, T0 + 1e9)).toBe(w);
+    expect(normalizeSave(JSON.parse(JSON.stringify(w)), T0 + 60_000).wish).toEqual(w.wish);
+  });
+
+  it('only asks for things that can be done today', () => {
+    const s = { ...withFirstDragon() };
+    const kinds = (x: LdiSave) => L.possibleWishes(x, x.dragons[0]).map((w) => w.kind);
+    expect(kinds(s)).not.toContain('friend'); // all alone
+    expect(kinds(s)).not.toContain('splash'); // no water habitat
+    expect(kinds(s)).not.toContain('snack'); // no sunfruit, and no farm to grow it
+    expect(L.possibleWishes({ ...s, res: { ...s.res, sunfruit: 1 } }, s.dragons[0])).toContainEqual({ dragon: s.dragons[0].id, kind: 'snack', food: 'sunfruit' });
+    const pair = addDragon(s, 'bubblefin');
+    expect(kinds(pair)).toContain('friend');
+    const pool = must(L.buildHabitat(must(L.upgradeSite(rich(pair), 'lost', 'hatchery', T0)).save, 'lost', 'plotA', 'water', T0)).save;
+    expect(kinds(pool)).toContain('splash');
+  });
+
+  it('helps the dragon grow and gives gold when granted, once', () => {
+    const s = withFirstDragon();
+    const id = s.dragons[0].id;
+    const r = must(L.grantWish(wishing(s, { dragon: id, kind: 'song' }), T0));
+    expect(r.save.dragons[0].xp).toBe(s.dragons[0].xp + L.WISH_XP);
+    expect(r.save.res.gold).toBe(s.res.gold + L.WISH_GOLD);
+    expect(r.save.wish).toBeNull();
+    expect(r.save.stats.wishes).toBe(1);
+    expect(L.grantWish(r.save, T0).ok).toBe(false);
+    expect(L.refreshWish(r.save, T0 + 1000).wish).toBeNull();
+  });
+
+  it('grants a snack by feeding exactly that food, and skipping costs nothing', () => {
+    let s = withFirstDragon();
+    const id = s.dragons[0].id;
+    s = wishing({ ...s, res: { ...s.res, sunfruit: 2 } }, { dragon: id, kind: 'snack', food: 'sunfruit' });
+    expect(L.grantWish(s, T0).ok).toBe(false);
+    const other = must(L.feedDragon(s, id, 'dragonberry', T0));
+    expect(other.wish).toBe(false);
+    expect(other.save.wish).not.toBeNull();
+    expect(must(L.feedDragon(s, id, 'sunfruit', T0))).toMatchObject({ wish: true, save: { wish: null } });
+    const later = L.skipWish(s, T0);
+    expect(later).toMatchObject({ wish: null, res: s.res, dragons: s.dragons });
+  });
+});
+
+describe('Skyhaven', () => {
+  it('opens with the sky boat and needs the right dragons for its rainbows', () => {
+    let s = rich(withFirstDragon());
+    s = { ...s, islands: { ...s.islands, lost: { ...s.islands.lost, sites: { ...s.islands.lost.sites, castle: { level: 3 }, harbour: { level: 2 } } } } };
+    expect(L.travel(s, 'skyhaven')).toMatchObject({ ok: false, reason: 'locked' });
+    const boat = must(L.upgradeSite(s, 'lost', 'harbour', T0));
+    expect(boat.events).toContainEqual({ type: 'island', island: 'skyhaven' });
+    s = must(L.travel(boat.save, 'skyhaven')).save;
+    expect(L.clearObstacle(s, 'skyhaven', 'rainbow1')).toMatchObject({ ok: false, reason: 'helper', element: 'light' });
+    s = grown(addDragon(s, 'sunwhisker'));
+    s = must(L.clearObstacle(s, 'skyhaven', 'rainbow1')).save;
+    expect(s.islands.skyhaven.regions).toEqual([0, 1]);
+  });
+
+  it('only makes Wind Crystals up in the sky', () => {
+    let s = rich(withFirstDragon());
+    s = { ...s, islands: { ...s.islands, lost: { ...s.islands.lost, sites: { ...s.islands.lost.sites, castle: { level: 3 }, harbour: { level: 3 } } } } };
+    s = must(L.buildHabitat(addDragon(s, 'cloudhopper'), 'lost', 'plotA', 'air', T0)).save;
+    expect(L.productionRate(s, 'lost', 'plotA').wind).toBeUndefined();
+    s = must(L.buildHabitat(s, 'skyhaven', 'sPlotA', 'air', T0)).save;
+    s = must(L.assignDragon(s, s.dragons[1].id, 'skyhaven', 'sPlotA', T0)).save;
+    expect(L.productionRate(s, 'skyhaven', 'sPlotA').wind).toBeGreaterThan(0);
+  });
+
+  it('loads saves from before it existed', () => {
+    const old = JSON.parse(JSON.stringify(withFirstDragon()));
+    delete old.islands.skyhaven;
+    delete old.res.wind;
+    delete old.wish;
+    delete old.wishAt;
+    delete old.evenings;
+    const s = normalizeSave(old, T0);
+    expect(s.islands.skyhaven).toMatchObject({ regions: [0], visited: false });
+    expect(s.res.wind).toBe(0);
+    expect(s.evenings).toBe(true);
+    expect(s.dragons).toHaveLength(1);
+  });
+});
+
 describe('quests', () => {
   it('shows three at a time and rewards once', () => {
     const s = withFirstDragon();
@@ -313,7 +450,7 @@ describe('save data', () => {
   });
 
   it('round-trips a whole world exactly', () => {
-    let s = rich(withFirstDragon());
+    let s = rich(withHelper());
     s = must(L.buildHabitat(s, 'lost', 'plotA', 'fire' as HabitatType, T0)).save;
     s = must(L.clearObstacle(s, 'lost', 'rubble')).save;
     s = must(L.upgradeSite(s, 'lost', 'castle', T0)).save;

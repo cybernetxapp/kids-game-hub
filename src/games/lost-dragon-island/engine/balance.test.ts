@@ -26,6 +26,11 @@ describe('Lost Dragon Island balance', () => {
     expect(r.stuckAt).toBeNull();
     expect(r.milestones['island-emberfall']).toBeLessThan(75);
     expect(r.milestones['island-frostmoon']).toBeLessThan(150);
+    expect(r.milestones['island-skyhaven']).toBeLessThan(220);
+    // the opening takes its time: a baby has to grow up before the first rubble can be cleared
+    expect(r.milestones['clear-rubble']).toBeGreaterThan(r.milestones.stage1 - 0.2);
+    // wishes turn up throughout, not just at the start
+    expect(r.save.stats.wishes).toBeGreaterThan(15);
     expect(r.save.species.length).toBe(SPECIES.length);
     expect(r.save.quests.length).toBe(QUESTS.length);
     expect(r.minutes).toBeLessThan(300);

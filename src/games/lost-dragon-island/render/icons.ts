@@ -122,8 +122,9 @@ export function drawResourceIcon(ctx: Ctx, id: ResourceId, x: number, y: number,
       break;
     case 'crystals':
     case 'frost':
+    case 'wind':
     case 'embers': {
-      const c = id === 'crystals' ? ['#B98CFF', '#6E44D9'] : id === 'frost' ? ['#BFF2FF', '#5CB8E6'] : ['#FF8A3D', '#D63A1A'];
+      const c = id === 'crystals' ? ['#B98CFF', '#6E44D9'] : id === 'frost' ? ['#BFF2FF', '#5CB8E6'] : id === 'wind' ? ['#A8F0E4', '#2F9FB0'] : ['#FF8A3D', '#D63A1A'];
       ctx.fillStyle = c[0];
       ctx.strokeStyle = c[1];
       ctx.lineWidth = r * 0.1;

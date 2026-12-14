@@ -7,6 +7,7 @@ import * as L from './engine/logic';
 import { defaultSave, type LdiSave } from './engine/state';
 import { SitePanel, type SiteActions } from './ui/SitePanel';
 import { HOP_TIME, flightHeight, hop } from './render/dragonArt';
+import { DAY_LENGTH, eveningAmount } from './render/evening';
 
 const folderName = import.meta.url.split('?')[0].split('/').slice(-2, -1)[0];
 
@@ -25,6 +26,13 @@ function stubCanvas() {
       return true;
     },
   });
+  // ...and no Path2D, which the art uses for dragons and leaves
+  vi.stubGlobal('Path2D', class {
+    moveTo() {}
+    lineTo() {}
+    closePath() {}
+    ellipse() {}
+  });
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => ctx as unknown as CanvasRenderingContext2D);
   vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/jpeg;base64,AAAA');
 }
@@ -42,6 +50,13 @@ function started(extra?: (s: LdiSave) => LdiSave): LdiSave {
   return extra ? extra(s) : s;
 }
 
+/** The first dragon, hatched (and grown enough to help, unless it should stay a baby). */
+function hatched(x: LdiSave, stage: 0 | 1 = 0): LdiSave {
+  for (const _ of L.HATCH_STEPS) x = must(L.tendEgg(x, 0, 100));
+  x = must(L.hatch(x, 0, Date.now()));
+  return { ...x, dragons: x.dragons.map((d) => ({ ...d, stage })) };
+}
+
 function must(r: L.Result): LdiSave {
   if (!r.ok) throw new Error(JSON.stringify(r));
   return r.save;
@@ -52,6 +67,7 @@ describe('Lost Dragon Island', () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     vi.useRealTimers();
   });
 
@@ -71,12 +87,19 @@ describe('Lost Dragon Island', () => {
     expect(mock.errors).toEqual([]);
   });
 
-  it('hatches the first egg by tapping, names it with the letter keyboard, and saves it', async () => {
+  it('hatches the first egg in three gentle steps, names it, and saves it', async () => {
     const { saved, mock } = setup({ save: started() });
     fireEvent.click(screen.getByRole('button', { name: 'Eggs' }));
-    const egg = screen.getByRole('button', { name: 'Tap the egg to warm it' });
-    for (let i = 0; i < 8; i++) fireEvent.pointerDown(egg);
-    expect(saved().nests[0]!.warmth).toBeGreaterThanOrEqual(99.9);
+    for (const name of ['Hold the egg to warm it', 'Rock the egg from side to side']) {
+      const egg = screen.getByRole('button', { name });
+      // taps work for every step too, for little hands and keyboards
+      for (let i = 0; i < 12; i++) {
+        fireEvent.pointerDown(egg);
+        fireEvent.pointerUp(egg);
+      }
+    }
+    expect(L.hatchStep(saved().nests[0]!.warmth).step).toBe('sing');
+    for (const i of [1, 2, 3]) fireEvent.click(screen.getByRole('button', { name: `Note ${i}` }));
     await screen.findByText(/It's an Emberwing!/, undefined, { timeout: 2000 });
     expect(saved().dragons).toHaveLength(1);
     expect(screen.getByText('New dragon discovered!')).toBeInTheDocument();
@@ -90,20 +113,25 @@ describe('Lost Dragon Island', () => {
     expect(mock.errors).toEqual([]);
   });
 
-  it('keeps hatching progress if the game is closed mid-hatch', () => {
+  it('warms while held, and keeps its place if the game is closed half-way', () => {
+    vi.useFakeTimers();
     const { view, saved } = setup({ save: started() });
     fireEvent.click(screen.getByRole('button', { name: 'Eggs' }));
-    const egg = screen.getByRole('button', { name: 'Tap the egg to warm it' });
-    for (let i = 0; i < 3; i++) fireEvent.pointerDown(egg);
+    const egg = screen.getByRole('button', { name: 'Hold the egg to warm it' });
+    fireEvent.pointerDown(egg);
+    act(() => void vi.advanceTimersByTime(1500));
+    fireEvent.pointerUp(egg);
     const warmth = saved().nests[0]!.warmth;
-    expect(warmth).toBeGreaterThan(30);
+    expect(warmth).toBeGreaterThan(10);
+    act(() => void vi.advanceTimersByTime(3000));
+    expect(saved().nests[0]!.warmth).toBe(warmth);
     view.unmount();
     expect(saved().nests[0]!.warmth).toBe(warmth);
     expect(saved().dragons).toHaveLength(0);
   });
 
   it('gives each child their own island and dragons', () => {
-    const a = setup({ save: started((s) => must(L.hatch(must(L.warmEgg(s, 0, 20)), 0, Date.now()))), nickname: 'Ava', id: 'ava' });
+    const a = setup({ save: started((s) => hatched(s)), nickname: 'Ava', id: 'ava' });
     const b = setup({ nickname: 'Ben', id: 'ben' });
     expect(a.saved().dragons).toHaveLength(1);
     expect(b.mock.sdk.progress.load()).toBeNull();
@@ -111,7 +139,7 @@ describe('Lost Dragon Island', () => {
   });
 
   it('shows the dragon book with silhouettes for undiscovered dragons', () => {
-    const s = started((x) => must(L.hatch(must(L.warmEgg(x, 0, 20)), 0, Date.now())));
+    const s = started((x) => hatched(x));
     setup({ save: s });
     fireEvent.click(screen.getByRole('button', { name: 'Dragons' }));
     expect(screen.getByText(`1 / ${SPECIES.length} dragons discovered`)).toBeInTheDocument();
@@ -121,7 +149,7 @@ describe('Lost Dragon Island', () => {
   });
 
   it('collects quest rewards from the quest book', () => {
-    const s = started((x) => must(L.hatch(must(L.warmEgg(x, 0, 20)), 0, Date.now())));
+    const s = started((x) => hatched(x));
     const { saved } = setup({ save: s });
     fireEvent.click(screen.getByRole('button', { name: /Quests\. .*reward is ready/ }));
     fireEvent.click(screen.getByRole('button', { name: /Collect!/ }));
@@ -130,7 +158,7 @@ describe('Lost Dragon Island', () => {
   });
 
   it('cares for a dragon: feeding saves growth and the panel shows actions', () => {
-    let s = started((x) => must(L.hatch(must(L.warmEgg(x, 0, 20)), 0, Date.now())));
+    let s = started((x) => hatched(x));
     s = { ...s, res: { ...s.res, sunfruit: 3 } };
     const { saved } = setup({ save: s });
     fireEvent.click(screen.getByRole('button', { name: 'Dragons' }));
@@ -151,7 +179,7 @@ describe('Lost Dragon Island', () => {
     expect(screen.queryByRole('button', { name: 'Map' })).toBeNull();
     cleanup();
     const s = started((x) => {
-      let n = must(L.hatch(must(L.warmEgg(x, 0, 20)), 0, Date.now()));
+      let n = hatched(x, 1);
       n = { ...n, res: { ...n.res, gold: 9999, wood: 999, stone: 999 } };
       n = must(L.clearObstacle(n, 'lost', 'rubble'));
       return must(L.upgradeSite(n, 'lost', 'castle', Date.now()));
@@ -197,7 +225,7 @@ describe('Lost Dragon Island', () => {
 
   it('upgrades the Hatchery from its own panel', () => {
     const s = started((x) => {
-      let n = must(L.hatch(must(L.warmEgg(x, 0, 20)), 0, Date.now()));
+      let n = hatched(x, 1);
       n = { ...n, res: { ...n.res, gold: 9999, wood: 999, stone: 999 } };
       return must(L.upgradeSite(n, 'lost', 'hatchery', Date.now()));
     });
@@ -212,6 +240,49 @@ describe('Lost Dragon Island', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Eggs' }));
     fireEvent.click(screen.getByRole('button', { name: /Upgrade!/ }));
     expect(saved().islands.lost.sites.hatchery.level).toBe(2);
+  });
+
+  it('grants a wish from the card on the island', () => {
+    const s = started((x) => {
+      const n = hatched(x);
+      return { ...n, quests: ['hatch1', 'habitat1', 'assign1', 'feed1'], stories: [...n.stories, 'tip-wish'], wish: { dragon: n.dragons[0].id, kind: 'cuddle' as const } };
+    });
+    const { saved, mock } = setup({ save: s });
+    fireEvent.click(screen.getByRole('button', { name: /wishes for a cuddle/ }));
+    for (let i = 0; i < 3; i++) fireEvent.click(screen.getByRole('button', { name: 'Cuddle' }));
+    expect(saved().wish).toBeNull();
+    expect(saved().stats.wishes).toBe(1);
+    expect(screen.queryByRole('button', { name: 'Cuddle' })).toBeNull();
+    expect(mock.errors).toEqual([]);
+  });
+
+  it('lets a wish be left for later, and evenings be switched off', () => {
+    const s = started((x) => {
+      const n = hatched(x);
+      return { ...n, quests: ['feed1'], stories: [...n.stories, 'tip-wish'], wish: { dragon: n.dragons[0].id, kind: 'song' as const } };
+    });
+    const { saved } = setup({ save: s });
+    fireEvent.click(screen.getByRole('button', { name: /wishes for a song/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Maybe later' }));
+    expect(saved().wish).toBeNull();
+    expect(saved().stats.wishes).toBeUndefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Evenings' }));
+    expect(saved().evenings).toBe(false);
+  });
+
+  it('has a long day, a shorter evening and soft changes between them', () => {
+    expect(eveningAmount(0)).toBe(0);
+    expect(eveningAmount(DAY_LENGTH.day - 1)).toBe(0);
+    expect(eveningAmount(DAY_LENGTH.day + DAY_LENGTH.dusk + 10)).toBe(1);
+    let prev = 0;
+    for (let t = 0; t < 1300; t += 0.5) {
+      const e = eveningAmount(t);
+      expect(e).toBeGreaterThanOrEqual(0);
+      expect(e).toBeLessThanOrEqual(1);
+      expect(Math.abs(e - prev)).toBeLessThan(0.05);
+      prev = e;
+    }
   });
 
   it('jumps and flies smoothly: no sudden pops in height or squash', () => {
@@ -229,7 +300,7 @@ describe('Lost Dragon Island', () => {
 
   it('restores the exact world when reopened', () => {
     const s = started((x) => {
-      let n = must(L.hatch(must(L.warmEgg(x, 0, 20)), 0, Date.now()));
+      let n = hatched(x);
       n = must(L.buildHabitat(n, 'lost', 'plotA', 'fire', Date.now()));
       return must(L.renameDragon(n, n.dragons[0].id, 'Blaze'));
     });

@@ -315,7 +315,7 @@ export function MapPanel({ save, onClose, onSail }: { save: LdiSave; onClose: ()
                     </span>
                   ) : (
                     <Btn kind="go" icon="boat" onClick={() => onSail(i.id)}>
-                      Sail here
+                      {i.theme.floating ? 'Fly here' : 'Sail here'}
                     </Btn>
                   )}
                 </>
@@ -327,7 +327,7 @@ export function MapPanel({ save, onClose, onSail }: { save: LdiSave; onClose: ()
                     ))}
                   </ul>
                   <p className="ldi-note">
-                    <Icon name="lock" size={16} /> {i.harbourLevel === 1 ? 'Rebuild the Harbour to sail here.' : `Upgrade the Harbour to level ${i.harbourLevel} to sail here.`}
+                    <Icon name="lock" size={16} /> {i.harbourLevel === 1 ? 'Rebuild the Harbour to sail here.' : `Upgrade the Harbour to level ${i.harbourLevel} to ${i.theme.floating ? 'fly' : 'sail'} here.`}
                   </p>
                 </>
               )}
@@ -350,6 +350,7 @@ export function SettingsPanel({
   calm,
   onMusic,
   onSound,
+  onEvenings,
   onClose,
   onStory,
 }: {
@@ -359,6 +360,7 @@ export function SettingsPanel({
   calm: boolean;
   onMusic: (v: boolean) => void;
   onSound: (v: boolean) => void;
+  onEvenings: (v: boolean) => void;
   onClose: () => void;
   onStory: () => void;
 }) {
@@ -366,6 +368,7 @@ export function SettingsPanel({
     <Panel title="Settings" onClose={onClose}>
       <Toggle label="Music" on={save.musicOn && hubMusic} disabled={!hubMusic} onChange={onMusic} hint={hubMusic ? undefined : 'Turned off by a grown-up'} />
       <Toggle label="Sounds" on={save.soundOn && hubSound} disabled={!hubSound} onChange={onSound} hint={hubSound ? undefined : 'Turned off by a grown-up'} />
+      <Toggle label="Evenings" on={save.evenings} onChange={onEvenings} hint="Lanterns and fireflies now and then" />
       <p className="ldi-hint">{calm ? 'Calm motion is on (set by a grown-up).' : 'A grown-up can turn on calm motion in the Grown-ups area.'}</p>
       <Btn kind="soft" icon="book" onClick={onStory}>
         Watch the story again
@@ -394,8 +397,8 @@ export function SettingsPanel({
 export function StoryCard({ id, onClose, calm }: { id: string; onClose: () => void; calm: boolean }) {
   const s = STORIES[id];
   if (!s) return null;
-  const island = s.scene === 'emberfall' ? islandById('emberfall') : s.scene === 'frostmoon' ? islandById('frostmoon') : islandById('lost');
-  const sp = s.species ? SPECIES_BY_ID.get(s.species) : s.scene === 'hatch' || s.scene === 'arrival' ? SPECIES_BY_ID.get('emberwing') : s.scene === 'emberfall' ? SPECIES_BY_ID.get('emberling') : s.scene === 'frostmoon' ? SPECIES_BY_ID.get('snowberry') : SPECIES_BY_ID.get('emberwing');
+  const island = s.scene === 'emberfall' ? islandById('emberfall') : s.scene === 'frostmoon' ? islandById('frostmoon') : s.scene === 'skyhaven' ? islandById('skyhaven') : islandById('lost');
+  const sp = s.species ? SPECIES_BY_ID.get(s.species) : s.scene === 'hatch' || s.scene === 'arrival' ? SPECIES_BY_ID.get('emberwing') : s.scene === 'emberfall' ? SPECIES_BY_ID.get('emberling') : s.scene === 'frostmoon' ? SPECIES_BY_ID.get('snowberry') : s.scene === 'skyhaven' ? SPECIES_BY_ID.get('sorbetta') : SPECIES_BY_ID.get('emberwing');
   const tip = s.scene === 'tip';
   return (
     <div className={`ldi-story${tip ? ' ldi-story--tip' : ''}`} role="dialog" aria-label={s.title}>

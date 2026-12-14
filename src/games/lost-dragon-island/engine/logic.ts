@@ -17,7 +17,7 @@ import { HABITAT_BY_TYPE, HABITATS, elementOf, type ElementId, type HabitatType 
 import { ISLANDS, WORLD_H, WORLD_W, islandById, type EggGrant, type IslandId, type Reward, type SiteDef } from '../data/islands';
 import { ACTIVE_QUESTS, QUESTS, type Goal, type QuestDef } from '../data/quests';
 import { FOODS, FOOD_BY_ID, FOOD_IDS, MATERIAL_BY_ID, addBags, isFood, type Bag, type FoodId, type ResourceId } from '../data/resources';
-import type { DecorState, DragonState, EggState, ForageKind, IslandState, LdiSave, SiteState } from './state';
+import type { DecorState, DragonState, EggState, ForageKind, IslandState, LdiSave, SiteState, WishState } from './state';
 import { MAX_DRAGONS, MAX_NESTS, MAX_PHOTOS } from './state';
 
 /**
@@ -45,6 +45,8 @@ export type Fail =
   | { ok: false; reason: 'cost'; missing: Bag }
   | { ok: false; reason: 'needs'; kind: BuildingKind; level: number }
   | { ok: false; reason: 'helper'; element: ElementId | 'any' }
+  /** The right dragon is here, but it's still a baby. */
+  | { ok: false; reason: 'young'; dragon: string }
   | { ok: false; reason: 'locked' | 'max' | 'invalid' | 'full' | 'space' | 'busy' | 'notReady' | 'storage' };
 
 export type Result<T = object> = ({ ok: true; save: LdiSave; events: GameEvent[] } & T) | Fail;
@@ -212,12 +214,23 @@ export const dragonById = (save: LdiSave, id: string) => save.dragons.find((d) =
 export const speciesOf = (d: DragonState): SpeciesDef => SPECIES_BY_ID.get(d.species)!;
 export const elementOfDragon = (d: DragonState): ElementId => speciesOf(d).element;
 
-/** Picks a helper: the given dragon if suitable, else any dragon with the element (prefer favourites). */
+const matches = (d: DragonState, element: ElementId | 'any' | undefined) => !element || element === 'any' || elementOfDragon(d) === element;
+
+/** Dragons are big enough to help once they're Young. */
+export const HELPER_STAGE: Stage = 1;
+
+/** Picks a helper: the given dragon if suitable, else any grown dragon with the element (prefer favourites). */
 export function findHelper(save: LdiSave, element: ElementId | 'any' | undefined, preferId?: string): DragonState | null {
-  const fits = (d: DragonState) => !element || element === 'any' || elementOfDragon(d) === element;
+  const fits = (d: DragonState) => d.stage >= HELPER_STAGE && matches(d, element);
   const preferred = preferId ? dragonById(save, preferId) : undefined;
   if (preferred && fits(preferred)) return preferred;
   return save.dragons.filter(fits).sort((a, b) => Number(b.favourite) - Number(a.favourite) || b.stage - a.stage)[0] ?? null;
+}
+
+/** Why nobody can help: the closest baby that needs to grow first, or no dragon of that element at all. */
+function noHelper(save: LdiSave, element: ElementId | 'any'): Fail {
+  const baby = save.dragons.filter((d) => matches(d, element)).sort((a, b) => b.xp - a.xp)[0];
+  return baby ? { ok: false, reason: 'young', dragon: baby.id } : { ok: false, reason: 'helper', element };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -292,19 +305,33 @@ export function placeEgg(save: LdiSave, eggId: string): Result<{ nest: number }>
   return ok(next, [], { nest: n });
 }
 
-/** Taps needed to hatch: rarer eggs take a few more taps (more suspense, never long). */
-export function tapsToHatch(species: string): number {
+/**
+ * Hatching is three cosy steps: keep the egg warm, turn it gently, then sing to it. They all fill
+ * the same 0..100 `warmth`, so an egg left half-way carries on exactly where it was.
+ */
+export type HatchStep = 'warm' | 'turn' | 'sing';
+export const HATCH_STEPS: readonly { step: HatchStep; from: number; to: number }[] = [
+  { step: 'warm', from: 0, to: 34 },
+  { step: 'turn', from: 34, to: 67 },
+  { step: 'sing', from: 67, to: 100 },
+];
+export const hatchStep = (warmth: number) => HATCH_STEPS.find((s) => warmth < s.to) ?? HATCH_STEPS[2];
+
+/** Rarer eggs take a little longer to warm and turn (more suspense, never long). */
+export function eggPatience(species: string): number {
   const r = SPECIES_BY_ID.get(species)?.rarity ?? 'common';
-  return { common: 8, uncommon: 9, rare: 10, epic: 12, legendary: 14 }[r];
+  return { common: 1, uncommon: 1.1, rare: 1.2, epic: 1.35, legendary: 1.5 }[r];
 }
 
-export function warmEgg(save: LdiSave, nest: number, taps = 1): Result<{ warmth: number }> {
+/** Looks after an egg. Progress stops at the end of each step, so no step is ever skipped. */
+export function tendEgg(save: LdiSave, nest: number, points: number): Result<{ warmth: number; step: HatchStep }> {
   const n = save.nests[nest];
   if (!n) return fail('invalid');
-  const warmth = Math.min(100, n.warmth + (100 / tapsToHatch(n.egg.species)) * taps + 0.001);
+  const now = hatchStep(n.warmth);
+  const warmth = Math.min(now.to, n.warmth + Math.max(0, points));
   const next = draft(save);
   next.nests = save.nests.map((x, i) => (i === nest ? { ...n, warmth } : x));
-  return ok(next, [], { warmth });
+  return ok(next, [], { warmth, step: hatchStep(warmth).step });
 }
 
 function pickPersonality(save: LdiSave, s: SpeciesDef) {
@@ -387,7 +414,7 @@ export function toggleFavourite(save: LdiSave, id: string): Result {
 /** Cost to search for a new egg at the hatchery. Grows gently with the size of the collection. */
 export function findEggCost(save: LdiSave): Bag {
   const n = save.stats.foundEggs ?? 0;
-  return { gold: Math.min(400, 60 + n * 20), dragonberry: Math.min(12, 4 + n) };
+  return { gold: Math.min(500, 80 + n * 25), dragonberry: Math.min(12, 4 + n) };
 }
 
 /** Elements the hatchery can search for: the habitat type must be unlocked and have species. */
@@ -434,7 +461,7 @@ function addXp(save: LdiSave, id: string, xp: number, events: GameEvent[]) {
 
 export const isFavouriteFood = (d: DragonState, food: FoodId) => elementOf(elementOfDragon(d)).favourites.includes(food);
 
-export function feedDragon(save: LdiSave, id: string, food: FoodId): Result<{ xp: number; favourite: boolean }> {
+export function feedDragon(save: LdiSave, id: string, food: FoodId, now: number): Result<{ xp: number; favourite: boolean; wish: boolean }> {
   const d = dragonById(save, id);
   const f = FOOD_BY_ID.get(food);
   if (!d || !f) return fail('invalid');
@@ -447,7 +474,10 @@ export function feedDragon(save: LdiSave, id: string, food: FoodId): Result<{ xp
   next.dragons = save.dragons.map((x) => (x.id === id ? { ...x, fed: x.fed + 1 } : x));
   addXp(next, id, xp, events);
   bump(next, 'fed');
-  return ok(next, events, { xp, favourite });
+  // exactly the snack it was dreaming about
+  const wish = save.wish?.dragon === id && save.wish.kind === 'snack' && save.wish.food === food;
+  if (wish) finishWish(next, now, events);
+  return ok(next, events, { xp, favourite, wish });
 }
 
 export const CARE_COOLDOWN = 12_000;
@@ -484,6 +514,86 @@ export function groupPlay(save: LdiSave, now: number): Result<{ xp: number }> {
   bump(next, 'groupPlay');
   bump(next, 'care', save.dragons.length);
   return ok(next, events, { xp });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Dragon wishes: one small, kind thing to do every few minutes. A wish never runs out and can be
+// ignored; granting it helps that dragon grow.
+// ---------------------------------------------------------------------------------------------
+
+export const WISH_EVERY = 150_000;
+export const WISH_XP = 12;
+export const WISH_GOLD = 30;
+
+const onIsland = (save: LdiSave, d: DragonState) => (d.home ? d.home.island === save.island : save.island === 'lost');
+
+/** Foods the child has, or could plant right now on an island they can reach. */
+function reachableFoods(save: LdiSave): Set<FoodId> {
+  const out = new Set<FoodId>(FOOD_IDS.filter((f) => (save.res[f] ?? 0) > 0));
+  for (const island of unlockedIslands(save)) {
+    for (const s of islandById(island).sites) if (s.kind === 'building' && s.building === 'farm') for (const f of cropsFor(save, island, s.id)) out.add(f.id);
+  }
+  return out;
+}
+
+/** Everything this dragon could wish for that can be granted today. */
+export function possibleWishes(save: LdiSave, d: DragonState): WishState[] {
+  const out: WishState[] = [
+    { dragon: d.id, kind: 'song' },
+    { dragon: d.id, kind: 'cuddle' },
+  ];
+  const foods = reachableFoods(save);
+  for (const food of elementOf(elementOfDragon(d)).favourites) if (foods.has(food)) out.push({ dragon: d.id, kind: 'snack', food });
+  if (save.dragons.length > 1) out.push({ dragon: d.id, kind: 'friend' });
+  const pool = Object.values(save.islands[save.island].sites).some((s) => s.habitat === 'water');
+  if (pool) out.push({ dragon: d.id, kind: 'splash' });
+  return out;
+}
+
+/** Called every second or so: gives a dragon on this island a wish when it's time for one. */
+export function refreshWish(save: LdiSave, now: number): LdiSave {
+  if (save.wish) {
+    const d = dragonById(save, save.wish.dragon);
+    if (d && onIsland(save, d)) return save;
+    return { ...save, wish: null, wishAt: now + 15_000 };
+  }
+  // the first wish waits until feeding has been learnt
+  if (!save.quests.includes('feed1')) return save;
+  if (!save.wishAt) return { ...save, wishAt: now + 45_000 };
+  if (now < save.wishAt) return save;
+  const here = save.dragons.filter((d) => onIsland(save, d));
+  if (!here.length) return save;
+  const next = draft(save);
+  // growing dragons wish more often, because wishes help them grow
+  const pick = here.flatMap((d) => (d.stage < 2 ? [d, d, d] : [d]));
+  const d = pick[Math.floor(rand(next) * pick.length)];
+  const wishes = possibleWishes(save, d);
+  next.wish = wishes[Math.floor(rand(next) * wishes.length)];
+  return next;
+}
+
+function finishWish(next: LdiSave, now: number, events: GameEvent[]) {
+  const id = next.wish!.dragon;
+  next.wish = null;
+  next.wishAt = now + WISH_EVERY;
+  give(next, { gold: WISH_GOLD });
+  addXp(next, id, WISH_XP, events);
+  bump(next, 'wishes');
+}
+
+/** The child did what the dragon was wishing for (snacks are granted by feeding instead). */
+export function grantWish(save: LdiSave, now: number): Result<{ dragon: string }> {
+  if (!save.wish || save.wish.kind === 'snack') return fail('invalid');
+  const dragon = save.wish.dragon;
+  const next = draft(save);
+  const events: GameEvent[] = [];
+  finishWish(next, now, events);
+  return ok(next, events, { dragon });
+}
+
+/** "Maybe later": the dragon happily thinks of something else in a while. */
+export function skipWish(save: LdiSave, now: number): LdiSave {
+  return save.wish ? { ...save, wish: null, wishAt: now + WISH_EVERY / 2 } : save;
 }
 
 export function savePhoto(save: LdiSave, dataUrl: string): LdiSave {
@@ -523,7 +633,7 @@ export function productionRate(save: LdiSave, island: IslandId, siteId: string):
   const filter = (bag: Bag) => {
     const out: Bag = {};
     for (const [k, v] of Object.entries(bag) as [ResourceId, number][]) {
-      if ((k === 'embers' || k === 'frost') && islandRes !== k) continue;
+      if ((k === 'embers' || k === 'frost' || k === 'wind') && islandRes !== k) continue;
       out[k] = v;
     }
     return out;
@@ -714,7 +824,7 @@ export function upgradeSite(save: LdiSave, island: IslandId, siteId: string, now
   let helper: DragonState | null = null;
   if (info.next.helper) {
     helper = findHelper(save, info.next.helper, helperId);
-    if (!helper) return { ok: false, reason: 'helper', element: info.next.helper };
+    if (!helper) return noHelper(save, info.next.helper);
   } else if (helperId) helper = dragonById(save, helperId) ?? null;
   if (!canAfford(save, info.next.cost)) return { ok: false, reason: 'cost', missing: missing(save, info.next.cost) };
   const next = draft(save, island);
@@ -749,7 +859,7 @@ export function clearObstacle(save: LdiSave, island: IslandId, siteId: string, h
   if (st.done) return fail('max');
   if (!regionOpen(save, island, def.region)) return fail('locked');
   const helper = findHelper(save, def.helper ?? 'any', helperId);
-  if (!helper) return { ok: false, reason: 'helper', element: def.helper ?? 'any' };
+  if (!helper) return noHelper(save, def.helper ?? 'any');
   if (!canAfford(save, def.cost)) return { ok: false, reason: 'cost', missing: missing(save, def.cost) };
   const next = draft(save, island);
   const events: GameEvent[] = [];
@@ -773,7 +883,7 @@ export function exploreCave(save: LdiSave, island: IslandId, siteId: string, hel
   if (st.done) return fail('max');
   if (!regionOpen(save, island, def.region)) return fail('locked');
   const helper = findHelper(save, def.helper, helperId);
-  if (!helper) return { ok: false, reason: 'helper', element: def.helper };
+  if (!helper) return noHelper(save, def.helper);
   const next = draft(save, island);
   const events: GameEvent[] = [];
   next.islands[island].sites[siteId].done = true;
@@ -1124,6 +1234,8 @@ export function goalProgress(save: LdiSave, goal: Goal): { current: number; targ
       return { current: save.islands[goal.island].visited ? 1 : 0, target: 1 };
     case 'craft':
       return { current: s('crafted'), target: goal.count };
+    case 'wishes':
+      return { current: s('wishes'), target: goal.count };
     case 'findEgg':
       return { current: s('foundEggs'), target: goal.count };
   }

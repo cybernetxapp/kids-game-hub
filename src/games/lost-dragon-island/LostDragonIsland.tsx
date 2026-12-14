@@ -18,12 +18,14 @@ import { Icon } from './ui/icons';
 import { Btn, article } from './ui/kit';
 import { BookPanel, DecorTray, MapPanel, QuestPanel, SettingsPanel, StoryCard } from './ui/screens';
 import { SitePanel, UpgradeBox, type SiteActions } from './ui/SitePanel';
+import { WishPanel } from './ui/WishPanel';
 
 type Panel =
   | null
   | { type: 'site'; id: string }
   | { type: 'dragon'; id: string }
   | { type: 'hatchery' }
+  | { type: 'wish' }
   | { type: 'book'; focus?: string | null }
   | { type: 'quests' }
   | { type: 'map' }
@@ -47,7 +49,7 @@ const TIP_FOR: Partial<Record<string, string>> = {
   sanctuary: 'tip-sanctuary',
 };
 
-const KIND_LABEL: Record<string, string> = { castle: 'Castle', hatchery: 'Hatchery', farm: 'Farm', workshop: 'Workshop', storage: 'Storehouse', library: 'Library', sanctuary: 'Sanctuary', harbour: 'Harbour' };
+const KIND_LABEL: Record<string, string> = { castle: 'Castle', hatchery: 'Hatchery', farm: 'Farm', workshop: 'Workshop', storage: 'Storehouse', library: 'Library', sanctuary: 'Sanctuary', harbour: 'Harbour', skytemple: 'Sky Temple' };
 
 function failText(f: L.Fail, save: LdiSave): { text: string; bag?: Bag } {
   switch (f.reason) {
@@ -57,6 +59,10 @@ function failText(f: L.Fail, save: LdiSave): { text: string; bag?: Bag } {
       return { text: f.level <= 1 ? `First restore the ${KIND_LABEL[f.kind] ?? f.kind}.` : `First upgrade the ${KIND_LABEL[f.kind] ?? f.kind} to level ${f.level}.` };
     case 'helper':
       return { text: f.element === 'any' ? 'You need a dragon to help. Hatch your egg first!' : `You need ${article(elementOf(f.element).name)} ${elementOf(f.element).name} dragon to help here!` };
+    case 'young': {
+      const d = L.dragonById(save, f.dragon);
+      return { text: `${d?.name ?? 'Your dragon'} is still a baby. Feed and pet ${d?.name ?? 'your dragon'} to grow big enough to help!` };
+    }
     case 'full':
       return { text: 'That habitat is full! Upgrade it or choose another one.' };
     case 'storage':
@@ -206,6 +212,8 @@ export function LostDragonIsland({ sdk }: GameProps) {
   // ---- world --------------------------------------------------------------------------------
   const tapRef = useRef<(h: Hit) => void>(() => {});
   const dropRef = useRef<(id: string, x: number, y: number) => void>(() => {});
+  const eveningRef = useRef(() => {});
+  eveningRef.current = () => queueStory('tip-evening');
 
   useLayoutEffect(() => {
     const canvas = canvasRef.current;
@@ -213,7 +221,7 @@ export function LostDragonIsland({ sdk }: GameProps) {
     if (!canvas || !root) return;
     let world: World;
     try {
-      world = new World(canvas, { onTap: (h) => tapRef.current(h), onDecorDrop: (id, x, y) => dropRef.current(id, x, y) });
+      world = new World(canvas, { onTap: (h) => tapRef.current(h), onDecorDrop: (id, x, y) => dropRef.current(id, x, y), onEvening: () => eveningRef.current() });
     } catch (error) {
       sdk.reportError(error);
       return;
@@ -267,6 +275,7 @@ export function LostDragonIsland({ sdk }: GameProps) {
     soundRef.current?.setEnabled(hub.soundEnabled && save.soundOn, hub.musicEnabled && save.musicOn);
   }, [hub.soundEnabled, hub.musicEnabled, save.soundOn, save.musicOn]);
   useEffect(() => worldRef.current?.setReducedMotion(calm), [calm]);
+  useEffect(() => worldRef.current?.setEvenings(save.evenings), [save.evenings]);
   useEffect(() => soundRef.current?.setIsland(save.island), [save.island]);
 
   // HUD anchors follow layout changes
@@ -282,11 +291,15 @@ export function LostDragonIsland({ sdk }: GameProps) {
       const t = Date.now();
       setNow(t);
       const s = saveRef.current;
-      const next = L.refreshForage(s, s.island, t);
+      const next = L.refreshWish(L.refreshForage(s, s.island, t), t);
       if (next !== s) commit(next);
+      if (next.wish && !s.wish) {
+        soundRef.current?.chirp(1.3, true);
+        queueStory('tip-wish');
+      }
     }, 1000);
     return () => window.clearInterval(id);
-  }, [sdk, commit]);
+  }, [sdk, commit, queueStory]);
 
   // Quest arrow on the island
   useEffect(() => {
@@ -397,6 +410,9 @@ export function LostDragonIsland({ sdk }: GameProps) {
         resSound(r.added);
         return;
       }
+      case 'wish':
+        openWish();
+        return;
       case 'dragon': {
         const d = L.dragonById(s, h.id);
         if (d) soundRef.current?.chirp(1.4 - d.stage * 0.25, true);
@@ -567,6 +583,7 @@ export function LostDragonIsland({ sdk }: GameProps) {
 
   // ---- dragon actions -----------------------------------------------------------------------------
   const dragonActions: DragonActions = {
+    wish: () => openWish(),
     care(id, action) {
       const r = L.careFor(saveRef.current, id, action, Date.now());
       if (!r.ok) return;
@@ -578,9 +595,14 @@ export function LostDragonIsland({ sdk }: GameProps) {
       handleEvents(r.events, r.save);
     },
     feed(id, food: FoodId) {
-      run(L.feedDragon(saveRef.current, id, food), (r) => {
+      run(L.feedDragon(saveRef.current, id, food, Date.now()), (r) => {
         sfx('eat');
         worldRef.current?.dragonReact(id, 'feed');
+        if (r.wish) {
+          setPanel((p) => (p?.type === 'wish' ? null : p));
+          wishGranted(id);
+          return;
+        }
         if (r.favourite) toast('Yum! That’s a favourite food! Double growth!', 'good');
       });
     },
@@ -627,14 +649,15 @@ export function LostDragonIsland({ sdk }: GameProps) {
     sfx('open');
   }
 
-  const warmTap = (nest: number) => {
+  const tendEgg = (nest: number, points: number) => {
     unlockAudio();
     const s = saveRef.current;
     const before = s.nests[nest]?.warmth ?? 0;
-    const r = L.warmEgg(s, nest, 1);
+    const r = L.tendEgg(s, nest, points);
     if (!r.ok) return;
     commit(r.save);
-    sfx(Math.floor(before / 25) !== Math.floor(r.warmth / 25) && r.warmth > 30 ? 'crack' : 'eggTap');
+    if (L.hatchStep(before).step !== r.step || r.warmth >= 100) sfx('crack');
+    else if (Math.floor(before / 5) !== Math.floor(r.warmth / 5)) sfx('eggTap');
   };
 
   const doHatch = (nest: number) => {
@@ -672,6 +695,29 @@ export function LostDragonIsland({ sdk }: GameProps) {
     }
     sfx('happy');
   };
+
+  // ---- wishes ---------------------------------------------------------------------------------------
+  function openWish() {
+    const w = saveRef.current.wish;
+    if (!w) return;
+    setPanel({ type: 'wish' });
+    const p = worldRef.current?.dragonXY(w.dragon);
+    if (p) {
+      worldRef.current?.focus(p);
+      window.setTimeout(() => worldRef.current?.keepVisible(p, panelInset(false)), calm ? 0 : 500);
+    }
+    sfx('open');
+  }
+
+  function wishGranted(id: string, friend?: string) {
+    sfx('magic');
+    const d = L.dragonById(saveRef.current, id);
+    worldRef.current?.wishFx(id);
+    worldRef.current?.dragonReact(id, friend ? 'play' : 'dance');
+    if (friend) worldRef.current?.dragonReact(friend, 'play');
+    soundRef.current?.chirp(1.3, true);
+    toast(`${d?.name ?? 'Your dragon'}’s wish came true!`, 'good', { gold: L.WISH_GOLD });
+  }
 
   // ---- decorating -----------------------------------------------------------------------------------
   const enterDecor = () => {
@@ -872,6 +918,10 @@ export function LostDragonIsland({ sdk }: GameProps) {
         return r.ok ? 'ok' : r;
       },
       focus: (id: string) => worldRef.current?.focus(id),
+      /** Jump the island's clock to the start of evening (true) or morning (false). */
+      evening: (on = true) => worldRef.current?.jumpToEvening(on),
+      /** Make a dragon wish for something now. */
+      wish: () => commit(L.refreshWish({ ...saveRef.current, wish: null, wishAt: 1, quests: [...new Set([...saveRef.current.quests, 'feed1'])] }, Date.now())),
       perf() {
         const w = worldRef.current;
         if (!w) return null;
@@ -894,7 +944,7 @@ export function LostDragonIsland({ sdk }: GameProps) {
       <canvas ref={canvasRef} className="ldi-canvas" role="application" aria-label={`${islandById(island).name}. Drag to look around, pinch to zoom, tap places and dragons.`} />
       <div ref={probeRef} className="ldi-safe-probe" aria-hidden="true" />
 
-      {mode === 'normal' && <Hud ref={hudRef} save={save} onButton={onButton} onZoom={(d) => worldRef.current?.zoomBy(d > 0 ? 1.25 : 0.8)} />}
+      {mode === 'normal' && <Hud ref={hudRef} save={save} onButton={onButton} onWish={openWish} onZoom={(d) => worldRef.current?.zoomBy(d > 0 ? 1.25 : 0.8)} />}
 
       {mode === 'decor' && (
         <DecorTray
@@ -942,6 +992,30 @@ export function LostDragonIsland({ sdk }: GameProps) {
           upgrade={hatcherySite && <UpgradeBox save={save} island={island} site={hatcherySite} onUpgrade={(h) => siteActions.upgrade(hatcherySite.id, h)} />}
         />
       )}
+      {panel?.type === 'wish' && save.wish && (
+        <WishPanel
+          key={`${save.wish.dragon}${save.wish.kind}`}
+          save={save}
+          calm={calm}
+          onClose={closePanel}
+          onFeed={(id, food) => dragonActions.feed(id, food)}
+          onGrant={(friend) => {
+            run(L.grantWish(saveRef.current, Date.now()), (r) => {
+              setPanel(null);
+              wishGranted(r.dragon, friend);
+            });
+          }}
+          onLater={() => {
+            commit(L.skipWish(saveRef.current, Date.now()));
+            closePanel();
+          }}
+          onNote={(i) => soundRef.current?.sing(i)}
+          onTap={(kind) => {
+            sfx(kind === 'splash' ? 'food' : 'happy');
+            if (saveRef.current.wish) worldRef.current?.dragonReact(saveRef.current.wish.dragon, kind === 'splash' ? 'jump' : 'pet');
+          }}
+        />
+      )}
       {panel?.type === 'book' && <BookPanel save={save} onClose={closePanel} focus={panel.focus} onOpenDragon={(id) => setPanel({ type: 'dragon', id })} />}
       {panel?.type === 'quests' && <QuestPanel save={save} onClose={closePanel} onClaim={claim} onGo={goQuest} />}
       {panel?.type === 'map' && <MapPanel save={save} onClose={closePanel} onSail={(id) => sail(id)} />}
@@ -954,6 +1028,7 @@ export function LostDragonIsland({ sdk }: GameProps) {
           onClose={closePanel}
           onMusic={(v) => commit({ ...saveRef.current, musicOn: v })}
           onSound={(v) => commit({ ...saveRef.current, soundOn: v })}
+          onEvenings={(v) => commit({ ...saveRef.current, evenings: v })}
           onStory={() => {
             setPanel(null);
             setStories((s) => ['intro', ...s.filter((x) => x !== 'intro')]);
@@ -969,7 +1044,8 @@ export function LostDragonIsland({ sdk }: GameProps) {
           calm={calm}
           hatched={hatch.hatched}
           isNew={hatch.isNew}
-          onTap={() => warmTap(hatch.nest)}
+          onTend={(p) => tendEgg(hatch.nest, p)}
+          onNote={(i) => soundRef.current?.sing(i)}
           onHatch={() => doHatch(hatch.nest)}
           onDone={() => hatch.hatched && setNaming({ id: hatch.hatched.id, title: 'Name your dragon' })}
           onClose={() => {
@@ -985,7 +1061,9 @@ export function LostDragonIsland({ sdk }: GameProps) {
           <div className="ldi-sail__boat">
             <Icon name="boat" size={90} />
           </div>
-          <p>Sailing to {islandById(sailing).name}...</p>
+          <p>
+            {islandById(sailing).theme.floating ? 'Flying' : 'Sailing'} to {islandById(sailing).name}...
+          </p>
         </div>
       )}
 

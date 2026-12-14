@@ -10,6 +10,7 @@ import { HOP_TIME, drawDragon, dragonHeight, dragonScale, flightHeight, hop, typ
 import { DragonPic, ResIcon, Stars } from './art';
 import { Icon, type IconName } from './icons';
 import { Bar, Btn, ElementBadge, Panel } from './kit';
+import { wishText } from './WishPanel';
 
 export interface DragonActions {
   care(id: string, action: L.CareAction): void;
@@ -19,6 +20,7 @@ export interface DragonActions {
   move(id: string, island: IslandId | null, siteId: string | null): void;
   visit(id: string): void;
   photo(id: string, dataUrl: string): void;
+  wish(): void;
 }
 
 const CARE: { action: L.CareAction; label: string; icon: IconName }[] = [
@@ -148,6 +150,11 @@ export function DragonPanel({ save, id, actions, onClose, calm }: { save: LdiSav
       className="ldi-panel--dragon"
       wide
     >
+      {save.wish?.dragon === id && (
+        <button type="button" className="ldi-wishbar" onClick={actions.wish}>
+          <Icon name="heart" size={20} /> {wishText(save)} <span>Help</span>
+        </button>
+      )}
       <div className="ldi-dgrid">
       <div className="ldi-dgrid__col">
       <div className={`ldi-portrait${flash ? ' is-flash' : ''}`} style={{ background: `radial-gradient(circle at 50% 70%, ${el.colors.light}, ${el.colors.main})` }}>

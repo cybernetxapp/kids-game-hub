@@ -9,6 +9,7 @@ import { drawEgg } from '../render/eggArt';
 import { CostList, EggPic, Stars } from './art';
 import { Icon } from './icons';
 import { Bar, Btn, ElementBadge, Panel, article, elementInk } from './kit';
+import { Notes } from './WishPanel';
 
 export function HatcheryPanel({
   save,
@@ -41,12 +42,12 @@ export function HatcheryPanel({
             <div key={i} className={`ldi-nest${n ? ' is-full' : ''}`}>
               {n ? (
                 <>
-                  <button type="button" className="ldi-nest__egg" onClick={() => onWarm(i)} aria-label="Warm the egg">
+                  <button type="button" className="ldi-nest__egg" onClick={() => onWarm(i)} aria-label="Look after the egg">
                     <EggPic species={n.egg.species} size={110} warmth={n.warmth} animate />
                   </button>
                   <Bar value={n.warmth} max={100} color="#FF9A2E" label="Warmth" />
                   <Btn kind="gold" icon="egg" small onClick={() => onWarm(i)}>
-                    {n.warmth > 0 ? 'Keep warming!' : 'Warm it up!'}
+                    {n.warmth > 0 ? 'Carry on!' : 'Look after it!'}
                   </Btn>
                 </>
               ) : (
@@ -107,13 +108,24 @@ export function HatcheryPanel({
 // The hatching scene
 // =================================================================================================
 
-type Phase = 'warm' | 'burst' | 'reveal';
+type Phase = 'care' | 'burst' | 'reveal';
+
+const STEPS: Record<L.HatchStep, { title: string; text: string; label: string; short: string }> = {
+  warm: { title: 'Keep the egg warm', text: 'Hold your finger on the egg.', label: 'Hold the egg to warm it', short: 'Warm it' },
+  turn: { title: 'Now turn it gently', text: 'Rock the egg from side to side.', label: 'Rock the egg from side to side', short: 'Turn it' },
+  sing: { title: 'Sing to your egg', text: 'Tap the three notes. Something is listening...', label: 'The egg is listening', short: 'Sing to it' },
+};
+/** Points per moment of holding, per 30 px of rocking, and for a single tap (so every step also works with taps). */
+const HOLD_POINTS = 1.3;
+const ROCK_POINTS = 0.9;
+const TAP_POINTS = 3;
 
 export function HatchScene({
   save,
   nest,
   calm,
-  onTap,
+  onTend,
+  onNote,
   onHatch,
   onDone,
   onClose,
@@ -123,8 +135,9 @@ export function HatchScene({
   save: LdiSave;
   nest: number;
   calm: boolean;
-  /** One tap of warmth. */
-  onTap: () => void;
+  /** A little care for the egg (fills the current step). */
+  onTend: (points: number) => void;
+  onNote: (i: number) => void;
   /** Called once warmth is full: hatch it (save immediately). */
   onHatch: () => void;
   /** Reveal finished: go and name the dragon. */
@@ -135,7 +148,7 @@ export function HatchScene({
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const n = save.nests[nest];
-  const [phase, setPhase] = useState<Phase>(hatched ? 'reveal' : 'warm');
+  const [phase, setPhase] = useState<Phase>(hatched ? 'reveal' : 'care');
   const species = useRef<SpeciesDef | null>(n ? SPECIES_BY_ID.get(n.egg.species)! : hatched ? SPECIES_BY_ID.get(hatched.species)! : null);
   const warmthRef = useRef(n?.warmth ?? 100);
   const wobble = useRef(0);
@@ -143,10 +156,23 @@ export function HatchScene({
   const tRef = useRef(0);
   const clock = useRef(performance.now());
   const hatchedRef = useRef(false);
+  const hold = useRef(0);
+  const drag = useRef<{ x: number; moved: number } | null>(null);
+  const angle = useRef(0);
+  const step = L.hatchStep(n?.warmth ?? 100).step;
+  const stepRef = useRef(step);
+  stepRef.current = step;
+  const tendRef = useRef(onTend);
+  tendRef.current = onTend;
+  // notes already sung before the egg was put down for a rest stay lit
+  const [sung, setSung] = useState(() => {
+    const done = Math.floor(((n?.warmth ?? 0) - 67) / 10.9);
+    return [0, 1, 2].map((i) => i < done);
+  });
   warmthRef.current = n?.warmth ?? warmthRef.current;
 
   useEffect(() => {
-    if (phase === 'warm' && warmthRef.current >= 99.9 && !hatchedRef.current) {
+    if (phase === 'care' && warmthRef.current >= 99.9 && !hatchedRef.current) {
       hatchedRef.current = true;
       phaseAt.current = tRef.current;
       setPhase('burst');
@@ -160,6 +186,55 @@ export function HatchScene({
       );
     }
   });
+
+  const tend = (points: number) => {
+    wobble.current = Math.max(wobble.current, 0.35);
+    tendRef.current(points / L.eggPatience(species.current?.id ?? ''));
+  };
+  const letGo = () => {
+    window.clearInterval(hold.current);
+    drag.current = null;
+  };
+  useEffect(() => () => window.clearInterval(hold.current), []);
+
+  const pointer = {
+    down(e: React.PointerEvent<HTMLCanvasElement>) {
+      if (phase !== 'care' || step === 'sing') return;
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        /* synthetic event */
+      }
+      drag.current = { x: e.clientX, moved: 0 };
+      tend(TAP_POINTS);
+      window.clearInterval(hold.current);
+      if (step === 'warm')
+        hold.current = window.setInterval(() => {
+          if (stepRef.current === 'warm') tend(HOLD_POINTS);
+          else letGo();
+        }, 180);
+    },
+    move(e: React.PointerEvent<HTMLCanvasElement>) {
+      const d = drag.current;
+      if (!d || phase !== 'care' || stepRef.current !== 'turn') return;
+      const dx = e.clientX - d.x;
+      d.x = e.clientX;
+      d.moved += Math.abs(dx);
+      angle.current = Math.max(-0.45, Math.min(0.45, angle.current + dx * 0.006));
+      if (d.moved > 30) {
+        tend(ROCK_POINTS * Math.floor(d.moved / 30));
+        d.moved %= 30;
+      }
+    },
+  };
+  const sing = (i: number) => {
+    onNote(i);
+    wobble.current = 0.6;
+    if (phase !== 'care' || sung[i]) return;
+    const next = sung.map((s, j) => s || j === i);
+    setSung(next);
+    tendRef.current(next.every(Boolean) ? 100 : 11);
+  };
 
   useEffect(() => {
     const c = ref.current;
@@ -232,7 +307,10 @@ export function HatchScene({
         // the egg (shakes harder when bursting)
         ctx!.save();
         const shake = phase === 'burst' ? Math.sin(t * 60) * 6 * unit * (1 - burst * 0.5) : 0;
-        ctx!.translate(cx + shake, cy - 20 * unit);
+        ctx!.translate(cx + shake, cy + 58 * unit);
+        ctx!.rotate(angle.current);
+        ctx!.translate(0, -78 * unit);
+        if (!drag.current) angle.current *= 0.92;
         const s = unit * 2.6 * (phase === 'burst' ? 1 + burst * 0.15 : 1);
         ctx!.scale(s, s);
         drawEgg(ctx!, sp.id, { t, warmth: phase === 'burst' ? 100 : warmthRef.current, wobble: Math.max(wobble.current, phase === 'burst' ? 0.8 : 0) });
@@ -306,22 +384,39 @@ export function HatchScene({
       <canvas
         ref={ref}
         className="ldi-hatch__canvas"
-        role={phase === 'warm' ? 'button' : 'img'}
-        aria-label={phase === 'warm' ? 'Tap the egg to warm it' : `A baby ${sp.name}`}
-        onPointerDown={() => {
-          if (phase !== 'warm') return;
-          wobble.current = 1;
-          onTap();
+        role={phase === 'care' && step !== 'sing' ? 'button' : 'img'}
+        tabIndex={phase === 'care' && step !== 'sing' ? 0 : undefined}
+        aria-label={phase === 'care' ? STEPS[step].label : `A baby ${sp.name}`}
+        onPointerDown={pointer.down}
+        onPointerMove={pointer.move}
+        onPointerUp={letGo}
+        onPointerCancel={letGo}
+        onKeyDown={(e) => {
+          if (phase !== 'care' || (e.key !== 'Enter' && e.key !== ' ')) return;
+          e.preventDefault();
+          tend(TAP_POINTS);
         }}
       />
-      {phase === 'warm' && (
+      {phase === 'care' && (
         <>
-          <div className="ldi-hatch__top">
-            <h2>Keep the egg warm!</h2>
-            <p>Tap the egg again and again. Something is moving inside...</p>
+          <div className="ldi-hatch__top" aria-live="polite">
+            <h2>{STEPS[step].title}</h2>
+            <p>{STEPS[step].text}</p>
           </div>
+          {step === 'sing' && (
+            <div className="ldi-hatch__notes">
+              <Notes sung={sung} onNote={sing} />
+            </div>
+          )}
           <div className="ldi-hatch__bar">
-            <Bar value={n?.warmth ?? 100} max={100} color="#FF9A2E" label="Warmth" />
+            <ol className="ldi-hatch__steps">
+              {L.HATCH_STEPS.map((s) => (
+                <li key={s.step} className={step === s.step ? 'is-now' : (n?.warmth ?? 100) >= s.to ? 'is-done' : ''}>
+                  {STEPS[s.step].short}
+                </li>
+              ))}
+            </ol>
+            <Bar value={n?.warmth ?? 100} max={100} color="#FF9A2E" label="Nearly hatched" />
           </div>
           <button type="button" className="ldi-round ldi-hatch__close" onClick={onClose} aria-label="Close">
             <Icon name="close" />

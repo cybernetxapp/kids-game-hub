@@ -3,7 +3,7 @@
  * the story is told mostly by the island itself changing.
  */
 
-export type StoryScene = 'arrival' | 'hatch' | 'castle' | 'harbour' | 'emberfall' | 'frostmoon' | 'legend' | 'tip' | 'clear' | 'finale';
+export type StoryScene = 'arrival' | 'hatch' | 'castle' | 'harbour' | 'emberfall' | 'frostmoon' | 'skyhaven' | 'legend' | 'tip' | 'clear' | 'finale';
 
 export interface StoryDef {
   id: string;
@@ -59,6 +59,19 @@ export const STORIES: Record<string, StoryDef> = {
     text: 'Sparkling snow and frozen waterfalls. Ice dragons are hiding somewhere here!',
     scene: 'frostmoon',
   },
+  'arrive-skyhaven': {
+    id: 'arrive-skyhaven',
+    title: 'Skyhaven',
+    text: 'Islands that float on the wind! Their rainbow bridges have lost their colours. Can you light them again?',
+    scene: 'skyhaven',
+  },
+  'legend-skycrown': {
+    id: 'legend-skycrown',
+    title: 'Skycrown has landed!',
+    text: 'The keeper of Skyhaven bows its golden head. Every cloud in the sky turns pink to say thank you.',
+    scene: 'legend',
+    species: 'skycrown',
+  },
   'legend-dawndragon': {
     id: 'legend-dawndragon',
     title: 'The Ancient Dawn Dragon!',
@@ -94,5 +107,7 @@ export const STORIES: Record<string, StoryDef> = {
   'tip-library': { id: 'tip-library', title: 'New: The Library!', text: 'The Dragon Book now shows clues about where to find every dragon.', scene: 'tip', icon: 'book' },
   'tip-sanctuary': { id: 'tip-sanctuary', title: 'New: Play Time!', text: 'Tap the Sanctuary for Dragon Play Time. All your dragons grow a little together.', scene: 'tip', icon: 'heart' },
   'tip-decor': { id: 'tip-decor', title: 'New: Decorate!', text: 'Pick trees, flowers and more from the tray. Drag them around, change colours, and tap Undo anytime.', scene: 'tip', icon: 'brush' },
+  'tip-wish': { id: 'tip-wish', title: 'New: Dragon wishes!', text: 'A thought bubble means a dragon is wishing for something. Tap it to help. There’s no hurry, wishes wait for you.', scene: 'tip', icon: 'heart' },
+  'tip-evening': { id: 'tip-evening', title: 'Evening is here!', text: 'The lanterns are lit and the fireflies are out. Sleepy dragons nap, and night dragons come out to play.', scene: 'tip', icon: 'magic' },
   'tip-cave': { id: 'tip-cave', title: 'A mysterious cave!', text: 'Caves need a dragon of the right element. Who knows what’s hidden inside?', scene: 'tip', icon: 'magic' },
 };
