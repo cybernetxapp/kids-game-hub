@@ -112,9 +112,23 @@ export const mapPiece: Draw = (c, t) => {
   c.stroke();
 };
 
-/** A bouquet of corals that fills the same round bump area as the old coral ball. */
+/** Smooth closed blob through the midpoints of `pts`. */
+const blob = (c: Ctx, pts: number[][]) => {
+  pts.forEach(([x, y], i) => {
+    const n = pts[(i + 1) % pts.length];
+    if (i) c.quadraticCurveTo(x, y, (x + n[0]) / 2, (y + n[1]) / 2);
+    else c.moveTo((x + n[0]) / 2, (y + n[1]) / 2);
+  });
+  const [x, y] = pts[0];
+  c.quadraticCurveTo(x, y, (x + pts[1][0]) / 2, (y + pts[1][1]) / 2);
+  c.closePath();
+};
+
+/** A reef rock with corals growing out of its top: fills the same round bump area as the rock. */
 export const coralGarden: Draw = (c, t) => {
-  oval(c, 0, 0.28, 0.46, 0.15, vgrad(c, 0.15, 0.42, '#8C9DB0', '#56687E'), '#3B4A5E');
+  const line = '#2E3D52';
+  // back of the rock, so the corals have something to stand in
+  shape(c, () => blob(c, [[-0.38, 0.0], [-0.1, -0.1], [0.2, -0.1], [0.4, 0.0], [0.4, 0.2], [-0.4, 0.2]]), '#6F8299', line, 0.022);
   // sea fan
   const twig = (x: number, y: number, a: number, l: number, d: number) => {
     const sway = Math.sin(t * 1.4 + d) * 0.03;
@@ -122,20 +136,31 @@ export const coralGarden: Draw = (c, t) => {
     for (const [w, col] of [[0.034 + d * 0.013, '#A82E66'], [0.016 + d * 0.011, '#FF6FA5']] as const) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(x, y); c.lineTo(ex, ey); c.stroke(); }
     if (d) { twig(ex, ey, a - 0.42, l * 0.76, d - 1); twig(ex, ey, a + 0.42, l * 0.76, d - 1); }
   };
-  twig(-0.12, 0.2, -1.75, 0.2, 3);
+  twig(-0.08, 0.02, -1.75, 0.18, 3);
   // tube sponges
-  for (const [x, hh, w, a, b] of [[0.14, 0.4, 0.075, '#B58CFF', '#7A50D0'], [0.28, 0.3, 0.065, '#C9A6FF', '#8A60DC'], [0.03, 0.26, 0.06, '#C9A6FF', '#8A60DC']] as const) {
-    shape(c, () => { c.moveTo(x - w * 0.8, 0.24); c.lineTo(x - w, 0.24 - hh); c.lineTo(x + w, 0.24 - hh); c.lineTo(x + w * 0.8, 0.24); c.closePath(); }, vgrad(c, 0.24 - hh, 0.24, a, b), '#4E2E96');
-    oval(c, x, 0.24 - hh, w, w * 0.42, '#E4D2FF', '#4E2E96', 0, 0.016);
-    oval(c, x, 0.24 - hh, w * 0.58, w * 0.22, '#4E2E96');
+  for (const [x, hh, w, a, b] of [[0.16, 0.34, 0.07, '#B58CFF', '#7A50D0'], [0.3, 0.24, 0.06, '#C9A6FF', '#8A60DC'], [0.04, 0.2, 0.056, '#C9A6FF', '#8A60DC']] as const) {
+    const base = 0.06;
+    shape(c, () => { c.moveTo(x - w * 0.8, base); c.lineTo(x - w, base - hh); c.lineTo(x + w, base - hh); c.lineTo(x + w * 0.8, base); c.closePath(); }, vgrad(c, base - hh, base, a, b), '#4E2E96');
+    oval(c, x, base - hh, w, w * 0.42, '#E4D2FF', '#4E2E96', 0, 0.016);
+    oval(c, x, base - hh, w * 0.58, w * 0.22, '#4E2E96');
   }
-  // brain coral
-  oval(c, -0.27, 0.16, 0.18, 0.15, vgrad(c, 0.02, 0.3, '#FFD873', '#F09A3A'), '#A65A12');
+  // brain coral, half sunk into the rock
+  oval(c, -0.27, -0.05, 0.16, 0.13, vgrad(c, -0.18, 0.08, '#FFD873', '#F09A3A'), '#A65A12');
   c.strokeStyle = 'rgba(166,90,18,.6)';
   c.lineWidth = 0.015;
-  for (let i = 0; i < 4; i++) { c.beginPath(); for (let k = 0; k <= 12; k++) c.lineTo(-0.4 + k * 0.021, 0.08 + i * 0.055 + Math.sin(k * 1.3 + i * 2) * 0.016); c.stroke(); }
-  // button polyps
-  for (const [x, y] of [[0.3, 0.2], [0.38, 0.24], [0.22, 0.26], [0.06, 0.27], [-0.06, 0.28]]) { oval(c, x, y, 0.048, 0.04, '#5CE0C0', '#1C7F6A', 0, 0.013); oval(c, x, y, 0.018, 0.014, '#FFF6C2'); }
+  for (let i = 0; i < 3; i++) { c.beginPath(); for (let k = 0; k <= 12; k++) c.lineTo(-0.38 + k * 0.019, -0.12 + i * 0.05 + Math.sin(k * 1.3 + i * 2) * 0.014); c.stroke(); }
+  // the rock in front: same look as the rocks you steer round
+  shape(c, () => blob(c, [[-0.46, 0.08], [-0.3, -0.03], [-0.05, 0.03], [0.2, -0.03], [0.42, 0.05], [0.52, 0.27], [0.32, 0.46], [-0.2, 0.47], [-0.52, 0.3]]), vgrad(c, -0.03, 0.47, '#A9BCCB', '#5B7187'), line, 0.022);
+  c.fillStyle = 'rgba(255,255,255,.28)';
+  c.beginPath(); c.moveTo(-0.42, 0.12); c.quadraticCurveTo(-0.28, 0.03, -0.08, 0.08); c.quadraticCurveTo(-0.22, 0.14, -0.3, 0.26); c.quadraticCurveTo(-0.42, 0.22, -0.42, 0.12); c.fill();
+  c.strokeStyle = rgba(line, 0.4);
+  c.lineWidth = 0.015;
+  c.beginPath(); c.moveTo(0.06, 0.16); c.lineTo(0.12, 0.28); c.lineTo(0.06, 0.4); c.moveTo(0.12, 0.28); c.lineTo(0.22, 0.33); c.moveTo(-0.16, 0.32); c.lineTo(-0.04, 0.38); c.stroke();
+  // button polyps and a little starfish on the rock face
+  for (const [x, y] of [[0.3, 0.12], [0.39, 0.17], [0.34, 0.25], [-0.04, 0.12], [0.42, 0.3]]) { oval(c, x, y, 0.044, 0.036, '#5CE0C0', '#1C7F6A', 0, 0.013); oval(c, x, y, 0.017, 0.013, '#FFF6C2'); }
+  c.save(); c.translate(-0.32, 0.34); c.rotate(-0.3);
+  shape(c, () => { for (let i = 0; i < 10; i++) { const a = (i / 10) * TAU - Math.PI / 2; const q = i % 2 ? 0.035 : 0.085; c.lineTo(Math.cos(a) * q, Math.sin(a) * q); } c.closePath(); }, '#FF8A5C', '#A8431C', 0.013);
+  c.restore();
 };
 export interface RockLook {
   hi: string;

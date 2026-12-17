@@ -232,3 +232,19 @@ describe('saves', () => {
     expect(normalizeSave(JSON.parse(JSON.stringify(s)))).toEqual(s);
   });
 });
+
+describe('renamed fish', () => {
+  it('turns an old Sea Bunny into a Pink Anthias everywhere in the save', () => {
+    const s = normalizeSave({
+      fish: { 'sea-bunny': { count: 3, bestValue: 20, bestDepth: 40 } },
+      bestCatch: { id: 'sea-bunny', value: 20 },
+      tank: { fish: ['sea-bunny'], owned: [], shown: [] },
+      wishes: [{ key: 'catch:sea-bunny:3', have: 1 }, { key: 'treasure:any:1', have: 0 }, { key: 'zone:coral:1', have: 0 }],
+    });
+    expect(s.fish['pink-anthias']?.count).toBe(3);
+    expect(s.fish['sea-bunny']).toBeUndefined();
+    expect(s.bestCatch?.id).toBe('pink-anthias');
+    expect(s.tank.fish).toEqual(['pink-anthias']);
+    expect(s.wishes[0].key).toBe('catch:pink-anthias:3');
+  });
+});

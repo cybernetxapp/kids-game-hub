@@ -134,31 +134,6 @@ const cuttlefish: Draw = (c, t) => {
   cheeks(c, p, 0.24, 0.07, 0.026);
 };
 
-const seaBunny: Draw = (c, t) => {
-  const b = Math.sin(t * 3) * 0.02;
-  const line = '#7A6A86';
-  for (let i = 0; i < 7; i++) oval(c, -0.36 + i * 0.12, 0.2 - Math.abs(Math.sin(t * 3 + i)) * 0.015, 0.055, 0.035, '#FFE2EF', line, 0, 0.013);
-  for (const [x, r] of [[0.24, 0.12], [0.33, 0.36]] as const) {
-    c.save();
-    c.translate(x, -0.12 + b);
-    c.rotate(r + Math.sin(t * 2 + x * 9) * 0.08);
-    oval(c, 0, -0.13, 0.055, 0.15, '#FFFFFF', line);
-    oval(c, 0, -0.13, 0.028, 0.1, '#FFB7D2');
-    for (let i = 0; i < 4; i++) oval(c, 0, -0.06 - i * 0.05, 0.03, 0.008, '#5B4A68');
-    c.restore();
-  }
-  shape(c, () => { c.moveTo(0.42, 0.1); c.bezierCurveTo(0.44, -0.1, 0.28, -0.17, 0.12, -0.16); c.bezierCurveTo(-0.05, -0.28, -0.4, -0.24, -0.43, 0.04); c.bezierCurveTo(-0.45, 0.22, 0.38, 0.24, 0.42, 0.1); c.closePath(); }, vgrad(c, -0.24, 0.22, '#FFFFFF', '#FFF7FB', '#FFDCEA'), line);
-  const r = mulberry32(8);
-  for (let i = 0; i < 26; i++) { const x = -0.37 + r() * 0.5, y = -0.17 + r() * 0.3; oval(c, x, y, 0.008, 0.02, i % 4 ? '#5B4A68' : '#F08BB4', undefined, (r() - 0.5) * 0.6); }
-  for (let i = 0; i < 6; i++) oval(c, -0.4 - Math.cos(i - 2.5) * 0.06, -0.15 + i * 0.035, 0.055, 0.024, i % 2 ? '#FFFFFF' : '#FFC6DC', line, -0.7 + i * 0.28 + Math.sin(t * 3 + i) * 0.1, 0.012);
-  const p = pal('#FFFFFF', '#fff', '#fff', '#E56C9C');
-  eye(c, p, 0.28, 0.0, 0.046, 'big', blink(t, 3));
-  eye(c, p, 0.385, 0.0, 0.038, 'big', blink(t, 3));
-  oval(c, 0.35, 0.056, 0.014, 0.01, '#F08BB4');
-  mouth(c, 0.35, 0.064, 0.022, line);
-  cheeks(c, p, 0.24, 0.07, 0.034);
-};
-
 const yetiCrab: Draw = (c, t) => {
   const line = '#5E6E86';
   const p = pal('#F4F7FC', '#fff', '#DCE6F5', '#59B9E8');
@@ -323,7 +298,6 @@ const SEA_LIFE: Record<string, Draw> = {
     nautilus(c, t);
   },
   cuttlefish,
-  'sea-bunny': seaBunny,
   'yeti-crab': yetiCrab,
   narwhal,
   clockwork,

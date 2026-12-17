@@ -127,6 +127,11 @@ const num = (v: unknown, min: number, max: number, fallback = 0) =>
   typeof v === 'number' && Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : fallback;
 const int = (v: unknown, max = 1e12) => Math.floor(num(v, 0, max));
 
+/** Fish that were swapped for a new one: old saves keep the catch under the new name. */
+const RENAMED: Record<string, string> = { 'sea-bunny': 'pink-anthias' };
+const renamed = (id: string) => RENAMED[id] ?? id;
+const renameWish = (key: string) => key.replace(/^(catch:)([^:]+)/, (_, a: string, id: string) => a + renamed(id));
+
 /** Reads saved data defensively: anything missing or malformed falls back to defaults. */
 export function normalizeSave(raw: unknown): DeepSeaSave {
   const save = defaultSave();
@@ -157,7 +162,8 @@ export function normalizeSave(raw: unknown): DeepSeaSave {
     }
   }
   if (r.fish && typeof r.fish === 'object') {
-    for (const [id, rec] of Object.entries(r.fish as Record<string, unknown>)) {
+    for (const [old, rec] of Object.entries(r.fish as Record<string, unknown>)) {
+      const id = renamed(old);
       if (!FISH_BY_ID.has(id) || !rec || typeof rec !== 'object') continue;
       const f = rec as Partial<FishRecord>;
       const count = int(f.count, 1e9);
@@ -169,25 +175,26 @@ export function normalizeSave(raw: unknown): DeepSeaSave {
   if (typeof r.lastDive === 'string' && r.lastDive.length < 80) save.lastDive = r.lastDive;
   if (r.bestCatch && typeof r.bestCatch === 'object') {
     const b = r.bestCatch as { id?: unknown; value?: unknown };
-    if (typeof b.id === 'string' && FISH_BY_ID.has(b.id)) save.bestCatch = { id: b.id, value: int(b.value) };
+    if (typeof b.id === 'string' && FISH_BY_ID.has(renamed(b.id))) save.bestCatch = { id: renamed(b.id), value: int(b.value) };
   }
   save.mapPieces = int(r.mapPieces, MAX_PIECES);
   save.mapDry = int(r.mapDry, 99);
   save.pearls = int(r.pearls, 1e6);
   save.pearlsFound = Math.max(int(r.pearlsFound, 1e6), save.pearls);
-  if (typeof r.clue === 'string' && FISH_BY_ID.has(r.clue) && !save.fish[r.clue]) save.clue = r.clue;
+  if (typeof r.clue === 'string' && FISH_BY_ID.has(renamed(r.clue)) && !save.fish[renamed(r.clue)]) save.clue = renamed(r.clue);
   if (placesOpen(save.mapPieces).some((p) => p.id === r.place)) save.place = r.place as PlaceId;
   save.wishesDone = int(r.wishesDone, 1e9);
   if (Array.isArray(r.wishes)) {
-    const good = (r.wishes as unknown[]).filter(
-      (w): w is WishState => !!w && typeof w === 'object' && typeof (w as WishState).key === 'string' && !!describeWish((w as WishState).key),
-    );
+    const good = (r.wishes as unknown[])
+      .filter((w): w is WishState => !!w && typeof w === 'object' && typeof (w as WishState).key === 'string')
+      .map((w) => ({ ...w, key: renameWish(w.key) }))
+      .filter((w) => !!describeWish(w.key));
     if (good.length === 3) save.wishes = good.map((w) => ({ key: w.key, have: Math.min(describeWish(w.key)!.goal - 1, int(w.have, 99)) }));
   }
   if (r.tank && typeof r.tank === 'object') {
     const q = r.tank as Record<string, unknown>;
     const ids = (v: unknown) => [...new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])];
-    save.tank.fish = ids(q.fish).filter((id) => save.fish[id]).slice(0, TANK_SIZE);
+    save.tank.fish = [...new Set(ids(q.fish).map(renamed))].filter((id) => save.fish[id]).slice(0, TANK_SIZE);
     save.tank.owned = TANK_ITEMS.map((i) => i.id).filter((id) => id === 'tank-weed' || ids(q.owned).includes(id));
     if (Array.isArray(q.shown)) save.tank.shown = save.tank.owned.filter((id) => ids(q.shown).includes(id));
   }

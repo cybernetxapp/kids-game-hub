@@ -31,7 +31,7 @@ export const COLOURS: Readonly<Record<FishColour, readonly string[]>> = {
   green: ['parrotfish', 'moray-eel', 'sea-turtle', 'kelp-bass', 'kelp-king'],
   blue: ['blue-tang', 'sunny-sardine', 'rainbow-wrasse', 'lanternfish', 'comet-squid', 'glass-fish', 'icicle-smelt', 'frostfin', 'hammerhead', 'mosaic-fish'],
   purple: ['angelfish', 'moon-jelly', 'cuttlefish', 'crystal-fish', 'tiny-kraken', 'anglerfish'],
-  pink: ['snailfish', 'dumbo-octopus', 'prism-ray', 'starhorn', 'sea-bunny'],
+  pink: ['snailfish', 'dumbo-octopus', 'prism-ray', 'starhorn', 'pink-anthias'],
 };
 
 const aOr = (name: string) => (/^([aeio]|un)/i.test(name) ? `an ${name}` : `a ${name}`);
