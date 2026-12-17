@@ -7,7 +7,7 @@ import { ROD_TIP_OFFSET, drawBoat, type BoatLook } from './boat';
 import { hsl, hslHex, mix, rgba, shade } from './color';
 import { drawFishAt, isUpright } from './fishArt';
 import type { Particles } from './particles';
-import { citySky, fallenColumn, frozenSky, iceberg, icicles, lamp, ruin, snowLedge, tower, urn } from './placeArt';
+import { auroraWater, book, bookshelf, citySky, coinPile, fallenColumn, frostHeart, frostStar, frozenSky, gear, gears, iceberg, icePillar, icicles, lamp, ruin, snowLedge, stall, throne, tower, urn } from './placeArt';
 import { bottle, chest, clam, coralGarden, mapPiece, rock } from './props';
 
 type Ctx = CanvasRenderingContext2D;
@@ -168,6 +168,7 @@ export class Renderer {
     this.drawWater(top, bottom);
     if (top < 0) this.drawSky(f.t);
     this.drawFar(top, bottom, f.t);
+    this.drawAurora(top, bottom, f.t);
     this.drawLightRays(top, bottom, f.t);
     this.drawWalls(top, bottom, f.t);
     this.drawDecor(top, bottom, f.t);
@@ -215,6 +216,8 @@ export class Renderer {
     ctx.globalCompositeOperation = 'lighter';
     for (const fish of glowFish) this.drawFishGlow(fish, f.t, darkness);
     if (dive.hooked && f.landedAge < 0) this.drawFishGlow(dive.hooked, f.t, darkness);
+    const floorGlow = bottom > this.world.bottomU - 3 && this.world.id !== 'ocean';
+    if (floorGlow) this.drawFloorGlow(f.t, darkness);
     if (darkness > 0.05 && dive.mode !== 'ready') {
       // the hook's little lantern
       this.halo(hx, hy - 0.5 * s, 1.6 * s, '#FFE6A8', 0.35 * darkness);
@@ -224,6 +227,7 @@ export class Renderer {
     if (darkness > 0.15) {
       ctx.globalAlpha = Math.min(0.9, darkness * 1.3);
       for (const fish of glowFish) if (fish.def.art.glow) this.drawOneFish(fish, f.t, true);
+      if (floorGlow) this.drawFloorPiece(f.t);
       ctx.globalAlpha = 1;
     }
     this.drawParticles(f.particles, true);
@@ -617,6 +621,37 @@ export class Renderer {
       case 'urn':
         this.prop((c) => urn(c, t), x + dir * 0.3 * k, y, k * 1.1, dir);
         break;
+      case 'icePillar':
+        this.halo(x + dir * 0.3 * k, y - 1.2 * k, 1.2 * k, '#7FE0FF', 0.25);
+        this.prop((c) => icePillar(c, t), x + dir * 0.3 * k, y, k * 0.95);
+        break;
+      case 'frostStar':
+        this.halo(x + dir * 0.3 * k, y - 0.6 * k, 0.8 * k, '#BFF2FF', 0.4 + 0.15 * Math.sin(t * 2 + d.seed));
+        this.prop((c) => frostStar(c, t + (d.seed % 5)), x + dir * 0.3 * k, y, k);
+        break;
+      case 'stall':
+        this.prop((c) => stall(c, t + (d.seed % 3)), x + dir * 0.45 * k, y, k * 0.95, dir);
+        break;
+      case 'bookshelf':
+        this.prop((c) => bookshelf(c, t, d.seed), x + dir * 0.35 * k, y, k * 0.95, dir);
+        break;
+      case 'books':
+        for (let i = 0; i < 3; i++) {
+          const bob = Math.sin(t * 1.1 + i * 2 + d.seed) * 0.12;
+          this.prop((c) => book(c, t * (0.8 + i * 0.2) + i), x + dir * (0.4 + i * 0.45) * k, y - (0.6 + i * 0.55 + bob) * k, k * 0.75, 1, Math.sin(t * 0.6 + i) * 0.15);
+        }
+        break;
+      case 'coins':
+        this.halo(x + dir * 0.3 * k, y - 0.3 * k, 1 * k, '#FFD15C', 0.3);
+        this.prop((c) => coinPile(c, t, d.seed), x + dir * 0.3 * k, y, k);
+        break;
+      case 'gears':
+        this.prop((c) => gears(c, t * (d.seed % 2 ? 1 : -1)), x + dir * 0.3 * k, y, k, dir);
+        break;
+      case 'throne':
+        this.halo(x + dir * 0.35 * k, y - 1 * k, 1.2 * k, '#FFE28A', 0.3);
+        this.prop((c) => throne(c, t), x + dir * 0.35 * k, y, k * 0.85);
+        break;
       case 'lamp':
         this.halo(x + dir * 0.35 * k, y - 1.15 * k, 1.1 * k, '#FFD27A', 0.45 + 0.1 * Math.sin(t * 2.3 + d.seed));
         this.prop((c) => lamp(c, t + (d.seed % 7)), x + dir * 0.35 * k, y, k);
@@ -782,6 +817,18 @@ export class Renderer {
     }
   }
 
+  /** Frozen Bay: northern lights glow in the water of Aurora Waters, and faintly below. */
+  private drawAurora(top: number, bottom: number, t: number) {
+    if (this.world.id !== 'frozen') return;
+    const w = this.world;
+    const strength = (u: number) => {
+      const id = w.zones[w.zoneIndexAtUnits(Math.max(0, u))].id;
+      return id === 'aurora' ? 1 : id === 'midnightice' ? 0.35 : 0;
+    };
+    const a = (strength(top) + strength((top + bottom) / 2) * 2 + strength(bottom)) / 4;
+    if (a > 0.01) auroraWater(this.ctx, this.w, this.h, t, a);
+  }
+
   private drawFloor(t: number) {
     const ctx = this.ctx;
     const y = this.sy(this.world.bottomU);
@@ -801,6 +848,36 @@ export class Renderer {
       const c = (place === 'frozen' ? ['#FFFFFF', '#BFF2FF'] : place === 'city' ? ['#FFE28A', '#FFC25C'] : ['#FF8A5C', '#5CFFE1', '#E07BFF', '#FFD15C'])[i % (place === 'ocean' ? 4 : 2)];
       this.halo(this.sx(x), py - 0.2 * this.scale, 0.8 * this.scale, c, 0.35 + 0.2 * Math.sin(t * 2 + i));
     }
+    this.drawFloorPiece(t);
+  }
+
+  /** The big centrepiece on the floor of Frozen Bay (the Frost Heart) and the Sunken City (the Clockwork Core). */
+  private drawFloorPiece(t: number) {
+    const s = this.scale;
+    const y = this.sy(this.world.bottomU);
+    const mid = this.sx(WORLD_W / 2);
+    if (this.world.id === 'frozen') {
+      this.prop((c) => frostHeart(c, t), mid, y - 1.3 * s, 2.4 * s);
+    } else if (this.world.id === 'city') {
+      const ctx = this.ctx;
+      ctx.save();
+      ctx.translate(mid, y);
+      ctx.scale(s, s);
+      gear(ctx, -2.6, -0.4, 1.6, 12, t * 0.25, '#B8733A');
+      gear(ctx, 0, -1.2, 1.25, 10, -t * 0.32 + 0.15, '#C9A04A');
+      gear(ctx, 2.3, -0.3, 1.1, 9, t * 0.36, '#9C6A3A');
+      ctx.restore();
+    }
+  }
+
+  /** Its glow, drawn in the glow layer so it shines through the dark. */
+  private drawFloorGlow(t: number, darkness: number) {
+    const s = this.scale;
+    const y = this.sy(this.world.bottomU);
+    const mid = this.sx(WORLD_W / 2);
+    const a = 0.35 + darkness * 0.6;
+    if (this.world.id === 'frozen') this.halo(mid, y - 1.3 * s, 5.5 * s, '#9FE4FF', a + 0.1 * Math.sin(t * 1.5));
+    else this.halo(mid, y - 0.9 * s, 5 * s, '#FFC86A', a * 0.8 + 0.08 * Math.sin(t * 2));
   }
 
   /** Draws something made in "about 1 unit wide" space at a pixel position and size. */

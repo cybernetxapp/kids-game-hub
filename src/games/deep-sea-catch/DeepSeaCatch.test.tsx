@@ -3,6 +3,7 @@ import { createMockSdk, validateGameDefinition } from '@game-sdk';
 import { DeepSeaCatch } from './DeepSeaCatch';
 import config from './game.config';
 import { FISH } from './data/fish';
+import { residents } from './data/places';
 import { defaultSave, type DeepSeaSave } from './progress/save';
 
 const folderName = import.meta.url.split('?')[0].split('/').slice(-2, -1)[0];
@@ -97,7 +98,12 @@ describe('Deep Sea Catch', () => {
     fireEvent.click(screen.getByRole('button', { name: /Fish Book/ }));
     expect(screen.getByText(/discovered/).textContent).toContain(`1 / ${FISH.length}`);
     expect(screen.getByText('Clownfish')).toBeInTheDocument();
-    expect(screen.getAllByText('???').length).toBe(FISH.length - 1);
+    // one place at a time: the Open Ocean first
+    const ocean = residents('ocean').length;
+    expect(screen.getAllByText('???').length).toBe(ocean - 1);
+    fireEvent.click(screen.getByRole('button', { name: /Frozen Bay/ }));
+    expect(screen.getAllByText('???').length).toBe(residents('frozen').length);
+    fireEvent.click(screen.getByRole('button', { name: /Open Ocean/ }));
     fireEvent.click(screen.getByText('Clownfish'));
     expect(screen.getByText(/anemones/)).toBeInTheDocument();
   });

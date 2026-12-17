@@ -744,6 +744,17 @@
 .deep-sea-catch .dsc-tabs::-webkit-scrollbar {
   display: none;
 }
+.deep-sea-catch .dsc-tabs--places {
+  padding-bottom: 2px;
+}
+.deep-sea-catch .dsc-tabs--places .dsc-tab {
+  min-height: 40px;
+  background: rgba(0, 0, 0, 0.18);
+}
+.deep-sea-catch .dsc-tabs--places .dsc-tab.is-on {
+  background: var(--dsc-gold, #ffd15c);
+  color: var(--dsc-ink);
+}
 .deep-sea-catch .dsc-tabs__label {
   flex: none;
   font-size: 0.75rem;

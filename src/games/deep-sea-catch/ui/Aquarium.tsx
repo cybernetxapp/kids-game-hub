@@ -18,7 +18,7 @@ import { CheckIcon, CloseIcon, CoinIcon, PearlIcon } from './icons';
 
 const TRICK = 1.1;
 /** These like to sit on the sand. */
-const FLOOR = new Set(['yeti-crab', 'marble-goby', 'whiskered-rockfish']);
+const FLOOR = new Set(['yeti-crab', 'teapot-crab', 'walrus', 'snow-flounder', 'cobble-ray', 'marble-goby', 'whiskered-rockfish']);
 
 interface Spot {
   x: number;

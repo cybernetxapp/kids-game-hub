@@ -1,9 +1,11 @@
 import { useId } from 'react';
 import type { ItemDef } from '../data/equipment';
+import { PlaceGearArt } from './PlaceGearArt';
 
 /** Original illustrated artwork for every shop item, drawn as SVG from the item's data. */
 export function ItemArt({ item, size = 72 }: { item: ItemDef; size?: number }) {
   const gid = useId().replace(/:/g, '');
+  if (item.place && item.place !== 'ocean') return <PlaceGearArt item={item} size={size} />;
   const c = item.color;
   const c2 = item.color2 ?? '#FFFFFF';
   return (

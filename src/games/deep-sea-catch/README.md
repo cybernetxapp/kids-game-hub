@@ -4,7 +4,8 @@ An underwater fishing adventure for Kids Game Hub. Captain Pip the otter drops a
 boat; the child steers the hook down through seven ocean zones, from the Sunny Shallows to the Deep
 Trench at 10,000 m, and chooses which fish to hook. Deeper fish are rarer and worth more Shell Coins,
 which buy longer lines (to reach new zones), stronger rods, sinkers, hooks, bait, gadgets and
-cosmetics. A fish book collects all 67 species.
+cosmetics. Map pieces open two more places, Frozen Bay and the Sunken City, each with seven zones
+of its own fish and its own shop. A fish book collects all 143 species.
 
 Everything is original and generated in code: the fish, boat, scenery and item art are drawn with
 Canvas 2D or SVG, and the music and sound effects come from a Web Audio synthesizer. There are no
@@ -26,8 +27,13 @@ catch range, makes fish more curious and removes about half of the obstacles.
 ## Places, treasure, wishes and the aquarium
 
 - **Places** (`data/places.ts`): the Open Ocean, Frozen Bay and the Sunken City. Each is a `World`
-  (its own zones, depths, scenery and music) with its own fish plus some visitors from the ocean.
-  Every 4 map pieces open the next one. Pieces get likelier with each dive that doesn't have one,
+  of seven zones down to 10,000 m (its own scenery, music and fish: 57 in the ocean, 42 in Frozen
+  Bay, 44 in the Sunken City). Every 4 map pieces open the next one.
+- **Gear for each place** (`data/equipment.ts`): each place has its own themed rods, lines, sinkers,
+  hooks and bait (icy gear in Frozen Bay, old-city gear in the Sunken City), with the same stats as
+  the ocean's but prices ×1.25 and ×1.5. The save keeps the ocean's gear in `equipped` and the others
+  in `placeGear`; `gearOf(save, place)` gives what's in use. Gadgets and cosmetics are shared. Saves
+  from before 1.2 get, in each place, the line that reaches the zones they had already visited. Pieces get likelier with each dive that doesn't have one,
   and drift towards a nearby hook.
 - **Treasure** is picked up by steering into it on the way down: chests (coins), clams (a pearl, while
   open), bottles (a clue: that fish then turns up more often until it's caught) and map pieces. It has
@@ -97,9 +103,10 @@ before taking coins. Spending never changes lifetime coins, best depth or the fi
 `engine/balance.test.ts` plays whole campaigns with an autopilot. Today it buys the Strong Line within
 3 dives and the deepest line after about 40–50 dives. Frozen Bay opens after about 15 and the Sunken
 City after about 40, with most of the fish book
-still left to fill. Easy Mode gets there too.
+still left to fill. Easy Mode gets there too. Starting a place from scratch, its own deepest line
+takes about 50–60 dives.
 
 ## Developer helpers (dev server only)
 
 In the browser console: `__deepSea.bot(true)` lets the autopilot steer and hook, and
-`__deepSea.engine.debugDive` is the live dive.
+`__deepSea.engine.debugDive` is the live dive, and `__deepSea.give({ coins: 50000, mapPieces: 8 })` changes the save.

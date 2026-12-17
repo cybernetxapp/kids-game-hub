@@ -1,4 +1,5 @@
-import { FISH } from '../data/fish';
+import { itemsFor } from '../data/equipment';
+import { residents } from '../data/places';
 import { simulateCampaign } from './sim';
 
 /**
@@ -38,8 +39,9 @@ describe('progression balance', () => {
   it('discovers plenty of species along the way, leaving more to collect afterwards', () => {
     for (const r of runs) {
       const found = Object.keys(r.save.fish).length;
-      expect(found).toBeGreaterThanOrEqual(Math.round(FISH.length * 0.16));
-      expect(found).toBeLessThan(FISH.length);
+      const ocean = residents('ocean').length;
+      expect(found).toBeGreaterThanOrEqual(Math.round(ocean * 0.2));
+      expect(found).toBeLessThan(ocean);
     }
   });
 
@@ -56,5 +58,25 @@ describe('progression balance', () => {
     const easy = simulateCampaign(9, 260, true);
     expect(easy.save.owned['line-trench']).toBe(1);
     expect(easy.dives).toBeLessThanOrEqual(180);
+  });
+
+  it('gives Frozen Bay and the Sunken City their own steady climb to the bottom', () => {
+    for (const place of ['frozen', 'city'] as const) {
+      const lines = itemsFor('line', place).slice(1).map((l) => l.id);
+      for (const seed of [4, 5]) {
+        const r = simulateCampaign(seed, 260, false, place);
+        // eslint-disable-next-line no-console
+        console.info(`[balance:${place}] lines bought at dive: ${JSON.stringify(r.lineAt)}; ${r.dives} dives, ${Object.keys(r.save.fish).length} species`);
+        expect(r.save.owned[lines.at(-1)!], `${place} never reached the bottom`).toBe(1);
+        expect(r.dives).toBeLessThanOrEqual(170);
+        let prev = 0;
+        for (const id of lines) {
+          expect(r.lineAt[id] - prev, `${id} after ${prev}`).toBeGreaterThanOrEqual(1);
+          expect(r.lineAt[id] - prev, `${id} after ${prev}`).toBeLessThanOrEqual(45);
+          prev = r.lineAt[id];
+        }
+        expect(Object.keys(r.save.fish).every((id) => residents(place).some((x) => x.def.id === id))).toBe(true);
+      }
+    }
   });
 });

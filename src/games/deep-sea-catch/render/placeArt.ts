@@ -274,3 +274,172 @@ export const snowLedge = (c: Ctx, _t: number, snowman = false): void => {
   shape(c, () => c.roundRect(-0.125, -0.385, 0.25, 0.06, 0.03), '#E0475B');
   shape(c, () => c.roundRect(0.05, -0.36, 0.06, 0.14, 0.02), shade('#E0475B', -0.15));
 };
+
+// ---------------------------------------------------------------------------- deeper zones
+// Ledge props for the new zones. Each stands on y = 0 and grows upwards, about 1 unit wide.
+
+const LW = 0.025;
+
+/** Glacier Roots: a tall column of blue ice. */
+export const icePillar: Draw = (c) => {
+  const hh = 2.4;
+  const wd = 0.36;
+  shape(c, () => { c.moveTo(-wd, 0); c.lineTo(-wd * 0.72, -hh); c.lineTo(wd * 0.78, -hh); c.lineTo(wd, 0); c.closePath(); }, vgrad(c, -hh, 0, '#9FEAFF', '#3F8FD0', '#1E4F8F'), '#123F78', LW);
+  c.fillStyle = 'rgba(255,255,255,.28)';
+  c.beginPath(); c.moveTo(-wd * 0.6, 0); c.lineTo(-wd * 0.45, -hh); c.lineTo(-wd * 0.1, -hh); c.lineTo(-wd * 0.2, 0); c.fill();
+  c.strokeStyle = 'rgba(190,240,255,.5)';
+  c.lineWidth = 0.018;
+  for (let i = 1; i < 6; i++) { c.beginPath(); c.moveTo(-wd * 0.9, (-hh * i) / 6); c.lineTo(wd * 0.9, (-hh * i) / 6 + 0.05); c.stroke(); }
+  oval(c, 0, -hh, wd * 0.8, 0.07, '#F2FAFF', '#7FB8E8', 0, 0.016);
+};
+
+/** Aurora Waters and the Frost Heart: a little glowing snowflake crystal on a stalk of ice. */
+export const frostStar: Draw = (c, t) => {
+  shape(c, () => { c.moveTo(-0.06, 0); c.lineTo(-0.025, -0.42); c.lineTo(0.025, -0.42); c.lineTo(0.06, 0); c.closePath(); }, vgrad(c, -0.42, 0, '#E6F7FF', '#7FC6EE'), '#4C93BE', 0.016);
+  c.save();
+  c.translate(0, -0.62);
+  c.rotate(t * 0.3);
+  const r = 0.24;
+  for (let i = 0; i < 6; i++) {
+    c.save();
+    c.rotate((i / 6) * TAU);
+    shape(c, () => { c.moveTo(0, -0.025); c.lineTo(r, -0.02); c.lineTo(r * 1.1, 0); c.lineTo(r, 0.02); c.lineTo(0, 0.025); c.closePath(); }, '#F2FAFF', '#7FB8E8', 0.012);
+    c.strokeStyle = '#F2FAFF';
+    c.lineWidth = 0.024;
+    c.beginPath(); c.moveTo(r * 0.55, 0); c.lineTo(r * 0.8, -0.07); c.moveTo(r * 0.55, 0); c.lineTo(r * 0.8, 0.07); c.stroke();
+    c.restore();
+  }
+  oval(c, 0, 0, 0.06, 0.06, '#FFFFFF', '#7FB8E8', 0, 0.012);
+  c.restore();
+};
+
+/** Market Square: a stall with a stripy awning, pots and fruit. */
+export const stall: Draw = (c, t) => {
+  const w = 1.3;
+  const h = 1.05;
+  c.fillStyle = '#7A4A2A';
+  c.fillRect(-w / 2, -h, 0.07, h);
+  c.fillRect(w / 2 - 0.07, -h, 0.07, h);
+  shape(c, () => c.roundRect(-w / 2 - 0.04, -0.42, w + 0.08, 0.15, 0.03), '#A86B3C', '#5E3A1E', LW);
+  const n = 6;
+  const sw = (w + 0.16) / n;
+  for (let i = 0; i < n; i++) {
+    const x0 = -w / 2 - 0.08 + i * sw;
+    const wave = Math.sin(t * 1.5 + i) * 0.02;
+    shape(c, () => { c.moveTo(x0, -h - 0.22); c.lineTo(x0 + sw, -h - 0.22); c.lineTo(x0 + sw, -h + 0.08 + wave); c.quadraticCurveTo(x0 + sw / 2, -h + 0.18 + wave, x0, -h + 0.08 + wave); c.closePath(); }, i % 2 ? '#FFF3D0' : '#E0533F', '#7A2A20', 0.016);
+  }
+  c.save(); c.translate(-0.4, -0.42); c.scale(0.4, 0.4); urn(c, t); c.restore();
+  oval(c, 0, -0.52, 0.13, 0.11, '#3FA2C8', '#1E5A70', 0, 0.016);
+  oval(c, -0.04, -0.56, 0.035, 0.02, 'rgba(255,255,255,.5)');
+  for (const [x, col] of [[0.3, '#FFB04D'], [0.42, '#E0533F'], [0.36, '#8FB85A']] as const) oval(c, x, -0.48 - (x === 0.36 ? 0.08 : 0), 0.065, 0.06, col, shade(col, -0.45), 0, 0.012);
+};
+
+/** The Great Library: a tall shelf of coloured books. */
+export const bookshelf = (c: Ctx, _t: number, seed = 1): void => {
+  const w = 0.95;
+  const h = 1.7;
+  shape(c, () => c.rect(-w / 2, -h, w, h), vgrad(c, -h, 0, '#8C5A36', '#5E3A1E'), '#3A2210', LW);
+  const r = mulberry32(seed);
+  for (let row = 0; row < 4; row++) {
+    const y = -h + 0.07 + row * (h / 4);
+    c.fillStyle = '#3A2210';
+    c.fillRect(-w / 2, y + h / 4 - 0.12, w, 0.05);
+    let bx = -w / 2 + 0.06;
+    while (bx < w / 2 - 0.12) {
+      const bw = 0.06 + r() * 0.05;
+      const bh = h / 4 - (0.18 + r() * 0.09);
+      const col = ['#E0533F', '#3F6AB8', '#3CCB73', '#FFD15C', '#B067FF', '#FF8AB0'][Math.floor(r() * 6)];
+      if (r() > 0.12) shape(c, () => c.rect(bx, y + h / 4 - 0.12 - bh, bw, bh), col, shade(col, -0.5), 0.01);
+      bx += bw + 0.012;
+    }
+  }
+};
+
+/** An open book drifting through the water, pages flapping. */
+export const book: Draw = (c, t) => {
+  const f = Math.sin(t * 2) * 0.35;
+  for (const s of [-1, 1]) shape(c, () => { c.moveTo(0, 0); c.lineTo(s * 0.32, -0.09 - f * s * 0.07); c.lineTo(s * 0.32, 0.13); c.lineTo(0, 0.17); c.closePath(); }, '#FFFBF0', '#8C7A60', 0.014);
+  c.strokeStyle = 'rgba(140,122,96,.5)';
+  c.lineWidth = 0.01;
+  for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { c.beginPath(); c.moveTo(s * 0.06, 0.015 + i * 0.045); c.lineTo(s * 0.26, -0.02 + i * 0.045); c.stroke(); }
+};
+
+/** Royal Vaults: a heap of gold coins and gems. */
+export const coinPile = (c: Ctx, t: number, seed = 1): void => {
+  shape(c, () => { c.moveTo(-0.8, 0); c.quadraticCurveTo(-0.35, -0.62, 0, -0.65); c.quadraticCurveTo(0.4, -0.62, 0.8, 0); c.closePath(); }, vgrad(c, -0.65, 0, '#FFE28A', '#F7B733', '#C98A1F'), '#8C5A10', LW);
+  const r = mulberry32(seed);
+  for (let i = 0; i < 16; i++) {
+    const a = r() * 2 - 1;
+    oval(c, a * 0.68, -0.58 * (1 - a * a) * r(), 0.07, 0.03, '#FFD15C', '#A8700F', 0, 0.01);
+  }
+  for (const [dx, dy, col] of [[-0.3, -0.28, '#E0333F'], [0.18, -0.44, '#3CCB73'], [0.42, -0.2, '#3F8FFF']] as const) {
+    c.save(); c.translate(dx, dy); c.rotate(0.6);
+    shape(c, () => c.rect(-0.055, -0.055, 0.11, 0.11), col, shade(col, -0.5), 0.012);
+    c.restore();
+    spark(c, dx, dy - 0.09, 0.07 * Math.max(0, Math.sin(t * 2 + dx * 5)));
+  }
+};
+
+/** A brass gear centred on (x, y), radius r, n teeth, turned by a. */
+export function gear(c: Ctx, x: number, y: number, r: number, n: number, a: number, col: string): void {
+  shape(c, () => {
+    for (let i = 0; i < n * 2; i++) {
+      const a0 = a + (i / (n * 2)) * TAU;
+      const a1 = a + ((i + 1) / (n * 2)) * TAU;
+      const rr = i % 2 ? r * 0.84 : r;
+      c.lineTo(x + Math.cos(a0) * rr, y + Math.sin(a0) * rr);
+      c.lineTo(x + Math.cos(a1) * rr, y + Math.sin(a1) * rr);
+    }
+    c.closePath();
+  }, vgrad(c, y - r, y + r, shade(col, 0.25), col, shade(col, -0.25)), shade(col, -0.55), r * 0.04);
+  oval(c, x, y, r * 0.55, r * 0.55, shade(col, -0.2), shade(col, -0.55), 0, r * 0.03);
+  for (let i = 0; i < 4; i++) { const q = a + (i / 4) * TAU + 0.4; oval(c, x + Math.cos(q) * r * 0.32, y + Math.sin(q) * r * 0.32, r * 0.1, r * 0.1, shade(col, -0.45)); }
+  oval(c, x, y, r * 0.14, r * 0.14, '#FFE28A', shade(col, -0.55), 0, r * 0.03);
+}
+
+/** The Clockwork Core: two gears turning together on a ledge. */
+export const gears: Draw = (c, t) => {
+  gear(c, 0, -0.5, 0.5, 10, t * 0.4, '#B8733A');
+  gear(c, 0.62, -0.95, 0.3, 7, -t * 0.67 + 0.2, '#C9A04A');
+};
+
+/** The Lost Palace: a golden throne. */
+export const throne: Draw = (c) => {
+  const g = vgrad(c, -1.7, 0, '#FFE28A', '#F7B733', '#C98A1F');
+  shape(c, () => { c.moveTo(-0.42, 0); c.lineTo(-0.42, -1.4); c.quadraticCurveTo(0, -1.85, 0.42, -1.4); c.lineTo(0.42, 0); c.closePath(); }, g, '#8C5A10', LW);
+  shape(c, () => c.roundRect(-0.3, -1.27, 0.6, 0.66, 0.05), '#C9333F', '#7A1A20', 0.018);
+  shape(c, () => c.roundRect(-0.56, -0.66, 1.12, 0.22, 0.04), g, '#8C5A10', LW);
+  oval(c, 0, -1.5, 0.09, 0.09, '#3F8FFF', '#1E3A66', 0, 0.016);
+};
+
+/** Northern lights in the water, across the whole screen. `a` 0..1 is how strong. */
+export function auroraWater(c: Ctx, w: number, h: number, t: number, a: number): void {
+  for (const [col, y0, k] of [['#7CFFB2', 0.14, 0], ['#C79BFF', 0.3, 2], ['#7FE0FF', 0.46, 4]] as const) {
+    const g = c.createLinearGradient(0, h * (y0 - 0.12), 0, h * (y0 + 0.16));
+    g.addColorStop(0, rgba(col, 0));
+    g.addColorStop(0.5, rgba(col, 0.28 * a));
+    g.addColorStop(1, rgba(col, 0));
+    c.fillStyle = g;
+    c.beginPath();
+    for (let x = 0; x <= w + 16; x += 16) c.lineTo(x, h * y0 + Math.sin(x * 0.01 + t * 0.5 + k) * h * 0.05 - h * 0.08);
+    for (let x = w + 16; x >= -16; x -= 16) c.lineTo(x, h * y0 + Math.sin(x * 0.01 + t * 0.5 + k + 0.6) * h * 0.05 + h * 0.08);
+    c.fill();
+  }
+}
+
+/** The Frost Heart: the giant glowing snowflake on the floor of Frozen Bay. Radius about 1. */
+export const frostHeart: Draw = (c, t) => {
+  c.save();
+  c.rotate(t * 0.12);
+  for (let i = 0; i < 6; i++) {
+    c.save();
+    c.rotate((i / 6) * TAU);
+    shape(c, () => { c.moveTo(0, -0.08); c.lineTo(1, -0.06); c.lineTo(1.08, 0); c.lineTo(1, 0.06); c.lineTo(0, 0.08); c.closePath(); }, vgrad(c, -0.1, 0.1, '#FFFFFF', '#CDEBFA'), '#7FB8E8', 0.02);
+    c.strokeStyle = '#F2FAFF';
+    c.lineWidth = 0.07;
+    for (const k of [0.45, 0.72]) { c.beginPath(); c.moveTo(k, 0); c.lineTo(k + 0.2, -0.2); c.moveTo(k, 0); c.lineTo(k + 0.2, 0.2); c.stroke(); }
+    c.restore();
+  }
+  oval(c, 0, 0, 0.28, 0.28, '#FFFFFF', '#7FB8E8', 0, 0.02);
+  c.restore();
+};

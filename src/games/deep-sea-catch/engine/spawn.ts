@@ -1,7 +1,7 @@
 import type { FishDef } from '../data/fish';
-import { residents, type Resident } from '../data/places';
+import { placeById, residents, type Resident } from '../data/places';
 import { RARITY } from '../data/rarity';
-import { OCEAN, type PlaceId } from '../data/zones';
+import type { PlaceId } from '../data/zones';
 import type { Loadout } from './loadout';
 import { weightedPick } from './rng';
 
@@ -14,13 +14,13 @@ export const speciesAt = (depth: number, place: PlaceId = 'ocean'): FishDef[] =>
 
 /**
  * Chance weight at a depth: rarity × bait bonus. Fish are a little less likely right at the
- * edges of their range so zone changes feel gradual. Bait works by depth, so the same bait
- * helps at the same depth in every place. A fish from a bottle's clue turns up more often.
+ * edges of their range so zone changes feel gradual. Bait boosts zones of the place it is
+ * used in. A fish from a bottle's clue turns up more often.
  */
-function weight(r: Resident, depth: number, bait: Loadout['bait'], clue: string | null): number {
+function weight(r: Resident, depth: number, bait: Loadout['bait'], clue: string | null, place: PlaceId): number {
   const edge = Math.min(depth - r.min, r.max - depth) / Math.max(1, (r.max - r.min) * 0.12);
   const fade = 0.35 + 0.65 * Math.min(1, Math.max(0, edge));
-  return RARITY[r.def.rarity].weight * bait(r.def.rarity, OCEAN.zoneIndexAtMetres(depth)) * fade * (r.def.id === clue ? 5 : 1);
+  return RARITY[r.def.rarity].weight * bait(r.def.rarity, placeById(place).world.zoneIndexAtMetres(depth)) * fade * (r.def.id === clue ? 5 : 1);
 }
 
 export function pickSpecies(depth: number, rng: () => number, bait: Loadout['bait'], place: PlaceId = 'ocean', clue: string | null = null): FishDef {
@@ -30,5 +30,5 @@ export function pickSpecies(depth: number, rng: () => number, bait: Loadout['bai
     const gap = (r: Resident) => Math.min(Math.abs(depth - r.min), Math.abs(depth - r.max));
     return residents(place).reduce((a, b) => (gap(b) < gap(a) ? b : a)).def;
   }
-  return (weightedPick(rng, list, (r) => weight(r, depth, bait, clue)) ?? list[0]).def;
+  return (weightedPick(rng, list, (r) => weight(r, depth, bait, clue, place)) ?? list[0]).def;
 }

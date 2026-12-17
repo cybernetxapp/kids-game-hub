@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
-import { CATEGORIES, ITEMS, isCosmetic, itemById, maxLevel, type Category, type ItemDef } from '../data/equipment';
+import { CATEGORIES, isCosmetic, isGearSlot, itemById, itemPlace, itemsFor, maxLevel, type Category, type ItemDef } from '../data/equipment';
 import { FISH, type FishDef } from '../data/fish';
 import { RARITY, type Rarity } from '../data/rarity';
 import { ALL_ZONES, PLACES, placeById, placeOfZone } from '../data/places';
 import { describeWish } from '../data/wishes';
-import { formatDepth, inZone, type ZoneDef } from '../data/zones';
+import { formatDepth, inZone, type PlaceId, type ZoneDef } from '../data/zones';
 import type { PromptState } from '../engine/GameEngine';
 import type { Loadout } from '../engine/loadout';
-import { discoveredCount, nextPrice, ownedLevel, type DeepSeaSave, type Reward } from '../progress/save';
+import { discoveredCount, gearOf, nextPrice, ownedLevel, type DeepSeaSave, type Reward } from '../progress/save';
 import { fishPicture } from '../render/fishArt';
 import {
   ArrowIcon,
@@ -154,8 +154,8 @@ export function BoatScreen(props: {
   const { save, loadout } = props;
   const place = placeById(save.place);
   const zones = place.world.zones.filter((z) => z.top < loadout.maxDepthM);
-  const lineDepth = itemById(save.equipped.line)?.depth ?? 100;
-  const nextLine = ITEMS.find((i) => i.category === 'line' && (i.depth ?? 0) > lineDepth);
+  const lineDepth = itemById(gearOf(save).line)?.depth ?? 100;
+  const nextLine = itemsFor('line', save.place).find((i) => (i.depth ?? 0) > lineDepth);
   const clue = save.clue ? FISH.find((f) => f.id === save.clue) : undefined;
   const placesOpen = PLACES.filter((p) => save.mapPieces >= p.pieces).length;
   const canAffordNext = nextLine && save.coins >= nextLine.price && !save.owned[nextLine.id];
@@ -503,12 +503,13 @@ export function ShopPanel(props: {
 }) {
   const { save, mode } = props;
   const [cat, setCat] = useState<Category>('line');
-  const list = ITEMS.filter((i) => i.category === cat && (mode === 'shop' || ownedLevel(save, i.id) > 0));
+  const list = itemsFor(cat, save.place).filter((i) => mode === 'shop' || ownedLevel(save, i.id) > 0);
+  const place = placeById(save.place);
   const catInfo = CATEGORIES.find((c) => c.id === cat)!;
   const L = props.loadout;
   return (
     <div className="dsc-overlay dsc-panel dsc-shop" role="dialog" aria-modal="true" aria-label={mode === 'shop' ? 'Tackle Shop' : 'My Gear'}>
-      <PanelHeader title={mode === 'shop' ? 'Tackle Shop' : 'My Gear'} coins={save.coins} onClose={props.onClose} />
+      <PanelHeader title={mode === 'shop' ? (place.id === 'ocean' ? 'Tackle Shop' : `${place.name} Shop`) : 'My Gear'} coins={save.coins} onClose={props.onClose} />
       {mode === 'gear' && (
         <div className="dsc-stats">
           <span>
@@ -543,6 +544,8 @@ export function ShopPanel(props: {
       </nav>
       <p className="dsc-shop__blurb">
         {catInfo.cosmetic ? <span className="dsc-tag dsc-tag--fun">Cosmetic</span> : <span className="dsc-tag">Upgrade</span>} {catInfo.blurb}
+        {isGearSlot(cat) && place.id !== 'ocean' && ` This gear is only used in ${place.name}.`}
+        {isGearSlot(cat) && place.id === 'ocean' && PLACES.some((p) => p.id !== 'ocean' && save.mapPieces >= p.pieces) && ' This gear is used in the Open Ocean.'}
       </p>
       <div className="dsc-grid">
         {list.map((item) => (
@@ -559,7 +562,7 @@ function ItemCard(props: { item: ItemDef; save: DeepSeaSave; mode: 'shop' | 'gea
   const level = ownedLevel(save, item.id);
   const max = maxLevel(item);
   const price = nextPrice(save, item.id);
-  const equipped = item.category !== 'gadget' && save.equipped[item.category as Exclude<Category, 'gadget'>] === item.id;
+  const equipped = item.category !== 'gadget' && gearOf(save, itemPlace(item))[item.category as Exclude<Category, 'gadget'>] === item.id;
   const owned = level > 0;
   const canAfford = price !== null && save.coins >= price;
   const effect = item.levelEffects ? item.levelEffects[Math.max(0, Math.min(max - 1, level > 0 ? level - 1 : 0))] : item.effect;
@@ -610,21 +613,16 @@ function ItemCard(props: { item: ItemDef; save: DeepSeaSave; mode: 'shop' | 'gea
 // Fish book
 // ---------------------------------------------------------------------------------------
 
-/** Pages of the fish book: one per ocean zone, then one per extra place. */
-const BOOK_PAGES = [
-  ...PLACES[0].world.zones.map((z) => ({ id: z.id as string, name: z.name, accent: z.accent, open: (s: DeepSeaSave) => s.zones.includes(z.id), zones: [z.id as string] })),
-  ...PLACES.slice(1).map((p) => ({ id: p.id as string, name: p.name, accent: p.world.zones[0].accent, open: (s: DeepSeaSave) => s.mapPieces >= p.pieces, zones: p.world.zones.map((z) => z.id as string) })),
-];
-const pageOf = (fishId: string | null | undefined) => {
-  const f = FISH.find((x) => x.id === fishId);
-  return (f && BOOK_PAGES.find((p) => p.zones.includes(f.zone))?.id) ?? 'all';
-};
-
+/** The fish book has a part for each place, and a page for each zone in it. */
 export function BookPanel(props: { save: DeepSeaSave; onClose(): void; focus?: string | null }) {
   const { save } = props;
-  const [zone, setZone] = useState<string>(() => pageOf(props.focus));
-  const [open, setOpen] = useState<FishDef | null>(() => (props.focus ? (FISH.find((f) => f.id === props.focus) ?? null) : null));
-  const list = FISH.filter((f) => zone === 'all' || BOOK_PAGES.find((p) => p.id === zone)?.zones.includes(f.zone));
+  const focus = FISH.find((f) => f.id === props.focus);
+  const [placeId, setPlace] = useState<PlaceId>(() => (focus ? placeOfZone(focus.zone).id : save.place));
+  const [zone, setZone] = useState<string>(() => focus?.zone ?? 'all');
+  const [open, setOpen] = useState<FishDef | null>(focus ?? null);
+  const place = placeById(placeId);
+  const inPlace = FISH.filter((f) => place.world.zones.some((z) => z.id === f.zone));
+  const list = inPlace.filter((f) => zone === 'all' || f.zone === zone);
   const found = discoveredCount(save);
   return (
     <div className="dsc-overlay dsc-panel dsc-book" role="dialog" aria-modal="true" aria-label="Fish Book">
@@ -636,12 +634,31 @@ export function BookPanel(props: { save: DeepSeaSave; onClose(): void; focus?: s
           </span>
         </span>
       </PanelHeader>
+      <nav className="dsc-tabs dsc-tabs--places" aria-label="Places">
+        {PLACES.map((p) => {
+          const n = FISH.filter((f) => p.world.zones.some((z) => z.id === f.zone));
+          return (
+            <button
+              key={p.id}
+              type="button"
+              className={`dsc-tab${placeId === p.id ? ' is-on' : ''}`}
+              aria-pressed={placeId === p.id}
+              onClick={() => {
+                setPlace(p.id);
+                setZone('all');
+              }}
+            >
+              {save.mapPieces < p.pieces && <LockIcon size={14} />} {p.name} <small>{n.filter((f) => save.fish[f.id]).length}/{n.length}</small>
+            </button>
+          );
+        })}
+      </nav>
       <nav className="dsc-tabs" aria-label="Zones">
         <button type="button" className={`dsc-tab${zone === 'all' ? ' is-on' : ''}`} aria-pressed={zone === 'all'} onClick={() => setZone('all')}>
           All
         </button>
-        {BOOK_PAGES.map((z) => {
-          const n = FISH.filter((f) => z.zones.includes(f.zone));
+        {place.world.zones.map((z) => {
+          const n = inPlace.filter((f) => f.zone === z.id);
           const got = n.filter((f) => save.fish[f.id]).length;
           return (
             <button
@@ -652,7 +669,7 @@ export function BookPanel(props: { save: DeepSeaSave; onClose(): void; focus?: s
               style={{ '--zc': z.accent } as CSSProperties}
               onClick={() => setZone(z.id)}
             >
-              {!z.open(save) && <LockIcon size={14} />} {z.name} <small>{got}/{n.length}</small>
+              {!save.zones.includes(z.id) && <LockIcon size={14} />} {z.name} <small>{got}/{n.length}</small>
             </button>
           );
         })}

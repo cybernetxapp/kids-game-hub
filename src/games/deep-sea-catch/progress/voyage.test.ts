@@ -6,7 +6,8 @@ import { Dive, clamOpen, type Finds } from '../engine/Dive';
 import { computeLoadout } from '../engine/loadout';
 import { mulberry32 } from '../engine/rng';
 import { shop, simulateDive } from '../engine/sim';
-import { applyDive, defaultSave, normalizeSave, sailTo, tapTankItem, toggleTankFish, type DeepSeaSave } from './save';
+import { applyDive, buy, defaultSave, equip, gearOf, normalizeSave, sailTo, tapTankItem, toggleTankFish, type DeepSeaSave, type OtherPlace } from './save';
+import { itemsFor } from '../data/equipment';
 
 const finds = (p: Partial<Finds> = {}): Finds => ({ chests: [], pearls: 0, bottles: 0, maps: 0, ...p });
 const rich = (p: Partial<DeepSeaSave> = {}): DeepSeaSave => ({ ...defaultSave(), coins: 5000, lifetimeCoins: 5000, ...p });
@@ -35,8 +36,9 @@ describe('places', () => {
   it('can be dived to the bottom without getting stuck', () => {
     for (const p of PLACES.slice(1)) {
       for (let seed = 1; seed <= 8; seed++) {
-        const s = rich({ place: p.id, mapPieces: MAX_PIECES, owned: { ...defaultSave().owned, 'line-trench': 1 } });
-        s.equipped.line = 'line-trench';
+        const deepest = itemsFor('line', p.id).at(-1)!.id;
+        const s = rich({ place: p.id, mapPieces: MAX_PIECES, owned: { ...defaultSave().owned, [deepest]: 1 } });
+        s.placeGear = { ...s.placeGear, [p.id]: { ...s.placeGear[p.id as OtherPlace], line: deepest } };
         const sim = simulateDive(s, seed * 17, { steer: false, maxSeconds: 300 });
         expect(sim.events, `${p.name} seed ${seed}`).toContain('bottom');
         expect(sim.result.place).toBe(p.id);
@@ -58,7 +60,7 @@ describe('places', () => {
 
   it('reward their own zones, not the ocean’s at the same depth', () => {
     const r = applyDive(rich({ mapPieces: 4, place: 'frozen' }), { id: 'f', maxDepth: 250, place: 'frozen', catch: null }, 0)!;
-    expect(r.reward.newZones.map((z) => z.id)).toEqual(['snowy', 'icecaves']);
+    expect(r.reward.newZones.map((z) => z.id)).toEqual(['snowy', 'floes']);
     expect(r.save.zones).not.toContain('coral');
   });
 
@@ -246,5 +248,39 @@ describe('renamed fish', () => {
     expect(s.bestCatch?.id).toBe('pink-anthias');
     expect(s.tank.fish).toEqual(['pink-anthias']);
     expect(s.wishes[0].key).toBe('catch:pink-anthias:3');
+  });
+});
+
+describe('gear for each place', () => {
+  it('starts every place with free gear, and buying there only changes that place', () => {
+    const s = { ...defaultSave(), coins: 5000, mapPieces: MAX_PIECES };
+    expect(gearOf(s, 'frozen').line).toBe('fz-line-0');
+    expect(gearOf(s, 'city').rod).toBe('ct-rod-0');
+    const res = buy(s, 'fz-line-2');
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(gearOf(res.save, 'frozen').line).toBe('fz-line-2');
+    expect(gearOf(res.save, 'ocean').line).toBe('line-basic');
+    expect(gearOf(res.save, 'city').line).toBe('ct-line-0');
+    expect(equip(res.save, 'fz-line-0').placeGear.frozen.line).toBe('fz-line-0');
+    // cosmetics are shared
+    expect(gearOf(res.save, 'frozen').hat).toBe(res.save.equipped.hat);
+    const loaded = normalizeSave(JSON.parse(JSON.stringify(res.save)));
+    expect(loaded.placeGear.frozen.line).toBe('fz-line-2');
+  });
+
+  it('never equips gear from another place', () => {
+    const s = normalizeSave({ owned: { 'fz-line-3': 1, 'line-strong': 1 }, equipped: { line: 'fz-line-3' }, placeGear: { frozen: { line: 'line-strong' }, city: {} } });
+    expect(s.equipped.line).toBe('line-basic');
+    expect(s.placeGear.frozen.line).toBe('fz-line-0');
+  });
+
+  it('lets old saves keep reaching the zones they already visited', () => {
+    const s = normalizeSave({ mapPieces: 8, zones: ['shallows', 'coral', 'snowy', 'icecaves', 'midnightice', 'gardens'], owned: { 'line-abyss': 1 }, equipped: { line: 'line-abyss' } });
+    expect(s.equipped.line).toBe('line-abyss');
+    expect(s.placeGear.frozen.line).toBe('fz-line-4');
+    expect(s.owned['fz-line-4']).toBe(1);
+    expect(s.placeGear.city.line).toBe('ct-line-0');
+    for (const id of ['fz-rod-0', 'ct-bait-0']) expect(s.owned[id]).toBe(1);
   });
 });

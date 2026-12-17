@@ -1,4 +1,5 @@
 import type { Rarity } from './rarity';
+import type { PlaceId } from './zones';
 
 /**
  * Everything sold in the Tackle Shop, as data. Prices are in Shell Coins.
@@ -44,6 +45,8 @@ export interface ItemDef {
   levels?: readonly number[];
   /** Effect text per level for gadgets. */
   levelEffects?: readonly string[];
+  /** Gear for one place only (Frozen Bay, Sunken City). Ocean gear and all cosmetics leave it out. */
+  place?: PlaceId;
   /** Main colour for artwork. */
   color: string;
   color2?: string;
@@ -138,6 +141,64 @@ export const ITEMS: readonly ItemDef[] = [
     color2: '#FF4FB0',
     boost: { zones: [0, 1, 2, 3, 4, 5, 6], mult: { common: 0.7, uncommon: 1.3, rare: 1.7, epic: 2.3, legendary: 2.8, mythical: 3 } },
   },
+
+  // ---- Frozen Bay gear: only used there ---------------------------------------
+  { id: 'fz-line-0', category: 'line', place: 'frozen', name: 'Frost Line', description: 'A frosty white line for the snowy shallows.', effect: 'Reaches 100 m', price: 0, color: '#EAF6FF', depth: 100 },
+  { id: 'fz-line-1', category: 'line', place: 'frozen', name: 'Snowdrift Line', description: 'Long enough to reach the walrus rocks.', effect: 'Reaches 300 m · Walrus Rocks', price: 100, color: '#BFE6FF', depth: 300 },
+  { id: 'fz-line-2', category: 'line', place: 'frozen', name: 'Icicle Line', description: 'Down into the glittering blue ice caves.', effect: 'Reaches 600 m · Blue Ice Caves', price: 300, color: '#7FD6F5', depth: 600 },
+  { id: 'fz-line-3', category: 'line', place: 'frozen', name: 'Aurora Line', description: 'It shimmers green under the northern lights.', effect: 'Reaches 1,200 m · Aurora Waters', price: 750, color: '#7CFFB2', depth: 1200 },
+  { id: 'fz-line-4', category: 'line', place: 'frozen', name: 'Midnight Ice Line', description: 'Tough enough for the dark under the ice.', effect: 'Reaches 3,000 m · Midnight Ice', price: 1750, color: '#B79BFF', depth: 3000 },
+  { id: 'fz-line-5', category: 'line', place: 'frozen', name: 'Glacier Line', description: 'Reaches the roots of the great glacier.', effect: 'Reaches 6,000 m · Glacier Roots', price: 4000, color: '#5CA8FF', depth: 6000 },
+  { id: 'fz-line-6', category: 'line', place: 'frozen', name: 'Frost Heart Line', description: 'All the way down to the glowing Frost Heart!', effect: 'Reaches 10,000 m · The Frost Heart', price: 8800, color: '#FFFFFF', depth: 10000 },
+  { id: 'fz-rod-0', category: 'rod', place: 'frozen', name: 'Driftwood Rod', description: 'A rod carved from wood washed up on the ice.', effect: 'Lands small & medium fish', price: 0, color: '#C9A27A', maxSize: 2, coinBonus: 0, reel: 1 },
+  { id: 'fz-rod-1', category: 'rod', place: 'frozen', name: 'Sled Rod', description: 'Made from an old red sledge. Whee!', effect: '+10% coins · faster reel', price: 75, color: '#E0533F', color2: '#FFFFFF', maxSize: 2, coinBonus: 0.1, reel: 1.15 },
+  { id: 'fz-rod-2', category: 'rod', place: 'frozen', name: 'Walrus Tusk Rod', description: 'Strong as a walrus tusk, for big catches.', effect: 'Lands LARGE fish · +20% coins', price: 380, color: '#FFF6E6', color2: '#C9A27A', maxSize: 3, coinBonus: 0.2, reel: 1.2 },
+  { id: 'fz-rod-3', category: 'rod', place: 'frozen', name: 'Icebreaker Rod', description: 'Built to crack through the thickest ice.', effect: 'Lands large fish · +35% coins', price: 1100, color: '#5CA8FF', color2: '#FFFFFF', maxSize: 3, coinBonus: 0.35, reel: 1.3 },
+  { id: 'fz-rod-4', category: 'rod', place: 'frozen', name: 'Aurora Rod', description: 'It glows with the northern lights.', effect: 'Lands HUGE fish · +50% coins', price: 3200, color: '#7CFFB2', color2: '#C79BFF', maxSize: 4, coinBonus: 0.5, reel: 1.4 },
+  { id: 'fz-rod-5', category: 'rod', place: 'frozen', name: 'Frost Queen Rod', description: 'Fit for the queen of Frozen Bay.', effect: 'Lands huge fish · +80% coins', price: 8000, color: '#DDEBFF', color2: '#7FA6FF', maxSize: 4, coinBonus: 0.8, reel: 1.55 },
+  { id: 'fz-sinker-0', category: 'sinker', place: 'frozen', name: 'Snowball Sinker', description: 'A tight little snowball. Easy to steer.', effect: 'Normal speed · easiest steering', price: 0, color: '#FFFFFF', sink: 1 },
+  { id: 'fz-sinker-1', category: 'sinker', place: 'frozen', name: 'Ice Cube Sinker', description: 'A heavy ice cube for quicker dives.', effect: '30% faster dives', price: 150, color: '#BFE6FF', sink: 1.3 },
+  { id: 'fz-sinker-2', category: 'sinker', place: 'frozen', name: 'Icicle Sinker', description: 'A sharp icicle that zooms down.', effect: '65% faster dives · harder steering', price: 850, color: '#7FD6F5', sink: 1.65 },
+  { id: 'fz-sinker-3', category: 'sinker', place: 'frozen', name: 'Avalanche Sinker', description: 'Whoosh! As fast as an avalanche.', effect: 'Twice as fast · hardest steering', price: 3000, color: '#5CA8FF', sink: 2 },
+  { id: 'fz-hook-0', category: 'hook', place: 'frozen', name: 'Fishbone Hook', description: 'A hook carved from an old fishbone.', effect: 'Normal catch range', price: 0, color: '#F4EEE0', radius: 0.95 },
+  { id: 'fz-hook-1', category: 'hook', place: 'frozen', name: 'Frost Hook', description: 'Cold and shiny.', effect: 'Slightly bigger catch range', price: 110, color: '#BFE6FF', radius: 1.1 },
+  { id: 'fz-hook-2', category: 'hook', place: 'frozen', name: 'Snowflake Hook', description: 'Shaped like a snowflake, with lots of points to catch with.', effect: 'Much bigger catch range', price: 550, color: '#FFFFFF', radius: 1.3 },
+  { id: 'fz-hook-3', category: 'hook', place: 'frozen', name: 'Polar Magnet Hook', description: 'A polar magnet that pulls curious fish closer.', effect: 'Big range · fish drift closer', price: 2000, color: '#E0533F', radius: 1.4, magnet: true },
+  { id: 'fz-hook-4', category: 'hook', place: 'frozen', name: 'Northern Star Hook', description: 'Glows like the North Star.', effect: 'Biggest range · fish drift closer · glows', price: 5600, color: '#7CFFB2', radius: 1.6, magnet: true },
+  { id: 'fz-bait-0', category: 'bait', place: 'frozen', name: 'Krill Bait', description: 'Tiny pink krill. Everyone in Frozen Bay loves them.', effect: 'No bonus', price: 0, color: '#FF8A7A', boost: { zones: [], mult: {} } },
+  { id: 'fz-bait-1', category: 'bait', place: 'frozen', name: 'Snow Shrimp Bait', description: 'Little snow shrimp for the top of the bay.', effect: 'More rare fish in Snowy Shallows & Walrus Rocks', price: 60, color: '#FFC2B8', boost: { zones: [0, 1], mult: { common: 0.8, uncommon: 1.4, rare: 1.9, epic: 2.2 } } },
+  { id: 'fz-bait-2', category: 'bait', place: 'frozen', name: 'Glow Plankton Bait', description: 'Glowing plankton for the caves and the aurora.', effect: 'More rare fish in Ice Caves & Aurora Waters', price: 500, color: '#7CFFB2', boost: { zones: [2, 3], mult: { common: 0.8, uncommon: 1.3, rare: 1.8, epic: 2.1, legendary: 2.2 } } },
+  { id: 'fz-bait-3', category: 'bait', place: 'frozen', name: 'Ice Crystal Bait', description: 'Sparkly ice crystals for the deep cold.', effect: 'More rare fish from Midnight Ice down', price: 2200, color: '#BFF2FF', boost: { zones: [4, 5, 6], mult: { common: 0.8, uncommon: 1.3, rare: 1.7, epic: 2.1, legendary: 2.3, mythical: 2 } } },
+  { id: 'fz-bait-4', category: 'bait', place: 'frozen', name: 'Aurora Bait', description: 'Bait that shines with the northern lights.', effect: 'More rare fish everywhere in Frozen Bay', price: 7500, color: '#7CFFB2', color2: '#C79BFF', boost: { zones: [0, 1, 2, 3, 4, 5, 6], mult: { common: 0.7, uncommon: 1.3, rare: 1.7, epic: 2.3, legendary: 2.8, mythical: 3 } } },
+
+  // ---- Sunken City gear: only used there ---------------------------------------
+  { id: 'ct-line-0', category: 'line', place: 'city', name: 'Garden Twine', description: 'Garden string, just right for the sunken gardens.', effect: 'Reaches 100 m', price: 0, color: '#8FB85A', depth: 100 },
+  { id: 'ct-line-1', category: 'line', place: 'city', name: 'Market Rope', description: 'A strong rope from the old market.', effect: 'Reaches 300 m · Market Square', price: 120, color: '#C9874A', depth: 300 },
+  { id: 'ct-line-2', category: 'line', place: 'city', name: 'Lantern Wire', description: 'Wire from the lamp posts, down to the lantern streets.', effect: 'Reaches 600 m · Lantern Streets', price: 360, color: '#FFB04D', depth: 600 },
+  { id: 'ct-line-3', category: 'line', place: 'city', name: 'Bookmark Ribbon', description: 'A long silk bookmark, all the way to the library.', effect: 'Reaches 1,200 m · The Great Library', price: 900, color: '#B067FF', depth: 1200 },
+  { id: 'ct-line-4', category: 'line', place: 'city', name: 'Royal Silk', description: 'Royal silk for the Lost Palace.', effect: 'Reaches 3,000 m · The Lost Palace', price: 2100, color: '#E0333F', depth: 3000 },
+  { id: 'ct-line-5', category: 'line', place: 'city', name: 'Vault Chain', description: 'A golden chain from the royal vaults.', effect: 'Reaches 6,000 m · Royal Vaults', price: 4800, color: '#FFD15C', depth: 6000 },
+  { id: 'ct-line-6', category: 'line', place: 'city', name: 'Clockwork Cable', description: 'Clockwork cable down to the city’s ticking heart!', effect: 'Reaches 10,000 m · The Clockwork Core', price: 10500, color: '#B8733A', depth: 10000 },
+  { id: 'ct-rod-0', category: 'rod', place: 'city', name: 'Garden Cane Rod', description: 'A bamboo cane from the sunken gardens.', effect: 'Lands small & medium fish', price: 0, color: '#C9B47A', maxSize: 2, coinBonus: 0, reel: 1 },
+  { id: 'ct-rod-1', category: 'rod', place: 'city', name: 'Market Rod', description: 'Bought from a market stall long ago.', effect: '+10% coins · faster reel', price: 90, color: '#FF8A5C', color2: '#FFD15C', maxSize: 2, coinBonus: 0.1, reel: 1.15 },
+  { id: 'ct-rod-2', category: 'rod', place: 'city', name: 'Lamp-post Rod', description: 'A little lamp post, strong enough for big fish.', effect: 'Lands LARGE fish · +20% coins', price: 450, color: '#2F4A5C', color2: '#FFE28A', maxSize: 3, coinBonus: 0.2, reel: 1.2 },
+  { id: 'ct-rod-3', category: 'rod', place: 'city', name: 'Scholar’s Quill Rod', description: 'A giant feather quill from the library.', effect: 'Lands large fish · +35% coins', price: 1350, color: '#FFFBF0', color2: '#3F6AB8', maxSize: 3, coinBonus: 0.35, reel: 1.3 },
+  { id: 'ct-rod-4', category: 'rod', place: 'city', name: 'Royal Sceptre Rod', description: 'The king’s own sceptre!', effect: 'Lands HUGE fish · +50% coins', price: 3900, color: '#FFD15C', color2: '#E0333F', maxSize: 4, coinBonus: 0.5, reel: 1.4 },
+  { id: 'ct-rod-5', category: 'rod', place: 'city', name: 'Golden Clockwork Rod', description: 'Tick, tock! A golden rod full of tiny gears.', effect: 'Lands huge fish · +80% coins', price: 9750, color: '#FFB04D', color2: '#FFFFFF', maxSize: 4, coinBonus: 0.8, reel: 1.55 },
+  { id: 'ct-sinker-0', category: 'sinker', place: 'city', name: 'Marble Sinker', description: 'A shiny glass marble. Easy to steer.', effect: 'Normal speed · easiest steering', price: 0, color: '#3FA2C8', sink: 1 },
+  { id: 'ct-sinker-1', category: 'sinker', place: 'city', name: 'Bell Sinker', description: 'A brass bell that rings as it sinks.', effect: '30% faster dives', price: 180, color: '#FFD15C', sink: 1.3 },
+  { id: 'ct-sinker-2', category: 'sinker', place: 'city', name: 'Cannonball Sinker', description: 'An old cannonball for speedy dives.', effect: '65% faster dives · harder steering', price: 1050, color: '#3A3F4A', sink: 1.65 },
+  { id: 'ct-sinker-3', category: 'sinker', place: 'city', name: 'Anvil Sinker', description: 'A heavy anvil. Down it goes!', effect: 'Twice as fast · hardest steering', price: 3600, color: '#6F7A8C', sink: 2 },
+  { id: 'ct-hook-0', category: 'hook', place: 'city', name: 'Old Key Hook', description: 'An old key, bent into a hook.', effect: 'Normal catch range', price: 0, color: '#A8803A', radius: 0.95 },
+  { id: 'ct-hook-1', category: 'hook', place: 'city', name: 'Silver Key Hook', description: 'A shiny silver key.', effect: 'Slightly bigger catch range', price: 135, color: '#C9D3DD', radius: 1.1 },
+  { id: 'ct-hook-2', category: 'hook', place: 'city', name: 'Crown Hook', description: 'A hook with a tiny crown on top.', effect: 'Much bigger catch range', price: 675, color: '#FFD15C', radius: 1.3 },
+  { id: 'ct-hook-3', category: 'hook', place: 'city', name: 'Lantern Magnet Hook', description: 'A lantern magnet that pulls curious fish closer.', effect: 'Big range · fish drift closer', price: 2400, color: '#FFB04D', radius: 1.4, magnet: true },
+  { id: 'ct-hook-4', category: 'hook', place: 'city', name: 'Golden Key Hook', description: 'The golden key to the city. It glows!', effect: 'Biggest range · fish drift closer · glows', price: 6750, color: '#FFE28A', radius: 1.6, magnet: true },
+  { id: 'ct-bait-0', category: 'bait', place: 'city', name: 'Breadcrumb Bait', description: 'Breadcrumbs, the oldest bait there is.', effect: 'No bonus', price: 0, color: '#E0B87A', boost: { zones: [], mult: {} } },
+  { id: 'ct-bait-1', category: 'bait', place: 'city', name: 'Honey Cake Bait', description: 'Sticky honey cake for the gardens and market.', effect: 'More rare fish in the Gardens & Market', price: 75, color: '#FFB020', boost: { zones: [0, 1], mult: { common: 0.8, uncommon: 1.4, rare: 1.9, epic: 2.2 } } },
+  { id: 'ct-bait-2', category: 'bait', place: 'city', name: 'Lamp Glow Bait', description: 'Bait that glows like a street lamp.', effect: 'More rare fish in the Streets & Library', price: 600, color: '#FFE28A', boost: { zones: [2, 3], mult: { common: 0.8, uncommon: 1.3, rare: 1.8, epic: 2.1, legendary: 2.2 } } },
+  { id: 'ct-bait-3', category: 'bait', place: 'city', name: 'Royal Jelly Bait', description: 'Royal jelly for the palace and deeper.', effect: 'More rare fish from the Palace down', price: 2700, color: '#FF5F8E', boost: { zones: [4, 5, 6], mult: { common: 0.8, uncommon: 1.3, rare: 1.7, epic: 2.1, legendary: 2.3, mythical: 2 } } },
+  { id: 'ct-bait-4', category: 'bait', place: 'city', name: 'Golden Feast Bait', description: 'A golden feast for every fish in the city.', effect: 'More rare fish everywhere in the city', price: 9000, color: '#FFD15C', color2: '#FF5F8E', boost: { zones: [0, 1, 2, 3, 4, 5, 6], mult: { common: 0.7, uncommon: 1.3, rare: 1.7, epic: 2.3, legendary: 2.8, mythical: 3 } } },
 
   // ---- Gadgets (bought in levels, always active once owned) --------------------------------
   {
@@ -244,6 +305,23 @@ export const STARTER_KIT: Readonly<Record<Slot, string>> = {
 };
 
 export const SLOTS = Object.keys(STARTER_KIT) as Slot[];
+
+/** Slots whose gear belongs to one place: each place has its own rods, lines, sinkers, hooks and bait. */
+export type GearSlot = 'rod' | 'line' | 'sinker' | 'hook' | 'bait';
+export const GEAR_SLOTS: readonly GearSlot[] = ['rod', 'line', 'sinker', 'hook', 'bait'];
+export const isGearSlot = (c: Category): c is GearSlot => (GEAR_SLOTS as readonly string[]).includes(c);
+export const itemPlace = (item: ItemDef): PlaceId => item.place ?? 'ocean';
+
+/** Free starter gear in each place. */
+export const STARTER_GEAR: Readonly<Record<PlaceId, Readonly<Record<GearSlot, string>>>> = {
+  ocean: { rod: 'rod-starter', line: 'line-basic', sinker: 'sinker-pebble', hook: 'hook-basic', bait: 'bait-basic' },
+  frozen: { rod: 'fz-rod-0', line: 'fz-line-0', sinker: 'fz-sinker-0', hook: 'fz-hook-0', bait: 'fz-bait-0' },
+  city: { rod: 'ct-rod-0', line: 'ct-line-0', sinker: 'ct-sinker-0', hook: 'ct-hook-0', bait: 'ct-bait-0' },
+};
+
+/** Items in a category that can be used in a place: that place's gear, or shared gadgets and cosmetics. */
+export const itemsFor = (category: Category, place: PlaceId): ItemDef[] =>
+  ITEMS.filter((i) => i.category === category && (!isGearSlot(category) || itemPlace(i) === place));
 export const isCosmetic = (item: ItemDef) => CATEGORIES.find((c) => c.id === item.category)?.cosmetic ?? false;
 export const maxLevel = (item: ItemDef) => item.levels?.length ?? 1;
 /** Price of the next level of an item the player already owns `owned` levels of. */

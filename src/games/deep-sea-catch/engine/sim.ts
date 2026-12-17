@@ -1,4 +1,6 @@
-import { ITEMS, itemById, type Category } from '../data/equipment';
+import { itemById, itemsFor, type Category } from '../data/equipment';
+import { MAX_PIECES } from '../data/places';
+import type { PlaceId } from '../data/zones';
 import { applyDive, buy, defaultSave, ownedLevel, type DeepSeaSave, type DiveResult } from '../progress/save';
 import { botStep, createBot } from './bot';
 import { Dive, type DiveEvent } from './Dive';
@@ -48,7 +50,7 @@ export function simulateDive(save: DeepSeaSave, seed: number, opts: { dt?: numbe
 }
 
 function cheapestUnowned(save: DeepSeaSave, category: Category) {
-  return ITEMS.filter((i) => i.category === category && !save.owned[i.id]).sort((a, b) => a.price - b.price)[0];
+  return itemsFor(category, save.place).filter((i) => !save.owned[i.id]).sort((a, b) => a.price - b.price)[0];
 }
 
 /** Spends coins like a sensible child: lines first, then the gear that helps reach and land fish. */
@@ -100,9 +102,10 @@ export interface Campaign {
   minutes: number;
 }
 
-/** Plays dive after dive from a fresh save until the deepest line is bought (or `maxDives`). */
-export function simulateCampaign(seed: number, maxDives: number, easy = false): Campaign {
-  let save: DeepSeaSave = { ...defaultSave(), easyMode: easy };
+/** Plays dive after dive from a fresh save until the deepest line is bought (or `maxDives`). In another place, the save starts there with every map piece. */
+export function simulateCampaign(seed: number, maxDives: number, easy = false, place: PlaceId = 'ocean'): Campaign {
+  let save: DeepSeaSave = { ...defaultSave(), easyMode: easy, place, mapPieces: place === 'ocean' ? 0 : MAX_PIECES };
+  const last = itemsFor('line', place).at(-1)!.id;
   const lineAt: Record<string, number> = {};
   let seconds = 0;
   let n = 0;
@@ -113,8 +116,8 @@ export function simulateCampaign(seed: number, maxDives: number, easy = false): 
     if (applied) save = applied.save;
     const res = shop(save);
     save = res.save;
-    for (const id of res.bought) if (id.startsWith('line-')) lineAt[id] = n + 1;
-    if (save.owned['line-trench']) {
+    for (const id of res.bought) if (itemById(id)?.category === 'line') lineAt[id] = n + 1;
+    if (save.owned[last]) {
       n++;
       break;
     }

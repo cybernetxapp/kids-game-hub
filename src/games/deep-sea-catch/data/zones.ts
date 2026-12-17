@@ -17,12 +17,20 @@ export type ZoneId =
   | 'trench'
   // Frozen Bay
   | 'snowy'
+  | 'floes'
   | 'icecaves'
+  | 'aurora'
   | 'midnightice'
+  | 'glacier'
+  | 'frostheart'
   // Sunken City
   | 'gardens'
+  | 'market'
   | 'streets'
-  | 'palace';
+  | 'library'
+  | 'palace'
+  | 'vaults'
+  | 'core';
 
 export type PlaceId = 'ocean' | 'frozen' | 'city';
 
@@ -45,7 +53,15 @@ export type DecorKind =
   | 'snowLedge'
   | 'ruin'
   | 'urn'
-  | 'lamp';
+  | 'lamp'
+  | 'icePillar'
+  | 'frostStar'
+  | 'stall'
+  | 'bookshelf'
+  | 'books'
+  | 'coins'
+  | 'gears'
+  | 'throne';
 
 export interface ZoneDef {
   id: ZoneId;

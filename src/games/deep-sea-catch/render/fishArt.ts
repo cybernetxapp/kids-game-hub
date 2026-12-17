@@ -16,7 +16,7 @@ import { drawCapeSquid, drawGulper, drawOarfish, drawRay, drawWyrm, lionFan, moo
 
 /** Creatures that always stay head-up instead of tilting along their path. */
 export const isUpright = (def: FishDef): boolean =>
-  def.art.form === 'jelly' || def.art.form === 'octopus' || def.art.form === 'seahorse' || def.art.form === 'kraken' || def.art.variant === 'yeti-crab';
+  def.art.form === 'jelly' || def.art.form === 'octopus' || def.art.form === 'seahorse' || def.art.form === 'kraken' || def.art.variant === 'yeti-crab' || def.art.variant === 'sea-angel';
 
 /** Draws a fish at (x, y) in pixels, `px` pixels per world unit, facing `dir`. */
 export function drawFishAt(ctx: Ctx, def: FishDef, x: number, y: number, px: number, dir: 1 | -1, tilt: number, opts: FishDrawOptions): void {

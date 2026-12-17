@@ -1,7 +1,7 @@
 import { FISH, fishById, type FishDef } from './fish';
-import { residents, zoneById } from './places';
+import { placeById, residents, zoneById } from './places';
 import { RARITY, rarityRank, type Rarity } from './rarity';
-import { OCEAN, inZone } from './zones';
+import { inZone, type PlaceId } from './zones';
 
 /**
  * Captain Pip's wish list: three small goals at a time. A wish is saved as a short key plus
@@ -27,11 +27,11 @@ export type FishColour = 'orange' | 'yellow' | 'green' | 'blue' | 'purple' | 'pi
 /** Which colour family a fish belongs to, for "catch 3 blue fish". Chosen by eye, not by formula. */
 export const COLOURS: Readonly<Record<FishColour, readonly string[]>> = {
   orange: ['clownfish', 'garibaldi', 'sunset-mandarin', 'golden-guppy', 'seahorse'],
-  yellow: ['butterflyfish', 'boxfish', 'pufferfish', 'penny-fish'],
-  green: ['parrotfish', 'moray-eel', 'sea-turtle', 'kelp-bass', 'kelp-king'],
-  blue: ['blue-tang', 'sunny-sardine', 'rainbow-wrasse', 'lanternfish', 'comet-squid', 'glass-fish', 'icicle-smelt', 'frostfin', 'hammerhead', 'mosaic-fish'],
-  purple: ['angelfish', 'moon-jelly', 'cuttlefish', 'crystal-fish', 'tiny-kraken', 'anglerfish'],
-  pink: ['snailfish', 'dumbo-octopus', 'prism-ray', 'starhorn', 'pink-anthias'],
+  yellow: ['butterflyfish', 'boxfish', 'pufferfish', 'penny-fish', 'lumpsucker', 'vault-minnow', 'fountain-goldfish', 'coin-purse'],
+  green: ['parrotfish', 'moray-eel', 'sea-turtle', 'kelp-bass', 'kelp-king', 'ivy-tetra', 'topiary-puffer', 'northern-light-eel'],
+  blue: ['blue-tang', 'sunny-sardine', 'rainbow-wrasse', 'lanternfish', 'comet-squid', 'glass-fish', 'icicle-smelt', 'frostfin', 'hammerhead', 'mosaic-fish', 'snowflake-sculpin', 'blue-ice-ray', 'icefish', 'lamplighter', 'cobble-ray'],
+  purple: ['angelfish', 'moon-jelly', 'cuttlefish', 'crystal-fish', 'tiny-kraken', 'anglerfish', 'silk-eel', 'ink-squid', 'scholar-octopus', 'throne-angelfish'],
+  pink: ['snailfish', 'dumbo-octopus', 'prism-ray', 'starhorn', 'pink-anthias', 'rosebud-wrasse', 'polar-squid', 'rainbow-char'],
 };
 
 const aOr = (name: string) => (/^([aeio]|un)/i.test(name) ? `an ${name}` : `a ${name}`);
@@ -67,8 +67,10 @@ export function describeWish(key: string): WishInfo | null {
 }
 
 export interface WishContext {
-  /** Deepest the line reaches in the ocean, metres. */
+  /** Deepest the line reaches where the boat is, metres. */
   reach: number;
+  /** Where the boat is: wishes use that place's fish and zones. */
+  place?: PlaceId;
   maxFishSize: number;
   /** Species already caught. */
   found: ReadonlySet<string>;
@@ -77,7 +79,8 @@ export interface WishContext {
 /** Picks a fresh wish the player can manage with the gear they have, unlike the current ones. */
 export function makeWish(ctx: WishContext, current: readonly WishState[], rng: () => number): WishState {
   const kinds = new Set(current.map((w) => w.key.split(':')[0]));
-  const here = residents('ocean').filter((r) => r.min < ctx.reach * 0.85 && r.def.size <= ctx.maxFishSize);
+  const place = placeById(ctx.place ?? 'ocean');
+  const here = residents(place.id).filter((r) => r.min < ctx.reach * 0.85 && r.def.size <= ctx.maxFishSize);
   const easy = here.filter((r) => rarityRank(r.def.rarity) <= 1 && r.max > ctx.reach * 0.12);
   const one = <T>(list: readonly T[]): T | undefined => list[Math.floor(rng() * list.length)];
   const pool: string[] = [];
@@ -85,7 +88,7 @@ export function makeWish(ctx: WishContext, current: readonly WishState[], rng: (
   if (f) pool.push(`catch:${f.def.id}:${f.def.rarity === 'common' ? 1 + Math.floor(rng() * 2) : 1}`);
   const colour = one((Object.keys(COLOURS) as FishColour[]).filter((c) => easy.some((r) => COLOURS[c].includes(r.def.id))));
   if (colour) pool.push(`colour:${colour}:${2 + Math.floor(rng() * 2)}`);
-  const zone = one(OCEAN.zones.filter((q) => q.top < ctx.reach));
+  const zone = one(place.world.zones.filter((q) => q.top < ctx.reach));
   if (zone) pool.push(`zone:${zone.id}:2`);
   pool.push(`depth:${Math.max(50, Math.round((ctx.reach * (0.55 + rng() * 0.35)) / 10) * 10)}`);
   pool.push(`treasure:any:${1 + Math.floor(rng() * 2)}`);

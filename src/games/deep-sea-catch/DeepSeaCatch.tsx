@@ -4,7 +4,7 @@ import { itemById } from './data/equipment';
 import { GameEngine, type LandedInfo, type PromptState } from './engine/GameEngine';
 import { computeLoadout } from './engine/loadout';
 import type { PlaceId } from './data/zones';
-import { applyDive, buy, equip, loadSave, sailTo, tapTankItem, toggleTankFish, writeSave, type DeepSeaSave, type Reward } from './progress/save';
+import { applyDive, buy, equip, gearOf, loadSave, sailTo, tapTankItem, toggleTankFish, writeSave, type DeepSeaSave, type Reward } from './progress/save';
 import type { BoatLook } from './render/boat';
 import { AquariumPanel } from './ui/Aquarium';
 import { MapPanel, WishPanel } from './ui/voyage';
@@ -22,7 +22,7 @@ function readSafeArea(probe: HTMLElement | null) {
 
 function lookFor(save: DeepSeaSave): BoatLook {
   const boat = itemById(save.equipped.boat);
-  const rod = itemById(save.equipped.rod);
+  const rod = itemById(gearOf(save).rod);
   return {
     hull: boat?.color ?? '#F2554B',
     trim: boat?.color2 ?? '#FFFFFF',
@@ -115,7 +115,7 @@ export function DeepSeaCatch({ sdk }: GameProps) {
     if (sdk.lifecycle.isPaused()) engine.setPaused(true);
     const offPause = sdk.lifecycle.onPause(() => engine.setPaused(true));
     const offResume = sdk.lifecycle.onResume(() => engine.setPaused(false));
-    if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__deepSea = { engine, bot: (on: boolean) => engine.setBot(on) };
+    if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__deepSea = { engine, bot: (on: boolean) => engine.setBot(on), give: (patch: Partial<DeepSeaSave>) => commit({ ...saveRef.current, ...patch }) };
     return () => {
       // Closing mid-dive: still reward what was reached (and any fish on the hook).
       const pending = engine.abortResult();

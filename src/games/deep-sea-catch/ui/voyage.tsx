@@ -4,7 +4,7 @@ import { PIECES_PER_MAP, PLACES, type PlaceDef } from '../data/places';
 import { describeWish, wishCoins, type WishInfo } from '../data/wishes';
 import type { PlaceId } from '../data/zones';
 import { itemById } from '../data/equipment';
-import type { DeepSeaSave } from '../progress/save';
+import { gearOf, type DeepSeaSave } from '../progress/save';
 import { drawFish, fishPicture } from '../render/fishArt';
 import { TAU, vgrad, type Draw } from '../render/drawKit';
 import type { Ctx } from '../render/fishKit';
@@ -41,7 +41,7 @@ function WishPicture({ info }: { info: WishInfo }) {
 
 export function WishPanel(props: { save: DeepSeaSave; onClose(): void }) {
   const { save } = props;
-  const reach = itemById(save.equipped.line)?.depth ?? 100;
+  const reach = itemById(gearOf(save).line)?.depth ?? 100;
   return (
     <div className="dsc-overlay dsc-dim" onPointerDown={(e) => e.target === e.currentTarget && props.onClose()}>
       <div className="dsc-sheet dsc-wishes" role="dialog" aria-modal="true" aria-labelledby="dsc-wish-title">

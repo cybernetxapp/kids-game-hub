@@ -1,7 +1,7 @@
-import { CATEGORIES, ITEMS, STARTER_KIT, itemById, itemsIn } from './equipment';
+import { CATEGORIES, GEAR_SLOTS, ITEMS, STARTER_GEAR, STARTER_KIT, itemById, itemPlace, itemsFor, itemsIn } from './equipment';
 import { FISH } from './fish';
 import { RARITIES, RARITY, rarityRank } from './rarity';
-import { ALL_ZONES, placeOfZone } from './places';
+import { ALL_ZONES, PLACES, placeOfZone } from './places';
 import { OCEAN, ZONES } from './zones';
 
 const MAX_DEPTH_M = OCEAN.maxM;
@@ -87,16 +87,33 @@ describe('equipment data', () => {
     for (const c of CATEGORIES) expect(itemsIn(c.id).length).toBeGreaterThan(0);
   });
 
-  it('has a fishing line for every zone, each one reaching a new zone', () => {
-    const lines = itemsIn('line').sort((a, b) => a.price - b.price);
-    expect(lines.length).toBe(ZONES.length);
-    lines.forEach((line, i) => expect(line.depth).toBe(ZONES[i].bottom));
+  it('has a fishing line for every zone of every place, each one reaching a new zone', () => {
+    for (const p of PLACES) {
+      const lines = itemsFor('line', p.id).sort((a, b) => a.price - b.price);
+      expect(lines.length, p.name).toBe(p.world.zones.length);
+      lines.forEach((line, i) => expect(line.depth).toBe(p.world.zones[i].bottom));
+    }
+    expect(itemsFor('line', 'ocean').map((l) => l.depth)).toEqual(ZONES.map((z) => z.bottom));
+  });
+
+  it('gives every place its own full set of gear, with free starters', () => {
+    for (const p of PLACES) {
+      for (const slot of GEAR_SLOTS) {
+        const list = itemsFor(slot, p.id);
+        expect(list.length, `${p.name} ${slot}`).toBe(itemsFor(slot, 'ocean').length);
+        const starter = itemById(STARTER_GEAR[p.id][slot])!;
+        expect(starter.price).toBe(0);
+        expect(itemPlace(starter)).toBe(p.id);
+      }
+    }
   });
 
   it('prices upgrades in a steady climb', () => {
-    for (const cat of ['line', 'rod', 'sinker', 'hook', 'bait'] as const) {
-      const list = itemsIn(cat);
-      for (let i = 1; i < list.length; i++) expect(list[i].price).toBeGreaterThan(list[i - 1].price);
+    for (const p of PLACES) {
+      for (const cat of GEAR_SLOTS) {
+        const list = itemsFor(cat, p.id);
+        for (let i = 1; i < list.length; i++) expect(list[i].price).toBeGreaterThan(list[i - 1].price);
+      }
     }
   });
 

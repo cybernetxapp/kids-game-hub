@@ -1,5 +1,5 @@
 import type { GameSDK } from '@game-sdk';
-import { ITEMS_BY_ID, SLOTS, STARTER_KIT, itemById, maxLevel, priceForLevel, type Slot } from '../data/equipment';
+import { GEAR_SLOTS, ITEMS, ITEMS_BY_ID, SLOTS, STARTER_GEAR, STARTER_KIT, isGearSlot, itemById, itemPlace, maxLevel, priceForLevel, type GearSlot, type Slot } from '../data/equipment';
 import { FISH_BY_ID, fishById, type FishDef } from '../data/fish';
 import { RARITIES, RARITY, type Rarity } from '../data/rarity';
 import { TANK_ITEMS, TANK_SIZE, tankItem } from '../data/aquarium';
@@ -26,6 +26,9 @@ export interface FishRecord {
   bestDepth: number;
 }
 
+export type OtherPlace = Exclude<PlaceId, 'ocean'>;
+export const OTHER_PLACES: readonly OtherPlace[] = ['frozen', 'city'];
+
 export interface DeepSeaSave {
   version: 1;
   /** Spendable Shell Coins. */
@@ -40,7 +43,10 @@ export interface DeepSeaSave {
   zones: string[];
   /** Item id → owned level (1 for normal items). */
   owned: Record<string, number>;
+  /** Gear and cosmetics in use. Its rod, line, sinker, hook and bait are the Open Ocean's. */
   equipped: Record<Slot, string>;
+  /** Gear in use in the other places: each place has its own. */
+  placeGear: Record<OtherPlace, Record<GearSlot, string>>;
   fish: Record<string, FishRecord>;
   /** Rarities caught at least once. */
   rarities: Rarity[];
@@ -92,6 +98,7 @@ const FIRST_WISHES: readonly WishState[] = [
 export function defaultSave(): DeepSeaSave {
   const owned: Record<string, number> = {};
   for (const id of Object.values(STARTER_KIT)) owned[id] = 1;
+  for (const kit of Object.values(STARTER_GEAR)) for (const id of Object.values(kit)) owned[id] = 1;
   return {
     version: 1,
     coins: 0,
@@ -102,6 +109,7 @@ export function defaultSave(): DeepSeaSave {
     zones: ['shallows'],
     owned,
     equipped: { ...STARTER_KIT },
+    placeGear: { frozen: { ...STARTER_GEAR.frozen }, city: { ...STARTER_GEAR.city } },
     fish: {},
     rarities: [],
     milestones: [],
@@ -126,6 +134,23 @@ export function defaultSave(): DeepSeaSave {
 const num = (v: unknown, min: number, max: number, fallback = 0) =>
   typeof v === 'number' && Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : fallback;
 const int = (v: unknown, max = 1e12) => Math.floor(num(v, 0, max));
+
+/**
+ * Saves from before each place had its own gear: those places used the ocean line. So nobody
+ * is sent back up, each place gets the line that reaches the deepest of its zones already
+ * visited, ready to use.
+ */
+function keepReach(save: DeepSeaSave) {
+  for (const place of OTHER_PLACES) {
+    const zones = placeById(place).world.zones.filter((z) => save.zones.includes(z.id));
+    const need = Math.max(0, ...zones.map((z) => z.top));
+    if (!need) continue;
+    const line = ITEMS.filter((i) => i.category === 'line' && itemPlace(i) === place && (i.depth ?? 0) > need).sort((a, b) => (a.depth ?? 0) - (b.depth ?? 0))[0];
+    if (!line) continue;
+    save.owned[line.id] = 1;
+    save.placeGear[place].line = line.id;
+  }
+}
 
 /** Fish that were swapped for a new one: old saves keep the catch under the new name. */
 const RENAMED: Record<string, string> = { 'sea-bunny': 'pink-anthias' };
@@ -154,11 +179,21 @@ export function normalizeSave(raw: unknown): DeepSeaSave {
       if (level > 0) save.owned[id] = level;
     }
   }
+  for (const kit of Object.values(STARTER_GEAR)) for (const id of Object.values(kit)) save.owned[id] = Math.max(1, save.owned[id] ?? 0);
+  const fits = (id: unknown, slot: Slot, place: PlaceId) => {
+    const item = typeof id === 'string' ? itemById(id) : undefined;
+    return !!item && !!save.owned[item.id] && item.category === slot && (!isGearSlot(slot) || itemPlace(item) === place);
+  };
   if (r.equipped && typeof r.equipped === 'object') {
     const eq = r.equipped as Record<string, unknown>;
-    for (const slot of SLOTS) {
-      const id = eq[slot];
-      if (typeof id === 'string' && save.owned[id] && itemById(id)?.category === slot) save.equipped[slot] = id;
+    for (const slot of SLOTS) if (fits(eq[slot], slot, 'ocean')) save.equipped[slot] = eq[slot] as string;
+  }
+  if (r.placeGear && typeof r.placeGear === 'object') {
+    const pg = r.placeGear as Record<string, unknown>;
+    for (const place of OTHER_PLACES) {
+      const kit = pg[place];
+      if (!kit || typeof kit !== 'object') continue;
+      for (const slot of GEAR_SLOTS) if (fits((kit as Record<string, unknown>)[slot], slot, place)) save.placeGear[place][slot] = (kit as Record<string, string>)[slot];
     }
   }
   if (r.fish && typeof r.fish === 'object') {
@@ -199,6 +234,7 @@ export function normalizeSave(raw: unknown): DeepSeaSave {
     if (Array.isArray(q.shown)) save.tank.shown = save.tank.owned.filter((id) => ids(q.shown).includes(id));
   }
   for (const k of ['easyMode', 'musicOn', 'soundOn', 'tutorialDone'] as const) if (typeof r[k] === 'boolean') save[k] = r[k] as boolean;
+  if (!r.placeGear) keepReach(save);
   return save;
 }
 
@@ -277,11 +313,13 @@ export const chestReward = (depth: number): number => Math.round(12 + depth * 0.
 
 /** A bottle's clue: an uncaught fish you could reach now, somewhere you can already sail. Rarer ones first. */
 function pickClue(save: DeepSeaSave, rng: () => number): FishDef | null {
-  const reach = itemById(save.equipped.line)?.depth ?? 100;
-  const size = itemById(save.equipped.rod)?.maxSize ?? 2;
   const list = placesOpen(save.mapPieces)
-    .flatMap((p) => residents(p.id))
-    .filter((r) => !save.fish[r.def.id] && r.min < reach * 0.9 && r.def.size <= size)
+    .flatMap((p) => {
+      const kit = gearOf(save, p.id);
+      const reach = itemById(kit.line)?.depth ?? 100;
+      const size = itemById(kit.rod)?.maxSize ?? 2;
+      return residents(p.id).filter((r) => !save.fish[r.def.id] && r.min < reach * 0.9 && r.def.size <= size);
+    })
     .map((r) => r.def)
     .sort((a, b) => RARITIES.indexOf(b.rarity) - RARITIES.indexOf(a.rarity));
   return list.length ? list[Math.floor(rng() * Math.min(3, list.length))] : null;
@@ -386,7 +424,8 @@ export function applyDive(save: DeepSeaSave, result: DiveResult, coinBonus: numb
   next.milestones.sort((a, b) => a - b);
 
   // Captain Pip's wishes.
-  const reach = itemById(save.equipped.line)?.depth ?? 100;
+  const kit = gearOf(save, world.id);
+  const reach = itemById(kit.line)?.depth ?? 100;
   next.wishes = save.wishes.map((w) =>
     advanceWish(w, {
       fish,
@@ -404,7 +443,7 @@ export function applyDive(save: DeepSeaSave, result: DiveResult, coinBonus: numb
       lines.push({ label: `Wish: ${info.text}`, coins: wishCoins(w.key, reach), kind: 'wish' });
     }
     const others = next.wishes.filter((_, k) => k !== i);
-    const ctx = { reach, maxFishSize: itemById(save.equipped.rod)?.maxSize ?? 2, found: new Set(Object.keys(next.fish)) };
+    const ctx = { reach, place: world.id, maxFishSize: itemById(kit.rod)?.maxSize ?? 2, found: new Set(Object.keys(next.fish)) };
     next.wishes[i] = makeWish(ctx, others, mulberry32(hash2(next.wishesDone, next.dives * 31 + i)));
   });
 
@@ -447,15 +486,25 @@ export function buy(save: DeepSeaSave, id: string): BuyResult {
   if (price === null) return { ok: false, reason: 'owned' };
   if (save.coins < price) return { ok: false, reason: 'coins' };
   const level = ownedLevel(save, id) + 1;
-  const next: DeepSeaSave = { ...save, coins: save.coins - price, owned: { ...save.owned, [id]: level }, equipped: { ...save.equipped } };
-  if (item.category !== 'gadget') next.equipped[item.category] = id;
-  return { ok: true, save: next, price, level };
+  const bought: DeepSeaSave = { ...save, coins: save.coins - price, owned: { ...save.owned, [id]: level } };
+  return { ok: true, save: item.category === 'gadget' ? bought : equip(bought, id), price, level };
 }
 
 export function equip(save: DeepSeaSave, id: string): DeepSeaSave {
   const item = itemById(id);
-  if (!item || item.category === 'gadget' || !save.owned[id] || save.equipped[item.category] === id) return save;
+  if (!item || item.category === 'gadget' || !save.owned[id]) return save;
+  const place = itemPlace(item);
+  if (place !== 'ocean' && isGearSlot(item.category)) {
+    if (save.placeGear[place][item.category] === id) return save;
+    return { ...save, placeGear: { ...save.placeGear, [place]: { ...save.placeGear[place], [item.category]: id } } };
+  }
+  if (save.equipped[item.category] === id) return save;
   return { ...save, equipped: { ...save.equipped, [item.category]: id } };
+}
+
+/** Everything in use in a place: that place's gear, plus the shared cosmetics. */
+export function gearOf(save: DeepSeaSave, place: PlaceId = save.place): Record<Slot, string> {
+  return place === 'ocean' ? save.equipped : { ...save.equipped, ...save.placeGear[place] };
 }
 
 // ---------------------------------------------------------------------------------------

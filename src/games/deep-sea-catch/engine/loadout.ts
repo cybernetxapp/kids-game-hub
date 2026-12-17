@@ -2,7 +2,7 @@ import { ITEMS_BY_ID, type ItemDef } from '../data/equipment';
 import type { Rarity } from '../data/rarity';
 import { MAX_PIECES, placeById } from '../data/places';
 import type { World } from '../data/zones';
-import type { DeepSeaSave } from '../progress/save';
+import { gearOf, type DeepSeaSave } from '../progress/save';
 
 /**
  * Turns the player's equipped gear (plus Easy Mode) into the numbers the dive uses.
@@ -60,7 +60,7 @@ function item(id: string): ItemDef {
 }
 
 export function computeLoadout(save: DeepSeaSave): Loadout {
-  const eq = save.equipped;
+  const eq = gearOf(save);
   const rod = item(eq.rod);
   const line = item(eq.line);
   const sinker = item(eq.sinker);

@@ -290,6 +290,151 @@ const penguin: Draw = (c, t) => {
   shine(c, 0.18, -0.145, 0.08, 0.013, 0.08);
 };
 
+// ---- Frozen Bay and Sunken City creatures
+
+const sealPup: Draw = (c, t) => {
+  const line = '#6F6A66';
+  const p = pal('#F2F2EE', '#FFFFFF', '#D8D8D0', '#2B2B33');
+  const f = Math.sin(t * 3);
+  // back flippers
+  for (const s of [-1, 1]) { c.save(); c.translate(-0.4, s * 0.04); c.rotate(s * (0.35 + f * 0.2)); oval(c, -0.08, 0, 0.1, 0.045, '#E4E2DA', line, 0, 0.016); c.restore(); }
+  shape(c, () => { c.moveTo(0.44, 0); c.bezierCurveTo(0.44, -0.17, 0.26, -0.2, 0.1, -0.18); c.bezierCurveTo(-0.12, -0.17, -0.34, -0.1, -0.44, 0); c.bezierCurveTo(-0.34, 0.1, -0.12, 0.18, 0.1, 0.18); c.bezierCurveTo(0.28, 0.18, 0.44, 0.15, 0.44, 0); c.closePath(); }, vgrad(c, -0.2, 0.2, '#FFFFFF', '#F2F2EE', '#E2E0D8'), line);
+  // soft fluffy fur
+  c.strokeStyle = 'rgba(200,200,190,.5)'; c.lineWidth = 0.01;
+  for (let i = 0; i < 6; i++) { c.beginPath(); c.arc(-0.24 + i * 0.07, -0.05 + (i % 2) * 0.06, 0.03, 0.3, 2.2); c.stroke(); }
+  // front flipper
+  c.save(); c.translate(0.12, 0.12); c.rotate(0.6 + f * 0.25); oval(c, 0.06, 0, 0.1, 0.04, '#E4E2DA', line, 0, 0.016); c.restore();
+  // face
+  eye(c, p, 0.3, -0.04, 0.06, 'big', blink(t, 0.5));
+  oval(c, 0.41, 0.01, 0.03, 0.022, '#2B2B33');
+  for (const s of [-1, 1]) { c.strokeStyle = 'rgba(80,80,90,.5)'; c.lineWidth = 0.008; c.beginPath(); c.moveTo(0.38, 0.04); c.lineTo(0.47, 0.03 + s * 0.035); c.stroke(); }
+  mouth(c, 0.39, 0.05, 0.022, '#6F6A66');
+  cheeks(c, p, 0.3, 0.06, 0.03);
+  shine(c, 0.0, -0.13, 0.14, 0.02, -0.03);
+};
+
+const walrus: Draw = (c, t) => {
+  const line = '#5E3E2C';
+  const p = pal('#B98A6E', '#E3C3A8', '#9C6F55', '#FFF6E6');
+  const f = Math.sin(t * 2.2);
+  for (const s of [-1, 1]) { c.save(); c.translate(-0.42, s * 0.05); c.rotate(s * (0.4 + f * 0.15)); oval(c, -0.08, 0, 0.11, 0.05, '#9C6F55', line, 0, 0.016); c.restore(); }
+  shape(c, () => { c.moveTo(0.42, -0.02); c.bezierCurveTo(0.42, -0.22, 0.2, -0.26, 0.02, -0.23); c.bezierCurveTo(-0.22, -0.2, -0.4, -0.12, -0.46, 0); c.bezierCurveTo(-0.4, 0.14, -0.2, 0.22, 0.04, 0.22); c.bezierCurveTo(0.24, 0.22, 0.42, 0.16, 0.42, -0.02); c.closePath(); }, vgrad(c, -0.25, 0.22, '#C99A7E', '#B98A6E', '#A57A5E'), line);
+  // wrinkles
+  c.strokeStyle = 'rgba(94,62,44,.35)'; c.lineWidth = 0.012;
+  for (let i = 0; i < 3; i++) { c.beginPath(); c.arc(0.0 - i * 0.1, 0.0, 0.14, -0.9, 0.9); c.stroke(); }
+  c.save(); c.translate(0.08, 0.13); c.rotate(0.7 + f * 0.2); oval(c, 0.07, 0, 0.11, 0.045, '#9C6F55', line, 0, 0.016); c.restore();
+  // tusks
+  for (const dx of [0, 0.06]) shape(c, () => { c.moveTo(0.33 + dx, 0.07); c.quadraticCurveTo(0.35 + dx, 0.2, 0.31 + dx, 0.3); c.quadraticCurveTo(0.37 + dx, 0.2, 0.37 + dx, 0.07); c.closePath(); }, '#FFF6E6', line, 0.012);
+  // muzzle and whiskers
+  oval(c, 0.33, 0.05, 0.07, 0.055, '#E3C3A8', line, 0, 0.014);
+  oval(c, 0.4, 0.05, 0.065, 0.05, '#E3C3A8', line, 0, 0.014);
+  c.fillStyle = 'rgba(94,62,44,.6)';
+  for (let i = 0; i < 6; i++) { c.beginPath(); c.arc(0.31 + (i % 3) * 0.04 + (i > 2 ? 0.035 : 0), 0.04 + (i > 2 ? 0.025 : 0), 0.007, 0, TAU); c.fill(); }
+  oval(c, 0.405, -0.01, 0.024, 0.016, '#3A2418');
+  eye(c, p, 0.27, -0.07, 0.042, 'cute', blink(t, 1.3));
+  shine(c, -0.05, -0.18, 0.16, 0.022, -0.04);
+};
+
+const seaAngel: Draw = (c, t) => {
+  // An upright little sea angel: see-through body, orange-pink heart, two flapping wings.
+  c.save();
+  c.rotate(-Math.PI / 2);
+  const flap = Math.sin(t * 5);
+  for (const s of [-1, 1]) {
+    c.save();
+    c.translate(0.16, s * 0.07);
+    c.rotate(s * (0.5 + flap * 0.45));
+    shape(c, () => { c.moveTo(0, 0); c.bezierCurveTo(0.05, s * 0.12, 0.02, s * 0.3, -0.08, s * 0.32); c.bezierCurveTo(-0.14, s * 0.2, -0.06, s * 0.06, 0, 0); c.closePath(); }, 'rgba(220,240,255,.75)', '#7FA6C9', 0.014);
+    c.restore();
+  }
+  shape(c, () => { c.moveTo(0.3, 0); c.bezierCurveTo(0.3, -0.1, 0.18, -0.12, 0.08, -0.08); c.bezierCurveTo(-0.1, -0.05, -0.28, -0.02, -0.36, 0); c.bezierCurveTo(-0.28, 0.02, -0.1, 0.05, 0.08, 0.08); c.bezierCurveTo(0.18, 0.12, 0.3, 0.1, 0.3, 0); c.closePath(); }, 'rgba(232,247,255,.82)', '#7FA6C9', 0.016);
+  // the glowing heart inside
+  oval(c, 0.0, 0, 0.1, 0.045, vgrad(c, -0.05, 0.05, '#FFB3C7', '#FF6F8E'), '#C9405E', 0, 0.012);
+  oval(c, 0.22, 0, 0.05, 0.04, '#FFB3C7');
+  c.restore();
+  // face on the head, upright
+  const p = pal('#E9F7FF', '#FFFFFF', '#FFB3C7', '#FF6F8E');
+  for (const s of [-1, 1]) eye(c, p, s * 0.045, -0.2, 0.026, 'cute', blink(t, 2));
+  mouth(c, 0, -0.165, 0.016, '#C9405E');
+  cheeks(c, p, 0, -0.17, 0.02);
+};
+
+const teapotCrab: Draw = (c, t) => {
+  const line = '#5E2A1E';
+  const p = pal('#FF7A5C', '#FFD3C2', '#E0533F', '#FFFFFF');
+  const k = Math.sin(t * 3);
+  // legs
+  c.strokeStyle = '#E0533F'; c.lineWidth = 0.035; c.lineCap = 'round';
+  for (let i = 0; i < 3; i++) { const a = Math.sin(t * 6 + i * 2) * 0.04; c.beginPath(); c.moveTo(0.12 + i * 0.05, 0.12); c.lineTo(0.2 + i * 0.07, 0.24 + a); c.lineTo(0.26 + i * 0.07, 0.3 + a); c.stroke(); }
+  // the teapot
+  c.save();
+  c.translate(-0.08, 0);
+  shape(c, () => { c.moveTo(-0.3, -0.02); c.quadraticCurveTo(-0.42, -0.12, -0.5, -0.18); c.quadraticCurveTo(-0.44, -0.02, -0.3, 0.1); c.closePath(); }, '#FFFFFF', '#3F6AB8', 0.016);
+  shape(c, () => { c.ellipse(0, 0.04, 0.32, 0.24, 0, 0, TAU); }, vgrad(c, -0.2, 0.28, '#FFFFFF', '#E8EEF8'), '#3F6AB8', 0.02);
+  c.strokeStyle = '#3F6AB8'; c.lineWidth = 0.016;
+  c.beginPath(); c.ellipse(0, 0.04, 0.32, 0.08, 0, 0.2, Math.PI - 0.2); c.stroke();
+  for (const [x, y] of [[-0.14, -0.06], [0.08, -0.1], [-0.02, 0.14], [0.16, 0.1]]) { oval(c, x, y, 0.035, 0.035, '#7FA6E8'); oval(c, x, y, 0.014, 0.014, '#FFFFFF'); }
+  oval(c, 0, -0.2, 0.15, 0.04, '#E8EEF8', '#3F6AB8', 0, 0.016);
+  oval(c, 0, -0.25, 0.04, 0.035, '#7FA6E8', '#3F6AB8', 0, 0.014);
+  shine(c, -0.12, -0.12, 0.08, 0.025, -0.5);
+  c.restore();
+  // crab peeking out of the spout side
+  oval(c, 0.26, 0.04, 0.14, 0.12, vgrad(c, -0.08, 0.16, '#FF9A7A', '#E0533F'), line);
+  c.save(); c.translate(0.36, 0.12); c.rotate(-0.4 + k * 0.15);
+  shape(c, () => { c.ellipse(0.05, 0, 0.075, 0.05, 0, 0, TAU); }, '#FF7A5C', line, 0.016);
+  c.strokeStyle = line; c.lineWidth = 0.012; c.beginPath(); c.moveTo(0.06, 0); c.lineTo(0.12, 0); c.stroke();
+  c.restore();
+  for (const dx of [0, 0.07]) { c.strokeStyle = line; c.lineWidth = 0.014; c.beginPath(); c.moveTo(0.25 + dx, -0.06); c.lineTo(0.25 + dx, -0.14); c.stroke(); eye(c, p, 0.25 + dx, -0.16, 0.032, 'cute', blink(t, 0.7)); }
+  mouth(c, 0.3, 0.05, 0.022, line);
+  cheeks(c, p, 0.3, 0.08, 0.02);
+};
+
+const knightFish: Draw = (c, t) => {
+  const p = pal('#3FA2C8', '#E2F2F7', '#E0533F', '#C9D3DD');
+  const w = Math.sin(t * 6) * 0.08;
+  // tail
+  c.save(); c.translate(-0.3, 0); c.rotate(w);
+  shape(c, () => { c.moveTo(0, 0); c.lineTo(-0.2, -0.16); c.quadraticCurveTo(-0.14, 0, -0.2, 0.16); c.closePath(); }, vgrad(c, -0.16, 0.16, '#7FC6E0', '#2F86A8'), p.line);
+  c.restore();
+  // body
+  shape(c, () => { c.moveTo(0.36, 0); c.bezierCurveTo(0.3, -0.2, -0.1, -0.22, -0.32, 0); c.bezierCurveTo(-0.1, 0.2, 0.3, 0.2, 0.36, 0); c.closePath(); }, vgrad(c, -0.2, 0.2, '#6FC0E0', '#3FA2C8', '#E2F2F7'), p.line);
+  // red plume on the helmet
+  for (let i = 0; i < 5; i++) oval(c, 0.06 - i * 0.05, -0.27 - Math.sin(i * 0.9) * 0.03 + Math.sin(t * 4 + i) * 0.01, 0.05, 0.035, i % 2 ? '#E0533F' : '#FF7A5C');
+  // helmet
+  shape(c, () => { c.moveTo(0.4, 0.02); c.lineTo(0.38, -0.12); c.quadraticCurveTo(0.3, -0.24, 0.12, -0.22); c.lineTo(0.06, -0.2); c.lineTo(0.06, 0.12); c.quadraticCurveTo(0.26, 0.16, 0.4, 0.02); c.closePath(); }, vgrad(c, -0.24, 0.14, '#F4F8FA', '#C9D3DD', '#8C99A6'), '#4E5966', 0.018);
+  // visor with eye slit
+  shape(c, () => { c.rect(0.18, -0.08, 0.2, 0.05); }, '#2B2F3A');
+  eye(c, p, 0.27, -0.055, 0.03, 'glow', blink(t, 1.7));
+  c.strokeStyle = '#4E5966'; c.lineWidth = 0.012;
+  for (const x of [0.22, 0.27, 0.32]) { c.beginPath(); c.moveTo(x, 0.0); c.lineTo(x, 0.08); c.stroke(); }
+  for (const [x, y] of [[0.1, -0.16], [0.1, 0.06]]) oval(c, x, y, 0.012, 0.012, '#FFD15C');
+  shine(c, 0.24, -0.17, 0.08, 0.018, -0.2);
+  // little shield fin
+  shape(c, () => { c.moveTo(-0.04, 0.06); c.lineTo(0.08, 0.06); c.lineTo(0.08, 0.16); c.quadraticCurveTo(0.02, 0.24, -0.04, 0.16); c.closePath(); }, '#E0533F', '#7A2A20', 0.014);
+  oval(c, 0.02, 0.12, 0.02, 0.02, '#FFD15C');
+};
+
+const bookRay: Draw = (c, t) => {
+  // Seen from above, nose to the right: two page-wings flapping like an open book.
+  const flap = Math.sin(t * 2.4) * 0.12;
+  const cover = '#3F6AB8';
+  // tail bookmark ribbon
+  c.strokeStyle = '#E0533F'; c.lineWidth = 0.03; c.lineCap = 'round';
+  c.beginPath(); c.moveTo(-0.2, 0); c.quadraticCurveTo(-0.38, Math.sin(t * 3) * 0.06, -0.5, 0.02); c.stroke();
+  for (const s of [-1, 1]) {
+    const tip = s * (0.42 - Math.abs(flap) * 0.3 * (s === 1 ? 1 : 1));
+    shape(c, () => { c.moveTo(0.22, 0); c.lineTo(0.12, tip); c.lineTo(-0.22, tip * 0.92); c.lineTo(-0.22, 0); c.closePath(); }, cover, '#1F3A6F', 0.02);
+    shape(c, () => { c.moveTo(0.19, 0); c.lineTo(0.1, tip * 0.92); c.lineTo(-0.19, tip * 0.85); c.lineTo(-0.19, 0); c.closePath(); }, vgrad(c, -0.4, 0.4, '#FFFBF0', '#F2E8D0'), '#C9B89C', 0.012);
+    c.strokeStyle = 'rgba(140,122,96,.55)'; c.lineWidth = 0.01;
+    for (let i = 1; i < 5; i++) { const y = tip * (0.15 + i * 0.16); c.beginPath(); c.moveTo(-0.14, y); c.lineTo(0.06 - i * 0.012, y); c.stroke(); }
+  }
+  // spine / head
+  shape(c, () => { c.moveTo(0.34, 0); c.quadraticCurveTo(0.28, -0.07, 0.16, -0.05); c.lineTo(-0.22, -0.03); c.lineTo(-0.22, 0.03); c.lineTo(0.16, 0.05); c.quadraticCurveTo(0.28, 0.07, 0.34, 0); c.closePath(); }, vgrad(c, -0.06, 0.06, '#5C86D0', cover), '#1F3A6F', 0.016);
+  for (const x of [-0.1, 0.02]) oval(c, x, 0, 0.012, 0.03, '#FFD15C');
+  const p = pal('#3F6AB8', '#FFFBF0', '#E0533F', '#FFD15C');
+  for (const s of [-1, 1]) eye(c, p, 0.25, s * 0.035, 0.024, 'cute', blink(t, 0.4));
+};
+
 const SEA_LIFE: Record<string, Draw> = {
   hammerhead,
   // A nautilus swims backwards, shell first.
@@ -302,6 +447,12 @@ const SEA_LIFE: Record<string, Draw> = {
   narwhal,
   clockwork,
   penguin,
+  'seal-pup': sealPup,
+  walrus,
+  'sea-angel': seaAngel,
+  'teapot-crab': teapotCrab,
+  'knight-fish': knightFish,
+  'book-ray': bookRay,
 };
 
 export function drawSeaLife(ctx: Ctx, variant: string, t: number): void {
