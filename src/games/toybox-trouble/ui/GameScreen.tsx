@@ -7,7 +7,7 @@ import { TOY_BY_ID } from '../data/toys';
 import { FINISH } from '../engine/board';
 import type { MatchController } from '../engine/controller';
 import { EVENTS } from '../engine/events';
-import { currentPlayer, type MatchState, type Step } from '../engine/match';
+import { currentPlayer, mapOf, type MatchState, type Step } from '../engine/match';
 import type { Motion } from '../progress/save';
 import { Board, describeSquare, type TokenView } from './Board';
 import { Clock } from './clock';
@@ -308,11 +308,11 @@ export function GameScreen({ controller, motion, sound, dice, hat, hubPaused, on
   const explainTimer = useRef<number | null>(null);
   const onExplain = useCallback(
     (sq: number) => {
-      setExplain(describeSquare(sq));
+      setExplain(describeSquare(sq, mapOf(controller.state)));
       if (explainTimer.current) clock.skip(explainTimer.current);
       explainTimer.current = clock.after(3200, () => setExplain(null));
     },
-    [clock],
+    [clock, controller],
   );
 
   const tokens: TokenView[] = useMemo(
@@ -350,7 +350,7 @@ export function GameScreen({ controller, motion, sound, dice, hat, hubPaused, on
 
   return (
     <section className={`tt-game tt-motion-${motion}`} aria-label="Toybox Trouble match">
-      <Board tokens={tokens} overview={overview} focus={shown[active] ?? 1} onExplain={onExplain} />
+      <Board tokens={tokens} overview={overview} focus={shown[active] ?? 1} map={mapOf(state)} onExplain={onExplain} />
 
       <div className="tt-hud tt-hud--tools" data-hud="tools">
         <button type="button" className="tt-round" onClick={() => setOverview((o) => !o)} aria-label={overview ? 'Follow the toys' : 'See the whole board'} aria-pressed={overview}>
@@ -506,7 +506,7 @@ export function GameScreen({ controller, motion, sound, dice, hat, hubPaused, on
       )}
       {menu === 'guide' && (
         <Dialog title="How to play" onClose={() => setMenu('none')} className="tt-dialog--wide" actions={<Btn kind="go" onClick={() => setMenu('none')}>Got it!</Btn>}>
-          <Guide />
+          <Guide map={mapOf(state)} />
         </Dialog>
       )}
     </section>

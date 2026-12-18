@@ -1,7 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ToyCharacter, type Anim, type Expression } from '../art/Characters';
 import { EventIcon, StarIcon, ToyKindIcon } from '../art/Icons';
-import { COLS, EVENT_SQUARES, RAMPS, SLIDES, SQUARES, squareCentre, squareKind, squareToCell, cellToSquare, type Ramp, type Slide } from '../engine/board';
+import { CLASSIC_MAP, COLS, eventAt, rampAt, slideAt, SQUARES, squareCentre, squareKind, squareToCell, cellToSquare, type BoardMap, type Ramp, type Slide } from '../engine/board';
 import { EVENTS } from '../engine/events';
 import type { ToyKind } from '../data/toys';
 
@@ -170,25 +170,25 @@ function SlideArt({ s }: { s: Slide }) {
 }
 
 /** Text explaining a square, for screen readers and the tap-to-explain bubble. */
-export function describeSquare(sq: number): string {
-  const kind = squareKind(sq);
+export function describeSquare(sq: number, map: BoardMap = CLASSIC_MAP): string {
+  const kind = squareKind(sq, map);
   if (kind === 'start') return `Square ${sq}: Start`;
   if (kind === 'finish') return `Square ${sq}: the Golden Star. Land exactly here to win!`;
-  const ramp = RAMPS.find((r) => r.from === sq);
+  const ramp = rampAt(sq, map);
   if (ramp) return `Square ${sq}: toy ramp up to ${ramp.to}`;
-  const slide = SLIDES.find((s) => s.from === sq);
+  const slide = slideAt(sq, map);
   if (slide) return `Square ${sq}: slide down to ${slide.to}`;
-  const ev = EVENT_SQUARES[sq];
+  const ev = eventAt(sq, map);
   if (ev) return `Square ${sq}: ${EVENTS[ev].name}. ${EVENTS[ev].odds}`;
   return `Square ${sq}`;
 }
 
-const Squares = memo(function Squares({ onExplain }: { onExplain?: (sq: number) => void }) {
+const Squares = memo(function Squares({ map, onExplain }: { map: BoardMap; onExplain?: (sq: number) => void }) {
   const cells = [];
   for (let row = COLS - 1; row >= 0; row--) {
     for (let col = 0; col < COLS; col++) {
       const sq = cellToSquare(row, col);
-      const kind = squareKind(sq);
+      const kind = squareKind(sq, map);
       const deco = DECOR[sq];
       const special = kind !== 'plain';
       cells.push(
@@ -198,7 +198,7 @@ const Squares = memo(function Squares({ onExplain }: { onExplain?: (sq: number) 
           className={`tt-sq tt-sq--${kind}`}
           style={{ background: kind === 'plain' || kind === 'ramp' || kind === 'slide' ? PALETTE[(row + col) % PALETTE.length] : undefined }}
           data-square={sq}
-          aria-label={describeSquare(sq)}
+          aria-label={describeSquare(sq, map)}
           tabIndex={special ? 0 : -1}
           onClick={special ? () => onExplain?.(sq) : undefined}
         >
@@ -217,11 +217,11 @@ const Squares = memo(function Squares({ onExplain }: { onExplain?: (sq: number) 
 
 
 /** Pictures for special squares, drawn above the ramps and slides so they stay visible. */
-const SquareArt = memo(function SquareArt() {
+const SquareArt = memo(function SquareArt({ map }: { map: BoardMap }) {
   const out = [];
   for (let sq = 1; sq <= SQUARES; sq++) {
-    const kind = squareKind(sq);
-    const ev = EVENT_SQUARES[sq];
+    const kind = squareKind(sq, map);
+    const ev = eventAt(sq, map);
     if (kind !== 'finish' && kind !== 'ramp' && kind !== 'slide' && !ev) continue;
     const { row, col } = squareToCell(sq);
     out.push(
@@ -248,13 +248,13 @@ const SquareArt = memo(function SquareArt() {
   );
 });
 
-const Paths = memo(function Paths() {
+const Paths = memo(function Paths({ map }: { map: BoardMap }) {
   return (
     <svg className="tt-board__paths" viewBox="0 0 100 100" aria-hidden>
-      {SLIDES.map((s) => (
+      {map.slides.map((s) => (
         <SlideArt key={s.from} s={s} />
       ))}
-      {RAMPS.map((r) => (
+      {map.ramps.map((r) => (
         <RampArt key={r.from} r={r} />
       ))}
     </svg>
@@ -308,6 +308,8 @@ export interface BoardProps {
   overview: boolean;
   /** Square the camera keeps in the middle of the free space. */
   focus: number;
+  /** This match's layout (classic when left out). */
+  map?: BoardMap;
   onExplain?: (sq: number) => void;
 }
 
@@ -396,7 +398,7 @@ export function camera(box: Box, overview: boolean, focus: number, peek: { x: nu
   return { size, x, y };
 }
 
-export const Board = memo(function Board({ tokens, overview, focus, onExplain }: BoardProps) {
+export const Board = memo(function Board({ tokens, overview, focus, map = CLASSIC_MAP, onExplain }: BoardProps) {
   const cam = useRef<HTMLDivElement>(null);
   const box = useFreeSpace(cam, focus);
   // Group tokens by square so they can spread out.
@@ -470,9 +472,9 @@ export const Board = memo(function Board({ tokens, overview, focus, onExplain }:
     >
       <div className="tt-cam__rig" style={{ width: view.size, height: view.size, transform: `translate3d(${Math.round(view.x)}px, ${Math.round(view.y)}px, 0)` }}>
         <div className="tt-board" role="group" aria-label="Game board, squares 1 to 100">
-          <Squares onExplain={onExplain} />
-          <Paths />
-          <SquareArt />
+          <Squares map={map} onExplain={onExplain} />
+          <Paths map={map} />
+          <SquareArt map={map} />
           <div className="tt-board__tokens">
             {tokens.map((t) => {
               const s = slots.get(t.player) ?? { slot: 0, count: 1 };

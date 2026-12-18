@@ -4,7 +4,7 @@ import { LockIcon } from '../art/Icons';
 import { CHARACTERS, CHARACTER_BY_ID } from '../data/characters';
 import { AI_STYLES } from '../engine/ai';
 import type { Difficulty, MatchMode, MatchState, PlayerSetup } from '../engine/match';
-import type { LastSetup, ToySave } from '../progress/save';
+import type { BoardChoice, LastSetup, ToySave } from '../progress/save';
 import { Btn, Dialog, Screen } from './kit';
 
 /**
@@ -17,6 +17,7 @@ import { Btn, Dialog, Screen } from './kit';
 export interface SetupChoice {
   mode: MatchMode;
   difficulty: Difficulty;
+  board: BoardChoice;
   players: PlayerSetup[];
 }
 
@@ -26,6 +27,11 @@ interface Props {
   onStart: (choice: SetupChoice, remember: LastSetup) => void;
   onBack: () => void;
 }
+
+const BOARDS: [BoardChoice, string, string][] = [
+  ['surprise', 'Surprise map', 'Ramps, slides and surprises move every game'],
+  ['classic', 'Classic map', 'The same board every time'],
+];
 
 function fillCharacters(current: string[], count: number, first: string): string[] {
   const out = [first, ...current.slice(1)].slice(0, count);
@@ -48,6 +54,7 @@ export function Setup({ save, nickname, onStart, onBack }: Props) {
   const [mode, setMode] = useState<MatchMode>(last?.mode ?? 'ai');
   const [count, setCount] = useState(Math.min(4, Math.max(2, last?.count ?? 2)));
   const [difficulty, setDifficulty] = useState<Difficulty>(last?.difficulty ?? 'normal');
+  const [board, setBoard] = useState<BoardChoice>(last?.board ?? 'surprise');
   const homeChar = save.characters.includes(last?.characters[0] ?? '') ? last!.characters[0] : save.equipped.character;
   const [chars, setChars] = useState<string[]>(() => fillCharacters(last?.characters ?? [], 4, homeChar));
   const [picking, setPicking] = useState<number | null>(null);
@@ -76,7 +83,7 @@ export function Setup({ save, nickname, onStart, onBack }: Props) {
       kind: i === 0 || mode === 'local' ? 'human' : 'ai',
       home: i === 0,
     }));
-    onStart({ mode, difficulty, players }, { mode, difficulty, count, characters: chars, names });
+    onStart({ mode, difficulty, board, players }, { mode, difficulty, board, count, characters: chars, names });
   };
 
   return (
@@ -125,6 +132,16 @@ export function Setup({ save, nickname, onStart, onBack }: Props) {
               <p className="tt-note">Everyone rolls the same fair dice. Harder toys just use their bonuses more cleverly.</p>
             </>
           )}
+
+          <h3>Which board?</h3>
+          <div className="tt-pills tt-pills--wide" role="radiogroup" aria-label="Board">
+            {BOARDS.map(([b, label, blurb]) => (
+              <button key={b} type="button" role="radio" aria-checked={board === b} className={`tt-pill${board === b ? ' tt-pill--on' : ''}`} onClick={() => setBoard(b)}>
+                <b>{label}</b>
+                <small>{blurb}</small>
+              </button>
+            ))}
+          </div>
         </section>
 
         <section className="tt-card" aria-labelledby="tt-players">

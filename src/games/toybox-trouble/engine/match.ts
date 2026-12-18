@@ -1,4 +1,5 @@
-import { eventAt, FINISH, rampAt, slideAt, START, TRAIN_ROUTES, type EventKind } from './board';
+import { CLASSIC_MAP, eventAt, FINISH, rampAt, slideAt, START, trainStop, type BoardMap, type EventKind } from './board';
+import { isValidMap } from './mapgen';
 import {
   BOUNCY_MAX,
   BOUNCY_MIN,
@@ -72,6 +73,13 @@ export interface MatchState {
   bonusRoll: boolean;
   lastRoll: number | null;
   winner: number | null;
+  /** This match's board layout. Missing (older saves, classic matches): the classic board. */
+  map?: BoardMap;
+}
+
+/** The board a match is played on. */
+export function mapOf(state: Pick<MatchState, 'map'>): BoardMap {
+  return state.map ?? CLASSIC_MAP;
 }
 
 export interface PlayerSetup {
@@ -118,7 +126,7 @@ export const MAX_PLAYERS = 4;
 
 const emptyStats = (): PlayerStats => ({ rolls: 0, sixes: 0, ramps: 0, slides: 0, events: 0, blocked: 0, overshoots: 0 });
 
-export function createMatch(opts: { mode: MatchMode; difficulty?: Difficulty; players: PlayerSetup[]; rand: Rand; id?: string }): MatchState {
+export function createMatch(opts: { mode: MatchMode; difficulty?: Difficulty; players: PlayerSetup[]; rand: Rand; id?: string; map?: BoardMap }): MatchState {
   const { players, rand } = opts;
   if (players.length < MIN_PLAYERS || players.length > MAX_PLAYERS) throw new RangeError('A match needs 2 to 4 players');
   const chars = new Set(players.map((p) => p.character));
@@ -156,6 +164,7 @@ export function createMatch(opts: { mode: MatchMode; difficulty?: Difficulty; pl
     bonusRoll: false,
     lastRoll: null,
     winner: null,
+    ...(opts.map && opts.map.kind !== 'classic' ? { map: opts.map } : {}),
   };
 }
 
@@ -242,26 +251,27 @@ export function takeTurn(state: MatchState, input: { roll: number; useKey?: bool
 /** What happens on the square a player has just landed on. At most one event and one ramp or slide. */
 function resolveLanding(s: MatchState, who: number, steps: Step[], ctx: TurnContext) {
   const p = s.players[who];
-  const event = eventAt(p.pos);
+  const map = mapOf(s);
+  const event = eventAt(p.pos, map);
   if (event) {
-    applyEvent(s, who, event, steps, ctx);
+    applyEvent(s, map, who, event, steps, ctx);
     // Events are designed to land on plain squares, but if one ever lands on a ramp or slide it
     // is followed once (never another event), so movement can't loop.
-    rampOrSlide(p, who, steps);
+    rampOrSlide(map, p, who, steps);
     return;
   }
-  rampOrSlide(p, who, steps);
+  rampOrSlide(map, p, who, steps);
 }
 
-function rampOrSlide(p: MatchPlayer, who: number, steps: Step[]) {
-  const ramp = rampAt(p.pos);
+function rampOrSlide(map: BoardMap, p: MatchPlayer, who: number, steps: Step[]) {
+  const ramp = rampAt(p.pos, map);
   if (ramp) {
     steps.push({ t: 'ramp', player: who, from: ramp.from, to: ramp.to });
     p.pos = ramp.to;
     p.stats.ramps++;
     return;
   }
-  const slide = slideAt(p.pos);
+  const slide = slideAt(p.pos, map);
   if (slide) {
     if (p.shield) {
       p.shield = false;
@@ -285,7 +295,7 @@ function moveBack(p: MatchPlayer, who: number, n: number, steps: Step[]): number
   return back(p.pos, n);
 }
 
-function applyEvent(s: MatchState, who: number, kind: EventKind, steps: Step[], ctx: TurnContext) {
+function applyEvent(s: MatchState, map: BoardMap, who: number, kind: EventKind, steps: Step[], ctx: TurnContext) {
   const p = s.players[who];
   const at = p.pos;
   p.stats.events++;
@@ -318,7 +328,7 @@ function applyEvent(s: MatchState, who: number, kind: EventKind, steps: Step[], 
       return;
     }
     case 'train': {
-      const stop = TRAIN_ROUTES[at] ?? at;
+      const stop = trainStop(at, map);
       p.pos = Math.min(FINISH - 1, Math.max(at, stop));
       push({ to: p.pos, text: `Choo choo! Ride to square ${p.pos}.` });
       return;
@@ -394,6 +404,7 @@ export function isValidMatch(raw: unknown): raw is MatchState {
   if (new Set(m.order).size !== n || m.order.some((i) => !Number.isInteger(i) || i < 0 || i >= n)) return false;
   if (!Number.isInteger(m.turn) || m.turn! < 0 || m.turn! >= n) return false;
   if (m.winner !== null && m.winner !== undefined) return false;
+  if (m.map !== undefined && !isValidMap(m.map)) return false;
   return m.players.every(
     (p) =>
       p &&

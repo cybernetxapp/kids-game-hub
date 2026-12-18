@@ -1,6 +1,6 @@
-import { eventAt, FINISH, rampAt, slideAt, TRAIN_ROUTES } from './board';
+import { CLASSIC_MAP, eventAt, FINISH, rampAt, slideAt, trainStop, type BoardMap } from './board';
 import { BOUNCY_MAX, BOUNCY_MIN, JACK_BACK, JACK_FORWARD, JACK_FORWARD_CHANCE, ROCKET, SLIPPERY, TUMBLE } from './events';
-import { currentPlayer, type Difficulty, type MatchState } from './match';
+import { currentPlayer, mapOf, type Difficulty, type MatchState } from './match';
 import type { Rand } from './rng';
 
 /**
@@ -28,19 +28,19 @@ export const AI_STYLES: Readonly<Record<Difficulty, AiStyle>> = {
 };
 
 /** Where a single die roll from `pos` is expected to leave you, on average. */
-export function expectedLanding(pos: number, roll: number, shield = false): number {
+export function expectedLanding(pos: number, roll: number, shield = false, map: BoardMap = CLASSIC_MAP): number {
   const to = pos + roll;
   if (to > FINISH) return pos;
   if (to === FINISH) return FINISH;
-  const ramp = rampAt(to);
+  const ramp = rampAt(to, map);
   if (ramp) return ramp.to;
-  const slide = slideAt(to);
+  const slide = slideAt(to, map);
   if (slide) return shield ? to : slide.to;
-  switch (eventAt(to)) {
+  switch (eventAt(to, map)) {
     case 'rocket':
       return Math.min(FINISH - 1, to + ROCKET);
     case 'train':
-      return TRAIN_ROUTES[to] ?? to;
+      return trainStop(to, map);
     case 'bouncy':
       return Math.min(FINISH - 1, to + (BOUNCY_MIN + BOUNCY_MAX) / 2);
     case 'jack':
@@ -55,9 +55,9 @@ export function expectedLanding(pos: number, roll: number, shield = false): numb
 }
 
 /** Average squares gained by one roll from `pos`. */
-export function expectedGain(pos: number, shield = false): number {
+export function expectedGain(pos: number, shield = false, map: BoardMap = CLASSIC_MAP): number {
   let sum = 0;
-  for (let d = 1; d <= 6; d++) sum += expectedLanding(pos, d, shield) - pos;
+  for (let d = 1; d <= 6; d++) sum += expectedLanding(pos, d, shield, map) - pos;
   return sum / 6;
 }
 
@@ -77,7 +77,7 @@ export function aiUseKey(state: MatchState, difficulty: Difficulty, rand: Rand):
       if (toGo <= 6) return true;
       const rivalClose = state.players.some((p, i) => i !== who && FINISH - p.pos <= 12);
       if (rivalClose) return true;
-      return expectedGain(me.pos, me.shield) >= 5;
+      return expectedGain(me.pos, me.shield, mapOf(state)) >= 5;
     }
   }
 }

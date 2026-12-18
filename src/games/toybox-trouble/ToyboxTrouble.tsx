@@ -3,6 +3,7 @@ import type { GameProps, GameSettings as HubSettings } from '@game-sdk';
 import { Sound } from './audio/Sound';
 import { MatchController } from './engine/controller';
 import { createMatch, type MatchState, type PlayerSetup, type Difficulty, type MatchMode } from './engine/match';
+import { generateMap } from './engine/mapgen';
 import { fairRandom } from './engine/rng';
 import {
   abandonMatch,
@@ -13,6 +14,7 @@ import {
   normalizeSave,
   pickNewToy,
   seen,
+  type BoardChoice,
   type GameSettings,
   type LastSetup,
   type MatchReward,
@@ -108,8 +110,9 @@ export function ToyboxTrouble({ sdk }: GameProps) {
   );
 
   const begin = useCallback(
-    (mode: MatchMode, difficulty: Difficulty, players: PlayerSetup[], remember?: LastSetup) => {
-      const match = createMatch({ mode, difficulty, players, rand: fairRandom });
+    (mode: MatchMode, difficulty: Difficulty, board: BoardChoice, players: PlayerSetup[], remember?: LastSetup) => {
+      const map = board === 'surprise' ? generateMap(fairRandom) : undefined;
+      const match = createMatch({ mode, difficulty, players, rand: fairRandom, map });
       rewardRef.current = null;
       update((s) => ({ ...abandonMatch(s), match, lastSetup: remember ?? s.lastSetup }));
       setController(makeController(match));
@@ -119,13 +122,13 @@ export function ToyboxTrouble({ sdk }: GameProps) {
     [makeController, update],
   );
 
-  const onSetup = useCallback((c: SetupChoice, remember: LastSetup) => begin(c.mode, c.difficulty, c.players, remember), [begin]);
+  const onSetup = useCallback((c: SetupChoice, remember: LastSetup) => begin(c.mode, c.difficulty, c.board, c.players, remember), [begin]);
 
   /** Same players and characters again (Play again / Restart). */
   const again = useCallback(
     (from: MatchState) => {
       const players: PlayerSetup[] = from.players.map((p) => ({ name: p.name, character: p.character, kind: p.kind, home: p.home }));
-      begin(from.mode, from.difficulty, players);
+      begin(from.mode, from.difficulty, from.map ? 'surprise' : 'classic', players);
     },
     [begin],
   );

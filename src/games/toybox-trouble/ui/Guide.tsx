@@ -1,11 +1,11 @@
 import { EventIcon, RampIcon, SlideIcon, StarIcon } from '../art/Icons';
-import { EVENT_SQUARES, RAMPS, SLIDES } from '../engine/board';
+import type { BoardMap } from '../engine/board';
 import { EVENT_KINDS, EVENTS } from '../engine/events';
 
 /** How to play, with every square type and exactly what each surprise can do. */
-export function Guide() {
+export function Guide({ map }: { map?: BoardMap }) {
   const where = (kind: string) =>
-    Object.entries(EVENT_SQUARES)
+    Object.entries(map?.events ?? {})
       .filter(([, k]) => k === kind)
       .map(([sq]) => sq)
       .join(', ');
@@ -18,19 +18,20 @@ export function Guide() {
           Land <b>exactly</b> on square 100, the Golden Star, to win. Roll too high and you stay where you are.
         </li>
         <li>Every toy is just as fast: characters only change how you look.</li>
+        <li>Pick &ldquo;Surprise map&rdquo; when you start a match and the ramps, slides and surprises move to new squares every game.</li>
       </ul>
       <ul className="tt-guide__list">
         <li>
           <RampIcon size={44} />
           <div>
-            <b>Toy ramp ({RAMPS.length})</b>
+            <b>Toy ramp{map ? ` (${map.ramps.length})` : 's'}</b>
             <span>Land on the orange start (▲) and ride up to the green end.</span>
           </div>
         </li>
         <li>
           <SlideIcon size={44} />
           <div>
-            <b>Slide ({SLIDES.length})</b>
+            <b>Slide{map ? ` (${map.slides.length})` : 's'}</b>
             <span>Land on the top (▼) and slide down to the arrow.</span>
           </div>
         </li>
@@ -50,7 +51,7 @@ export function Guide() {
                 {EVENTS[k].timing === 'later' && <em className="tt-later-tag">for later</em>}
               </b>
               <span>{EVENTS[k].odds}</span>
-              <small>Square {where(k)}</small>
+              {map && <small>Square {where(k)}</small>}
             </div>
           </li>
         ))}

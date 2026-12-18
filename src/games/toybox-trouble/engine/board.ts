@@ -93,33 +93,63 @@ export const TRAIN_ROUTES: Readonly<Record<number, number>> = { 54: 65 };
 
 export type SquareKind = 'start' | 'finish' | 'ramp' | 'slide' | 'event' | 'treasure' | 'plain';
 
-const rampByFrom = new Map(RAMPS.map((r) => [r.from, r]));
-const slideByFrom = new Map(SLIDES.map((s) => [s.from, s]));
+/**
+ * Where everything is on the board for one match. The classic layout below is the default; a
+ * "Surprise map" match carries its own generated layout (see mapgen.ts), saved with the match.
+ */
+export interface BoardMap {
+  kind: 'classic' | 'surprise';
+  ramps: readonly Ramp[];
+  slides: readonly Slide[];
+  events: Readonly<Record<number, EventKind>>;
+  /** Toy Train stations: board here, ride to the next stop. */
+  trains: Readonly<Record<number, number>>;
+}
 
-export function rampAt(square: number): Ramp | undefined {
-  return rampByFrom.get(square);
+export const CLASSIC_MAP: BoardMap = { kind: 'classic', ramps: RAMPS, slides: SLIDES, events: EVENT_SQUARES, trains: TRAIN_ROUTES };
+
+interface MapIndex {
+  ramp: Map<number, Ramp>;
+  slide: Map<number, Slide>;
 }
-export function slideAt(square: number): Slide | undefined {
-  return slideByFrom.get(square);
-}
-export function eventAt(square: number): EventKind | undefined {
-  return EVENT_SQUARES[square];
+const indexes = new WeakMap<BoardMap, MapIndex>();
+function indexOf(map: BoardMap): MapIndex {
+  let ix = indexes.get(map);
+  if (!ix) {
+    ix = { ramp: new Map(map.ramps.map((r) => [r.from, r])), slide: new Map(map.slides.map((s) => [s.from, s])) };
+    indexes.set(map, ix);
+  }
+  return ix;
 }
 
-export function squareKind(square: number): SquareKind {
+export function rampAt(square: number, map: BoardMap = CLASSIC_MAP): Ramp | undefined {
+  return indexOf(map).ramp.get(square);
+}
+export function slideAt(square: number, map: BoardMap = CLASSIC_MAP): Slide | undefined {
+  return indexOf(map).slide.get(square);
+}
+export function eventAt(square: number, map: BoardMap = CLASSIC_MAP): EventKind | undefined {
+  return Object.prototype.hasOwnProperty.call(map.events, square) ? map.events[square] : undefined;
+}
+export function trainStop(square: number, map: BoardMap = CLASSIC_MAP): number {
+  return map.trains[square] ?? square;
+}
+
+export function squareKind(square: number, map: BoardMap = CLASSIC_MAP): SquareKind {
   if (square === START) return 'start';
   if (square === FINISH) return 'finish';
-  if (rampByFrom.has(square)) return 'ramp';
-  if (slideByFrom.has(square)) return 'slide';
-  const ev = EVENT_SQUARES[square];
+  const ix = indexOf(map);
+  if (ix.ramp.has(square)) return 'ramp';
+  if (ix.slide.has(square)) return 'slide';
+  const ev = eventAt(square, map);
   if (ev === 'treasure') return 'treasure';
   if (ev) return 'event';
   return 'plain';
 }
 
 /** Squares where something happens when you land (used for the "chain-free" design rule). */
-export function isSpecial(square: number): boolean {
-  const k = squareKind(square);
+export function isSpecial(square: number, map: BoardMap = CLASSIC_MAP): boolean {
+  const k = squareKind(square, map);
   return k !== 'plain' && k !== 'start';
 }
 

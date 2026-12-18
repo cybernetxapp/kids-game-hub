@@ -4,7 +4,7 @@ import { COSMETIC_BY_ID, DEFAULT_DICE, DEFAULT_EFFECT, SHOP_BY_ID } from '../dat
 import { FIND_TOYS, TOY_BY_ID, TOYS } from '../data/toys';
 import { eventAt, type EventKind } from '../engine/board';
 import { EVENT_KINDS } from '../engine/events';
-import { isValidMatch, type Difficulty, type MatchMode, type MatchState } from '../engine/match';
+import { isValidMatch, mapOf, type Difficulty, type MatchMode, type MatchState } from '../engine/match';
 import { pick, type Rand } from '../engine/rng';
 
 /**
@@ -54,9 +54,13 @@ export interface Purchase {
   at: number;
 }
 
+export type BoardChoice = 'surprise' | 'classic';
+
 export interface LastSetup {
   mode: MatchMode;
   difficulty: Difficulty;
+  /** Surprise map (new layout each match) or the classic board. Older saves: surprise. */
+  board?: BoardChoice;
   count: number;
   characters: string[];
   names: string[];
@@ -190,6 +194,7 @@ export function normalizeSave(input: unknown): ToySave {
       s.lastSetup = {
         mode: l.mode,
         difficulty: l.difficulty === 'easy' || l.difficulty === 'hard' ? l.difficulty : 'normal',
+        board: l.board === 'classic' ? 'classic' : 'surprise',
         count,
         characters: strs(l.characters, (id) => CHARACTER_BY_ID.has(id)).slice(0, 4),
         names: Array.isArray(l.names) ? l.names.filter((n): n is string => typeof n === 'string').map((n) => n.slice(0, 16)).slice(0, 4) : [],
@@ -337,7 +342,7 @@ export function finishMatch(save: ToySave, match: MatchState): { save: ToySave; 
     sixes: st.sixes + home.stats.sixes,
     ramps: st.ramps + home.stats.ramps,
     slides: st.slides + home.stats.slides,
-    treasures: st.treasures + home.opened.filter((sq) => eventAt(sq) === 'treasure').length,
+    treasures: st.treasures + home.opened.filter((sq) => eventAt(sq, mapOf(match)) === 'treasure').length,
     events: st.events + home.stats.events,
     blocked: st.blocked + home.stats.blocked,
     bestRamps: Math.max(st.bestRamps, home.stats.ramps),
