@@ -13,6 +13,8 @@ import { DEFAULT_LOOK } from '../../src/games/my-happy-street/character/random';
 import type { Appearance, Expression, Outfit } from '../../src/games/my-happy-street/character/types';
 import { HouseArt, HouseDefs } from '../../src/games/my-happy-street/world/exterior';
 import { drawFood, drawToy } from '../../src/games/tiny-tails/render/itemArt';
+import { ToyCharacter, type Expression as ToyExpr } from '../../src/games/toybox-trouble/art/Characters';
+import { DieFace, EventIcon } from '../../src/games/toybox-trouble/art/Icons';
 import { basePose, type Expr } from '../../src/games/tiny-tails/render/kit';
 import { drawPet } from '../../src/games/tiny-tails/render/petArt';
 import { cloud, glow, H, hills, INK, put, rays, sprite, star, svgSprite, title, W, type Ctx } from './kit';
@@ -47,6 +49,11 @@ const pet = (species: string, expr: Expr = 'happy', wear: Record<string, string>
   });
 
 const animal = (id: string) => svgSprite(<AnimalArt id={id} behaviour="still" size={200} />, '0 0 200 200', 800, 800);
+
+const toyHero = (id: string, expression: ToyExpr = 'happy', hat: string | null = null) =>
+  svgSprite(<ToyCharacter id={id} expression={expression} hat={hat} size={700} />, '0 0 700 798', 700, 798);
+
+const toyIcon = (node: Parameters<typeof svgSprite>[0]) => svgSprite(node, '0 0 300 300', 300, 300);
 
 const person = (look: Partial<Appearance>, outfit: Outfit, expression: Expression) =>
   svgSprite(<Character look={{ ...DEFAULT_LOOK, ...look }} outfit={outfit} expression={expression} anim="none" />, '-130 -390 260 400', 780, 1200);
@@ -273,5 +280,76 @@ export const COVERS: Record<string, Cover> = {
       ctx.restore();
     }
     title(ctx, 'Letter', 'Safari', accent);
+  },
+
+  'toybox-trouble': async (ctx, accent) => {
+    rays(ctx, '#FF9F5A', '#FFE3B8', 'rgba(255,255,255,0.25)');
+    // Playroom floor: a corner of the race board
+    const tiles = ['#FFF3C9', '#FFE1EC', '#DDF3FF', '#E3F7D6', '#EFE4FF'];
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(400, 690, 620, 230, 0, 0, Math.PI * 2);
+    ctx.clip();
+    for (let r = 0; r < 6; r++)
+      for (let c = 0; c < 14; c++) {
+        ctx.fillStyle = tiles[(r + c) % tiles.length];
+        ctx.fillRect(c * 62 - 34, 455 + r * 62, 62, 62);
+        ctx.strokeStyle = 'rgba(74,42,104,0.18)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(c * 62 - 34, 455 + r * 62, 62, 62);
+      }
+    ctx.restore();
+    ctx.lineWidth = 12;
+    ctx.strokeStyle = INK;
+    ctx.beginPath();
+    ctx.ellipse(400, 690, 620, 230, 0, Math.PI * 1.08, Math.PI * 1.92);
+    ctx.stroke();
+    // A toy ramp and a slide crossing the board
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 46;
+    ctx.beginPath();
+    ctx.moveTo(40, 600);
+    ctx.lineTo(250, 420);
+    ctx.stroke();
+    ctx.strokeStyle = '#FF8A3D';
+    ctx.lineWidth = 32;
+    ctx.stroke();
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 6;
+    for (let i = 0; i < 3; i++) {
+      const x = 80 + i * 55;
+      const y = 565 - i * 47;
+      ctx.beginPath();
+      ctx.moveTo(x - 10, y + 2);
+      ctx.lineTo(x + 2, y - 12);
+      ctx.lineTo(x + 14, y + 4);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 46;
+    ctx.beginPath();
+    ctx.moveTo(560, 420);
+    ctx.bezierCurveTo(700, 450, 600, 540, 760, 600);
+    ctx.stroke();
+    ctx.strokeStyle = '#9B6CF0';
+    ctx.lineWidth = 32;
+    ctx.stroke();
+    ctx.strokeStyle = '#D9C8FF';
+    ctx.lineWidth = 8;
+    ctx.stroke();
+    put(ctx, await toyIcon(<EventIcon kind="treasure" size={300} />), 700, 400, 90, { rot: 0.1, line: 0 });
+    put(ctx, await toyIcon(<EventIcon kind="rocket" size={300} />), 95, 395, 95, { rot: -0.25, line: 0 });
+    put(ctx, await toyHero('bolt', 'happy'), 165, 560, 185, { rot: -0.08 });
+    put(ctx, await toyHero('dino', 'surprised'), 640, 565, 175, { rot: 0.08 });
+    put(ctx, await toyHero('bubbles', 'happy'), 520, 590, 150, { rot: 0.06 });
+    put(ctx, await toyHero('duck', 'happy'), 290, 600, 130, { rot: -0.06 });
+    put(ctx, await toyHero('teddy', 'victory', 'hat-crown'), 400, 520, 250, { rot: 0.03, line: 6 });
+    put(ctx, await toyIcon(<DieFace value={6} size={300} />), 750, 330, 80, { rot: 0.3, line: 0 });
+    put(ctx, await toyIcon(<DieFace value={5} skin="dice-candy" size={300} />), 52, 300, 70, { rot: -0.3, line: 0 });
+    star(ctx, 230, 330, 22, '#FFD93C', -0.2);
+    star(ctx, 580, 325, 24, '#FFD93C', 0.2);
+    star(ctx, 735, 480, 18, '#FFD93C', 0.2);
+    title(ctx, 'Toybox', 'Trouble', accent, '#FFFFFF');
   },
 };
