@@ -77,6 +77,7 @@ function RampArt({ r }: { r: Ramp }) {
   const deg = (ang * 180) / Math.PI;
   return (
     <g className={`tt-ramp tt-ramp--${r.look}`} data-from={r.from} data-to={r.to}>
+      <line x1={x1 + 0.6} y1={y1 + 1.3} x2={x2 + 0.6} y2={y2 + 1.3} stroke="rgba(59,42,90,0.28)" strokeWidth={r.look === 'rainbow' ? 6.6 : 5.8} strokeLinecap="round" />
       {r.look === 'rainbow' ? (
         <>
           <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#3B2A5A" strokeWidth={6.2} strokeLinecap="round" />
@@ -109,6 +110,7 @@ function RampArt({ r }: { r: Ramp }) {
           })}
         </>
       )}
+      <line x1={x1 + Math.sin(ang) * 1.1} y1={y1 - Math.cos(ang) * 1.1} x2={x2 + Math.sin(ang) * 1.1} y2={y2 - Math.cos(ang) * 1.1} stroke="#fff" strokeWidth={0.55} strokeLinecap="round" opacity={0.55} />
       {chevrons.map((t, i) => {
         const cx = x1 + (x2 - x1) * t;
         const cy = y1 + (y2 - y1) * t;
@@ -145,6 +147,7 @@ function SlideArt({ s }: { s: Slide }) {
     const d = wiggle(a, b, 2.6, Math.round(len * 3), 120);
     return (
       <g className="tt-slide tt-slide--spring" data-from={s.from} data-to={s.to}>
+        <path d={d} fill="none" stroke="rgba(59,42,90,0.25)" strokeWidth={3.4} strokeLinejoin="round" transform="translate(0.6 1.3)" />
         <path d={d} fill="none" stroke="#3B2A5A" strokeWidth={3} strokeLinejoin="round" />
         <path d={d} fill="none" stroke="#E8434A" strokeWidth={1.6} strokeLinejoin="round" />
         <circle cx={a.x * 10} cy={a.y * 10} r={2.4} fill="#E8434A" stroke="#3B2A5A" strokeWidth={0.8} />
@@ -156,6 +159,7 @@ function SlideArt({ s }: { s: Slide }) {
   const col = s.look === 'spill' ? ['#2FB7A8', '#A6EEE4'] : ['#9B6CF0', '#D9C8FF'];
   return (
     <g className={`tt-slide tt-slide--${s.look}`} data-from={s.from} data-to={s.to}>
+      <path d={d} fill="none" stroke="rgba(59,42,90,0.28)" strokeWidth={5.6} strokeLinecap="round" strokeLinejoin="round" transform="translate(0.6 1.3)" />
       <path d={d} fill="none" stroke="#3B2A5A" strokeWidth={5.2} strokeLinecap="round" strokeLinejoin="round" />
       <path d={d} fill="none" stroke={col[0]} strokeWidth={3.5} strokeLinecap="round" strokeLinejoin="round" />
       <path d={d} fill="none" stroke={col[1]} strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={s.look === 'spill' ? '0.1 3' : undefined} />

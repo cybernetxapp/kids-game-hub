@@ -71,104 +71,159 @@ export function ShieldIcon({ size = 28, label }: { size?: number | string; label
 
 // ---- Event icons ---------------------------------------------------------------------------------
 
-const EVENT_ART: Record<EventKind, ReactNode> = {
-  jack: (
+/** Surprise-square pictures. S(colour) gives a soft top-left-lit fill for that colour. */
+const shadeId = (c: string) => `tt-e-${c.slice(1).toLowerCase()}`;
+function mix(a: string, b: string, t: number): string {
+  const p = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const [x, y] = [p(a), p(b)];
+  return `#${x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join('')}`;
+}
+
+const EVENT_ART: Record<EventKind, (S: (c: string) => string) => ReactNode> = {
+  jack: (S) => (
     <>
-      <path d="M-6 10 q -10 -6 0 -12 q 10 -6 0 -12" fill="none" stroke="#8A97B0" strokeWidth={4} />
-      <rect x={-20} y={6} width={40} height={22} rx={3} fill="#E8434A" {...o} />
-      <path d="M-20 14 h40" stroke="#FFD447" strokeWidth={4} />
-      <circle cx={0} cy={-20} r={11} fill="#FFF4EA" {...o} />
-      <path d="M-10 -26 l-6 -6 l8 0 l2 -6 l6 6 l6 -6 l2 6 l8 0 l-6 6" fill="#9B6CF0" {...o} strokeWidth={2.2} />
-      <circle cx={-4} cy={-21} r={1.6} fill={INK} />
-      <circle cx={4} cy={-21} r={1.6} fill={INK} />
-      <path d="M-4 -16 q4 4 8 0" fill="none" stroke={INK} strokeWidth={2} />
-      <circle cx={0} cy={-18} r={2} fill="#E8434A" />
+      {/* open lid */}
+      <path d="M-18 6 L-28 -5 L-24 -8.5 L-14 3 Z" fill={S('#FF6F8E')} {...o} strokeWidth={2.4} />
+      {/* spring */}
+      <path d="M0 7 l-6 -2.6 l12 -2.6 l-12 -2.6 l12 -2.6 l-6 -1.6" fill="none" stroke={INK} strokeWidth={4.2} strokeLinejoin="round" />
+      <path d="M0 7 l-6 -2.6 l12 -2.6 l-12 -2.6 l12 -2.6 l-6 -1.6" fill="none" stroke="#C9CED8" strokeWidth={2} strokeLinejoin="round" />
+      {/* box with a star */}
+      <rect x={-18} y={6} width={36} height={22} rx={3} fill={S('#E8434A')} {...o} />
+      <path d="M-18 11 h36" stroke="#FFD447" strokeWidth={3} />
+      <path d={starPath(5)} fill="#FFD447" stroke={INK} strokeWidth={1.2} transform="translate(0 19)" />
+      {/* crank */}
+      <path d="M18 16 h7 v-6" fill="none" stroke={INK} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx={25} cy={8.5} r={2.6} fill={S('#FFD447')} stroke={INK} strokeWidth={1.6} />
+      {/* ruff, head and hat */}
+      <path d="M-11 -5 l3.7 3.4 l3.7 -3.4 l3.6 3.4 l3.7 -3.4 l3.7 3.4 l3.6 -3.4 Q0 2 -11 -5 Z" fill={S('#FFFFFF')} {...o} strokeWidth={2} />
+      <circle cx={0} cy={-13} r={9} fill={S('#FFF4EA')} {...o} strokeWidth={2.6} />
+      <path d="M-8 -19 L0 -27 L8 -19 Z" fill={S('#9B6CF0')} {...o} strokeWidth={2.2} />
+      <circle cx={0} cy={-27.4} r={2.4} fill="#FFD447" stroke={INK} strokeWidth={1.4} />
+      <circle cx={-3.4} cy={-14} r={1.5} fill={INK} />
+      <circle cx={3.4} cy={-14} r={1.5} fill={INK} />
+      <path d="M-4 -9.5 Q0 -6 4 -9.5" fill="none" stroke={INK} strokeWidth={1.6} strokeLinecap="round" />
+      <circle cx={0} cy={-11.2} r={1.9} fill="#E8434A" />
+      <ellipse cx={-6} cy={-10.6} rx={2} ry={1.2} fill="#FF8FA8" opacity={0.7} />
+      <ellipse cx={6} cy={-10.6} rx={2} ry={1.2} fill="#FF8FA8" opacity={0.7} />
     </>
   ),
-  treasure: (
+  treasure: (S) => (
     <>
-      <path d="M-24 -6 Q-24 -24 0 -24 Q24 -24 24 -6 Z" fill="#C98A4B" {...o} />
-      <rect x={-24} y={-6} width={48} height={28} rx={3} fill="#B06A30" {...o} />
+      <path d="M-24 -6 Q-24 -24 0 -24 Q24 -24 24 -6 Z" fill={S('#C98A4B')} {...o} />
+      <rect x={-24} y={-6} width={48} height={28} rx={3} fill={S('#B06A30')} {...o} />
       <path d="M-24 4 h48 M-12 -24 v46 M12 -24 v46" stroke="#FFC21A" strokeWidth={4} />
       <rect x={-5} y={-9} width={10} height={12} rx={2} fill="#FFD447" stroke={INK} strokeWidth={2} />
       <path d={starPath(6)} fill="#FFF3B0" transform="translate(16 -24)" />
     </>
   ),
-  rocket: (
+  rocket: (S) => (
     <>
-      <path d="M0 -28 Q14 -14 10 12 H-10 Q-14 -14 0 -28 Z" fill="#F2F4FA" {...o} />
+      <path d="M0 -28 Q14 -14 10 12 H-10 Q-14 -14 0 -28 Z" fill={S('#F2F4FA')} {...o} />
       <circle cx={0} cy={-8} r={6} fill="#5EA8E8" stroke={INK} strokeWidth={2.4} />
-      <path d="M-10 0 L-20 16 L-10 12 Z M10 0 L20 16 L10 12 Z" fill="#E8434A" {...o} strokeWidth={2.4} />
+      <path d="M-10 0 L-20 16 L-10 12 Z M10 0 L20 16 L10 12 Z" fill={S('#E8434A')} {...o} strokeWidth={2.4} />
       <path d="M-6 14 Q0 30 6 14 Z" fill="#FFB547" stroke="#FF6F3A" strokeWidth={2} />
     </>
   ),
-  windup: (
+  windup: (S) => (
     <>
-      <rect x={-14} y={-12} width={28} height={30} rx={6} fill="#5EA8E8" {...o} />
+      <rect x={-14} y={-12} width={28} height={30} rx={6} fill={S('#5EA8E8')} {...o} />
       <rect x={-9} y={-7} width={18} height={10} rx={3} fill="#1F2E4F" />
       <circle cx={-4} cy={-2} r={2} fill="#7FF0FF" />
       <circle cx={4} cy={-2} r={2} fill="#7FF0FF" />
       <line x1={0} y1={-12} x2={0} y2={-20} stroke={INK} strokeWidth={3} />
       <circle cx={0} cy={-22} r={4} fill="#FFD447" stroke={INK} strokeWidth={2} />
-      <path d="M14 6 h6 c 0 -10 10 -10 8 -2 c -2 6 -8 2 -8 2 c 0 0 6 4 8 2 c 2 8 -8 8 -8 -2" fill="#FFD447" {...o} strokeWidth={2.2} />
+      <path d="M14 6 h6 c 0 -10 10 -10 8 -2 c -2 6 -8 2 -8 2 c 0 0 6 4 8 2 c 2 8 -8 8 -8 -2" fill={S('#FFD447')} {...o} strokeWidth={2.2} />
     </>
   ),
-  tumble: (
+  tumble: (S) => (
     <>
-      <rect x={-24} y={-4} width={30} height={22} rx={3} fill="#9B6CF0" {...o} transform="rotate(-24 -9 7)" />
-      <rect x={4} y={6} width={14} height={14} rx={2} fill="#FFD447" {...o} strokeWidth={2.4} transform="rotate(18 11 13)" />
-      <rect x={-4} y={-22} width={12} height={12} rx={2} fill="#5FC46A" {...o} strokeWidth={2.4} transform="rotate(30 2 -16)" />
-      <circle cx={18} cy={-12} r={6} fill="#FF6F8E" {...o} strokeWidth={2.4} />
+      <rect x={-24} y={-4} width={30} height={22} rx={3} fill={S('#9B6CF0')} {...o} transform="rotate(-24 -9 7)" />
+      <rect x={4} y={6} width={14} height={14} rx={2} fill={S('#FFD447')} {...o} strokeWidth={2.4} transform="rotate(18 11 13)" />
+      <rect x={-4} y={-22} width={12} height={12} rx={2} fill={S('#5FC46A')} {...o} strokeWidth={2.4} transform="rotate(30 2 -16)" />
+      <circle cx={18} cy={-12} r={6} fill={S('#FF6F8E')} {...o} strokeWidth={2.4} />
       <path d="M-26 24 q8 -6 16 0 q8 6 16 0" fill="none" stroke={INK} strokeWidth={2.4} />
     </>
   ),
-  bouncy: (
+  bouncy: (S) => (
     <>
-      <path d="M-26 22 V-4 L-18 -12 V-4 L-9 -16 V-4 L0 -24 L9 -4 V-16 L18 -4 V-12 L26 -4 V22 Z" fill="#FF6FB5" {...o} />
-      <path d="M-26 6 H26" stroke="#FFD447" strokeWidth={5} />
-      <path d="M-14 22 Q0 10 14 22" fill="#FFF" stroke={INK} strokeWidth={2.4} />
+      {/* back wall with bumps and a flag */}
+      <path d="M0 -12 V-25" stroke={INK} strokeWidth={1.8} />
+      <path d="M0 -25 L9 -22 L0 -19 Z" fill="#FFD447" stroke={INK} strokeWidth={1.4} strokeLinejoin="round" />
+      {[-10, 0, 10].map((x) => (
+        <circle key={x} cx={x} cy={-9} r={4} fill={S('#7FD3FF')} {...o} strokeWidth={2.2} />
+      ))}
+      <rect x={-17} y={-9} width={34} height={18} rx={4} fill={S('#7FD3FF')} {...o} strokeWidth={2.4} />
+      {/* puffy towers */}
+      {[-21.5, 21.5].map((x) => (
+        <g key={x}>
+          <rect x={x - 5.5} y={-14} width={11} height={26} rx={5.5} fill={S('#FFD447')} {...o} strokeWidth={2.4} />
+          <circle cx={x} cy={-16} r={5} fill={S('#FF6FB5')} {...o} strokeWidth={2.2} />
+        </g>
+      ))}
+      {/* bouncy floor and door */}
+      <rect x={-26} y={6} width={52} height={17} rx={7} fill={S('#FF6FB5')} {...o} />
+      <path d="M-16 8 v13 M16 8 v13 M-26 14 h10 M16 14 h10" stroke="#FFB3D6" strokeWidth={1.6} strokeLinecap="round" />
+      <path d="M-8 23 V14 Q0 5 8 14 V23 Z" fill={S('#FFFFFF')} {...o} strokeWidth={2.2} />
     </>
   ),
-  gift: (
+  gift: (S) => (
     <>
-      <rect x={-20} y={-6} width={40} height={28} rx={3} fill="#5FC46A" {...o} />
-      <rect x={-23} y={-14} width={46} height={10} rx={3} fill="#7FD98A" {...o} />
+      <rect x={-20} y={-6} width={40} height={28} rx={3} fill={S('#5FC46A')} {...o} />
+      <rect x={-23} y={-14} width={46} height={10} rx={3} fill={S('#7FD98A')} {...o} />
       <rect x={-4} y={-14} width={8} height={36} fill="#FF6FB5" />
-      <path d="M0 -14 Q-16 -30 -16 -18 Q-14 -10 0 -14 Q16 -30 16 -18 Q14 -10 0 -14 Z" fill="#FF6FB5" {...o} strokeWidth={2.4} />
+      <path d="M0 -14 Q-16 -30 -16 -18 Q-14 -10 0 -14 Q16 -30 16 -18 Q14 -10 0 -14 Z" fill={S('#FF6FB5')} {...o} strokeWidth={2.4} />
       <text x={0} y={16} textAnchor="middle" fontSize={16} fontWeight={800} fill="#fff" stroke={INK} strokeWidth={1}>?</text>
     </>
   ),
-  train: (
+  train: (S) => (
     <>
-      <rect x={-22} y={-8} width={26} height={20} rx={3} fill="#E8434A" {...o} />
-      <rect x={-18} y={-22} width={16} height={14} rx={2} fill="#2F5FB3" {...o} />
-      <rect x={4} y={-2} width={20} height={14} rx={3} fill="#FFD447" {...o} />
-      <rect x={-4} y={-18} width={8} height={10} fill="#2C2C44" {...o} strokeWidth={2.2} />
-      <circle cx={-14} cy={16} r={6} fill="#2C2C44" {...o} strokeWidth={2.4} />
-      <circle cx={0} cy={16} r={6} fill="#2C2C44" {...o} strokeWidth={2.4} />
-      <circle cx={16} cy={16} r={5} fill="#2C2C44" {...o} strokeWidth={2.4} />
-      <circle cx={2} cy={-26} r={4} fill="#fff" opacity={0.85} />
-      <circle cx={9} cy={-28} r={3} fill="#fff" opacity={0.7} />
+      <path d="M-28 22 H28" stroke="#8A97B0" strokeWidth={2.4} strokeLinecap="round" />
+      {/* steam */}
+      <circle cx={8} cy={-21} r={4} fill="#fff" stroke={INK} strokeWidth={1.4} />
+      <circle cx={15} cy={-25} r={3} fill="#fff" stroke={INK} strokeWidth={1.3} />
+      <circle cx={21} cy={-27.5} r={2.2} fill="#fff" stroke={INK} strokeWidth={1.2} />
+      {/* chimney, boiler and cab */}
+      <path d="M5 -6 L3.5 -16 H12.5 L11 -6 Z" fill={S('#2C2C44')} {...o} strokeWidth={2.2} />
+      <rect x={-8} y={-7} width={25} height={15} rx={6} fill={S('#E8434A')} {...o} strokeWidth={2.6} />
+      <path d="M0 -7 v15" stroke="#FFD447" strokeWidth={2.4} />
+      <circle cx={17} cy={0} r={2.6} fill="#FFD447" stroke={INK} strokeWidth={1.4} />
+      <rect x={-23} y={-15} width={16} height={23} rx={2} fill={S('#2F5FB3')} {...o} strokeWidth={2.6} />
+      <rect x={-20} y={-11} width={10} height={7.5} rx={2} fill="#BDE8FF" stroke={INK} strokeWidth={1.6} />
+      <rect x={-25.5} y={-19} width={21} height={4.6} rx={2} fill={S('#2C2C44')} {...o} strokeWidth={2} />
+      {/* chassis, cow-catcher and wheels */}
+      <rect x={-25} y={7} width={43} height={5} rx={2} fill={S('#2C2C44')} {...o} strokeWidth={2} />
+      <path d="M18 7 L25 13 H18 Z" fill={S('#FFD447')} {...o} strokeWidth={2} />
+      {[
+        [-15, 15, 6],
+        [1, 16, 5],
+        [12, 16, 5],
+      ].map(([x, y, r]) => (
+        <g key={x}>
+          <circle cx={x} cy={y} r={r} fill={S('#FFD447')} {...o} strokeWidth={2.4} />
+          <circle cx={x} cy={y} r={1.6} fill={INK} />
+        </g>
+      ))}
+      <path d="M-15 15 L12 16" stroke={INK} strokeWidth={2} strokeLinecap="round" />
     </>
   ),
-  slippery: (
+  slippery: (S) => (
     <>
-      <rect x={-22} y={0} width={18} height={18} rx={3} fill="#5EA8E8" {...o} transform="rotate(-12 -13 9)" />
-      <rect x={2} y={-6} width={18} height={18} rx={3} fill="#FFB547" {...o} transform="rotate(16 11 3)" />
+      <rect x={-22} y={0} width={18} height={18} rx={3} fill={S('#5EA8E8')} {...o} transform="rotate(-12 -13 9)" />
+      <rect x={2} y={-6} width={18} height={18} rx={3} fill={S('#FFB547')} {...o} transform="rotate(16 11 3)" />
       <path d="M-26 24 q6 -5 12 0 q6 5 12 0 q6 -5 12 0 q6 5 12 0" fill="none" stroke="#7FD3FF" strokeWidth={4} strokeLinecap="round" />
       <path d="M-16 -18 l4 6 M-4 -24 l2 8 M10 -22 l-2 7" stroke="#7FD3FF" strokeWidth={3} strokeLinecap="round" />
     </>
   ),
-  golden: (
+  golden: (S) => (
     <>
-      <path d="M-26 -12 H26 V-4 A4 4 0 0 0 26 4 V12 H-26 V4 A4 4 0 0 0 -26 -4 Z" fill="#FFD447" {...o} transform="rotate(-10)" />
+      <path d="M-26 -12 H26 V-4 A4 4 0 0 0 26 4 V12 H-26 V4 A4 4 0 0 0 -26 -4 Z" fill={S('#FFD447')} {...o} transform="rotate(-10)" />
       <path d={starPath(9)} fill="#FFF3B0" stroke="#E0A400" strokeWidth={2} transform="rotate(-10) translate(-12 0)" />
       <path d="M2 -4 h16 M2 4 h12" stroke="#B88400" strokeWidth={3} strokeLinecap="round" transform="rotate(-10)" />
     </>
   ),
-  bubble: (
+  bubble: (S) => (
     <>
-      <circle r={22} fill="#BDE8FF" fillOpacity={0.7} {...o} />
+      <circle r={22} fill={S('#BDE8FF')} fillOpacity={0.7} {...o} />
       <path d="M-10 -12 Q-2 -18 8 -15" fill="none" stroke="#fff" strokeWidth={4} strokeLinecap="round" />
       <circle cx={-20} cy={18} r={5} fill="#E9D4FF" stroke={INK} strokeWidth={2} />
       <circle cx={22} cy={-20} r={4} fill="#E9D4FF" stroke={INK} strokeWidth={2} />
@@ -177,9 +232,24 @@ const EVENT_ART: Record<EventKind, ReactNode> = {
 };
 
 export const EventIcon = memo(function EventIcon({ kind, size = 48, label }: { kind: EventKind; size?: number | string; label?: string }) {
+  const used = new Set<string>();
+  const S = (c: string) => {
+    used.add(c.toLowerCase());
+    return `url(#${shadeId(c)})`;
+  };
+  const body = EVENT_ART[kind](S);
   return (
     <Svg size={size} label={label}>
-      {EVENT_ART[kind]}
+      <defs>
+        {[...used].map((c) => (
+          <radialGradient key={c} id={shadeId(c)} cx="0.38" cy="0.32" r="0.8" fx="0.3" fy="0.2">
+            <stop offset="0" stopColor={mix(c, '#ffffff', 0.55)} />
+            <stop offset="0.45" stopColor={c} />
+            <stop offset="1" stopColor={mix(c, '#3b2a5a', 0.3)} />
+          </radialGradient>
+        ))}
+      </defs>
+      {body}
     </Svg>
   );
 });
