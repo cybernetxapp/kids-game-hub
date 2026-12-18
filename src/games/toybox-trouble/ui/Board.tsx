@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ToyCharacter, type Anim, type Expression } from '../art/Characters';
 import { EventIcon, StarIcon, ToyKindIcon } from '../art/Icons';
 import { COLS, EVENT_SQUARES, RAMPS, SLIDES, SQUARES, squareCentre, squareKind, squareToCell, cellToSquare, type Ramp, type Slide } from '../engine/board';
@@ -300,14 +300,101 @@ function Token({ t, slot, count }: { t: TokenView; slot: number; count: number }
 
 export interface BoardProps {
   tokens: TokenView[];
-  zoomed: boolean;
-  /** Square to keep in view when zoomed in. */
+  /** true: the whole board fits in the free space. false: close up, following `focus`. */
+  overview: boolean;
+  /** Square the camera keeps in the middle of the free space. */
   focus: number;
   onExplain?: (sq: number) => void;
 }
 
-export const Board = memo(function Board({ tokens, zoomed, focus, onExplain }: BoardProps) {
-  const scroller = useRef<HTMLDivElement>(null);
+export interface Box {
+  w: number;
+  h: number;
+  /** Space covered by the floating panels on each side, in px. */
+  l: number;
+  t: number;
+  r: number;
+  b: number;
+}
+
+/** Measures the screen and how much of it the floating panels ([data-hud]) cover. */
+function useFreeSpace(cam: React.RefObject<HTMLDivElement | null>, focus: number): Box {
+  const [box, setBox] = useState<Box>({ w: 0, h: 0, l: 0, t: 0, r: 0, b: 0 });
+  useLayoutEffect(() => {
+    const el = cam.current;
+    const game = el?.closest('.tt-game');
+    if (!el || !game) return;
+    const measure = () => {
+      const v = el.getBoundingClientRect();
+      const wide = v.width > v.height * 1.05;
+      let l = 0;
+      let t = 0;
+      let b = 0;
+      game.querySelectorAll<HTMLElement>('[data-hud]').forEach((hud) => {
+        const r = hud.getBoundingClientRect();
+        if (!r.width || !r.height) return;
+        const kind = hud.dataset.hud;
+        if (wide) {
+          // Landscape: the panels stand down the left side; the tool buttons are small, so ignore them.
+          if (kind !== 'tools') l = Math.max(l, r.right - v.left);
+        } else if (kind !== 'tools' && r.top + r.height / 2 > v.top + v.height / 2) {
+          // Portrait: the turn card and standings sit along the bottom.
+          b = Math.max(b, v.bottom - r.top);
+        } else t = Math.max(t, r.bottom - v.top);
+      });
+      setBox((o) => {
+        const n = { w: v.width, h: v.height, l, t, r: 0, b };
+        return o.w === n.w && o.h === n.h && o.l === n.l && o.t === n.t && o.b === n.b ? o : n;
+      });
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    game.querySelectorAll('[data-hud]').forEach((h) => ro.observe(h));
+    return () => ro.disconnect();
+    // Panels change size as turns go by (key button, banner), so measure again on every move too.
+  }, [cam, focus]);
+  return box;
+}
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+/** Where the board goes: its size and its top-left corner on screen. */
+export function camera(box: Box, overview: boolean, focus: number, peek: { x: number; y: number }) {
+  // Before the first measurement (and in tests) use a sensible screen.
+  const w = box.w || 800;
+  const h = box.h || 600;
+  const freeW = Math.max(120, w - box.l - box.r);
+  const freeH = Math.max(120, h - box.t - box.b);
+  const gap = 12;
+  if (overview) {
+    const size = Math.max(200, Math.min(freeW, freeH) - gap * 2);
+    return { size, x: box.l + (freeW - size) / 2, y: box.t + (freeH - size) / 2 };
+  }
+  // Close up: about five and a half squares across the free space, never tiny or huge.
+  const sq = clamp(Math.min(freeW, freeH) / 5.5, 56, 120);
+  const size = sq * 10;
+  const c = squareCentre(clamp(focus, 1, 100));
+  const cx = box.l + freeW / 2;
+  const cy = box.t + freeH / 2;
+  // The board's edge may come a little way into the free space (to show the frame), no further.
+  // A drag ("peek") moves the view from where the camera would be, within the same limits.
+  const edge = sq * 0.35;
+  const fit = (centre: number, at: number, lo: number, free: number, nudge: number) => {
+    if (size + edge * 2 <= free) return lo + (free - size) / 2;
+    const min = lo + free - size - edge;
+    const max = lo + edge;
+    return clamp(clamp(centre - at * size, min, max) + nudge, min, max);
+  };
+  const x = fit(cx, c.x / 10, box.l, freeW, peek.x);
+  const y = fit(cy, c.y / 10, box.t, freeH, peek.y);
+  return { size, x, y };
+}
+
+export const Board = memo(function Board({ tokens, overview, focus, onExplain }: BoardProps) {
+  const cam = useRef<HTMLDivElement>(null);
+  const box = useFreeSpace(cam, focus);
   // Group tokens by square so they can spread out.
   const slots = useMemo(() => {
     const by = new Map<number, number[]>();
@@ -317,30 +404,79 @@ export const Board = memo(function Board({ tokens, zoomed, focus, onExplain }: B
     return out;
   }, [tokens]);
 
-  useEffect(() => {
-    const el = scroller.current;
-    if (!el || !zoomed) return;
-    const c = squareCentre(Math.min(100, Math.max(1, focus)));
-    const board = el.firstElementChild as HTMLElement | null;
-    if (!board) return;
-    const x = (c.x / 10) * board.clientWidth - el.clientWidth / 2;
-    const y = (c.y / 10) * board.clientHeight - el.clientHeight / 2;
-    if (typeof el.scrollTo === 'function') el.scrollTo({ left: x, top: y, behavior: 'smooth' });
-  }, [focus, zoomed]);
+  // Drag to peek around the board; the camera goes back to the toy on its next move.
+  const [peek, setPeek] = useState({ x: 0, y: 0 });
+  const [dragging, setDragging] = useState(false);
+  const drag = useRef<{ id: number; x: number; y: number; px: number; py: number; moved: boolean } | null>(null);
+  const swallowClick = useRef(false);
+  useEffect(() => setPeek({ x: 0, y: 0 }), [focus, overview]);
 
+  const onPointerDown = (e: React.PointerEvent) => {
+    if (overview || e.button !== 0) return;
+    drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, px: peek.x, py: peek.y, moved: false };
+  };
+  const onPointerMove = (e: React.PointerEvent) => {
+    const d = drag.current;
+    if (!d || d.id !== e.pointerId) return;
+    const dx = e.clientX - d.x;
+    const dy = e.clientY - d.y;
+    if (!d.moved && Math.hypot(dx, dy) < 10) return;
+    if (!d.moved) {
+      d.moved = true;
+      setDragging(true);
+      try {
+        cam.current?.setPointerCapture?.(e.pointerId);
+      } catch {
+        // The pointer may already be gone (a cancelled touch); dragging still works without capture.
+      }
+    }
+    setPeek({ x: d.px + dx, y: d.py + dy });
+  };
+  const onPointerUp = (e: React.PointerEvent) => {
+    const d = drag.current;
+    if (!d || d.id !== e.pointerId) return;
+    drag.current = null;
+    if (d.moved) {
+      swallowClick.current = true;
+      setDragging(false);
+      // Keep the peek inside the board's limits so the next drag starts from what is shown.
+      const at = camera(box, false, focus, { x: 0, y: 0 });
+      const now = camera(box, false, focus, { x: d.px + e.clientX - d.x, y: d.py + e.clientY - d.y });
+      setPeek({ x: now.x - at.x, y: now.y - at.y });
+    }
+  };
+  const onClickCapture = (e: React.MouseEvent) => {
+    if (swallowClick.current) {
+      swallowClick.current = false;
+      e.stopPropagation();
+      e.preventDefault();
+    }
+  };
+
+  const view = camera(box, overview, focus, peek);
   return (
-    <div ref={scroller} className={`tt-board-scroll${zoomed ? ' tt-board-scroll--zoomed' : ''}`}>
-      <div className="tt-board" role="group" aria-label="Game board, squares 1 to 100">
-        <Squares onExplain={onExplain} />
-        <Paths />
-        <SquareArt />
-        <div className="tt-board__tokens">
-          {tokens.map((t) => {
-            const s = slots.get(t.player) ?? { slot: 0, count: 1 };
-            return <Token key={t.player} t={t} slot={s.slot} count={s.count} />;
-          })}
+    <div
+      ref={cam}
+      className={`tt-cam${overview ? ' tt-cam--overview' : ''}${dragging ? ' tt-cam--drag' : ''}`}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerUp}
+      onClickCapture={onClickCapture}
+    >
+      <div className="tt-cam__rig" style={{ width: view.size, height: view.size, transform: `translate3d(${Math.round(view.x)}px, ${Math.round(view.y)}px, 0)` }}>
+        <div className="tt-board" role="group" aria-label="Game board, squares 1 to 100">
+          <Squares onExplain={onExplain} />
+          <Paths />
+          <SquareArt />
+          <div className="tt-board__tokens">
+            {tokens.map((t) => {
+              const s = slots.get(t.player) ?? { slot: 0, count: 1 };
+              return <Token key={t.player} t={t} slot={s.slot} count={s.count} />;
+            })}
+          </div>
+          <Numbers />
         </div>
-        <Numbers />
       </div>
     </div>
   );

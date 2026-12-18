@@ -250,6 +250,22 @@ describe('Toybox Trouble', () => {
     expect(saved().match!.turnCount).toBeGreaterThanOrEqual(1);
   });
 
+  it('the board fills the screen with the panels floating over it, and can show the whole board', () => {
+    setup({ match: makeMatch({ mode: 'local', pos: [40, 2] }) });
+    fireEvent.click(screen.getByRole('button', { name: 'Continue match' }));
+    const match = screen.getByRole('region', { name: 'Toybox Trouble match' });
+    expect(match.querySelector('.tt-cam .tt-board')).not.toBeNull();
+    expect(match.querySelector('[data-hud="dock"] .tt-turn')).not.toBeNull();
+    expect(screen.getByRole('list', { name: 'Standings' })).toHaveAttribute('data-hud', 'lead');
+    const rig = match.querySelector<HTMLElement>('.tt-cam__rig')!;
+    const close = parseFloat(rig.style.width);
+    fireEvent.click(screen.getByRole('button', { name: 'See the whole board' }));
+    expect(screen.getByRole('button', { name: 'Follow the toys' })).toHaveAttribute('aria-pressed', 'true');
+    expect(parseFloat(rig.style.width)).toBeLessThan(close);
+    fireEvent.click(screen.getByRole('button', { name: 'Follow the toys' }));
+    expect(parseFloat(rig.style.width)).toBe(close);
+  });
+
   it('restart and leave both ask first; leaving keeps the match', async () => {
     const { saved } = setup({ match: makeMatch({ mode: 'local', pos: [30, 40] }) });
     fireEvent.click(screen.getByRole('button', { name: 'Continue match' }));

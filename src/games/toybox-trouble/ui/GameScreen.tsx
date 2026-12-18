@@ -87,7 +87,8 @@ export function GameScreen({ controller, motion, sound, dice, hat, hubPaused, on
   const [popup, setPopup] = useState<EventStep | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [banner, setBanner] = useState<string | null>(null);
-  const [zoomed, setZoomed] = useState(false);
+  /** false: the camera follows the toy close up. true: the whole board fits on screen. */
+  const [overview, setOverview] = useState(false);
   const [menu, setMenu] = useState<'none' | 'pause' | 'restart' | 'leave' | 'guide'>('none');
   const [useKey, setUseKey] = useState(false);
   const [explain, setExplain] = useState<string | null>(null);
@@ -349,44 +350,22 @@ export function GameScreen({ controller, motion, sound, dice, hat, hubPaused, on
 
   return (
     <section className={`tt-game tt-motion-${motion}`} aria-label="Toybox Trouble match">
-      <div className="tt-game__board">
-        <Board tokens={tokens} zoomed={zoomed} focus={shown[active] ?? 1} onExplain={onExplain} />
+      <Board tokens={tokens} overview={overview} focus={shown[active] ?? 1} onExplain={onExplain} />
+
+      <div className="tt-hud tt-hud--tools" data-hud="tools">
+        <button type="button" className="tt-round" onClick={() => setOverview((o) => !o)} aria-label={overview ? 'Follow the toys' : 'See the whole board'} aria-pressed={overview}>
+          <UiIcon name={overview ? 'zoom-in' : 'zoom-out'} />
+        </button>
+        <button type="button" className="tt-round" onClick={() => setMenu('guide')} aria-label="How to play">
+          <UiIcon name="help" />
+        </button>
+        <button type="button" className="tt-round" onClick={() => setMenu('pause')} aria-label="Match menu">
+          <UiIcon name="menu" />
+        </button>
       </div>
 
-      <aside className="tt-game__side">
-        <div className="tt-turn" style={{ ['--turn' as string]: activeChar?.color }} aria-live="polite">
-          <div className="tt-turn__who">
-            <ToyCharacter id={activeP.character} hat={activeP.home ? hat : null} expression={exprs[active] ?? 'idle'} anim={motion === 'off' ? 'none' : 'idle'} size={56} />
-            <div>
-              <p className="tt-turn__name">
-                <span className="tt-badge">{active + 1}</span> {activeP.name}
-              </p>
-              <p className="tt-turn__sq">Square {shown[active] ?? activeP.pos}{activeP.kind === 'ai' ? ' · Computer' : ''}</p>
-            </div>
-          </div>
-          <div className="tt-turn__roll">
-            <button
-              type="button"
-              className={`tt-die${die.rolling ? ' tt-die--rolling' : ''}`}
-              onClick={roll}
-              disabled={!canRoll}
-              aria-label={canRoll ? `Roll the dice for ${curP.name}` : `Dice showing ${die.value}`}
-            >
-              <DieFace value={die.rolling ? spinFace : die.value} skin={dice} size="100%" />
-            </button>
-            <Btn kind="go" big onClick={roll} disabled={!canRoll} className="tt-roll-btn" label={canRoll ? `Roll! (${curP.name})` : 'Roll (wait)'}>
-              {canRoll ? 'Roll!' : curP.kind === 'ai' && ready ? 'Wait...' : '...'}
-            </Btn>
-          </div>
-          {canRoll && curP.key && !state.bonusRoll && (
-            <button type="button" className={`tt-keybtn${useKey ? ' tt-keybtn--on' : ''}`} aria-pressed={useKey} onClick={() => setUseKey((v) => !v)}>
-              <KeyIcon size={28} /> {useKey ? 'Key ready: extra roll!' : 'Use Wind-Up Key?'}
-            </button>
-          )}
-          {banner && <p className="tt-turn__banner">{banner}</p>}
-        </div>
-
-        <ol className="tt-standings" aria-label="Standings">
+      <div className="tt-hud tt-hud--panel">
+        <ol className="tt-standings" aria-label="Standings" data-hud="lead">
           {order.map((i, rank) => {
             const p = state.players[i];
             const c = CHARACTER_BY_ID.get(p.character)!;
@@ -417,30 +396,51 @@ export function GameScreen({ controller, motion, sound, dice, hat, hubPaused, on
             );
           })}
         </ol>
-      </aside>
 
-      <div className="tt-game__tools">
-        <button type="button" className="tt-round" onClick={() => setZoomed((z) => !z)} aria-label={zoomed ? 'Zoom out' : 'Zoom in'} aria-pressed={zoomed}>
-          <UiIcon name={zoomed ? 'zoom-out' : 'zoom-in'} />
-        </button>
-        <button type="button" className="tt-round" onClick={() => setMenu('guide')} aria-label="How to play">
-          <UiIcon name="help" />
-        </button>
-        <button type="button" className="tt-round" onClick={() => setMenu('pause')} aria-label="Match menu">
-          <UiIcon name="menu" />
-        </button>
+        <div className="tt-dock" data-hud="dock">
+          {toast && (
+            <div className="tt-toast" role="status">
+              {toast}
+            </div>
+          )}
+          {explain && !toast && (
+            <div className="tt-toast tt-toast--info" role="status">
+              {explain}
+            </div>
+          )}
+          <div className="tt-turn" style={{ ['--turn' as string]: activeChar?.color }} aria-live="polite">
+            <div className="tt-turn__who">
+              <ToyCharacter id={activeP.character} hat={activeP.home ? hat : null} expression={exprs[active] ?? 'idle'} anim={motion === 'off' ? 'none' : 'idle'} size={56} />
+              <div>
+                <p className="tt-turn__name">
+                  <span className="tt-badge">{active + 1}</span> {activeP.name}
+                </p>
+                <p className="tt-turn__sq">Square {shown[active] ?? activeP.pos}{activeP.kind === 'ai' ? ' · Computer' : ''}</p>
+              </div>
+            </div>
+            <div className="tt-turn__roll">
+              <button
+                type="button"
+                className={`tt-die${die.rolling ? ' tt-die--rolling' : ''}`}
+                onClick={roll}
+                disabled={!canRoll}
+                aria-label={canRoll ? `Roll the dice for ${curP.name}` : `Dice showing ${die.value}`}
+              >
+                <DieFace value={die.rolling ? spinFace : die.value} skin={dice} size="100%" />
+              </button>
+              <Btn kind="go" big onClick={roll} disabled={!canRoll} className="tt-roll-btn" label={canRoll ? `Roll! (${curP.name})` : 'Roll (wait)'}>
+                {canRoll ? 'Roll!' : curP.kind === 'ai' && ready ? 'Wait...' : '...'}
+              </Btn>
+            </div>
+            {canRoll && curP.key && !state.bonusRoll && (
+              <button type="button" className={`tt-keybtn${useKey ? ' tt-keybtn--on' : ''}`} aria-pressed={useKey} onClick={() => setUseKey((v) => !v)}>
+                <KeyIcon size={28} /> {useKey ? 'Key ready: extra roll!' : 'Use Wind-Up Key?'}
+              </button>
+            )}
+            {banner && <p className="tt-turn__banner">{banner}</p>}
+          </div>
+        </div>
       </div>
-
-      {toast && (
-        <div className="tt-toast" role="status">
-          {toast}
-        </div>
-      )}
-      {explain && !toast && (
-        <div className="tt-toast tt-toast--info" role="status">
-          {explain}
-        </div>
-      )}
 
       {popup && <EventPopup step={popup} player={state.players[popup.player]} onTap={skipPopup} />}
 
