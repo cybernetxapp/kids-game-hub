@@ -1,10 +1,12 @@
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { GameHost } from './GameHost';
 import { createMemoryStore } from '../storage/keyValueStore';
 import { createSettingsStore } from '../settings/settingsStore';
 import { loadProgress } from './progress';
+import { defineReactGame, type GameProps } from './sdk/defineReactGame';
 import { makeGame, testModule } from '../test/fixtures';
-import type { GameModule, PlayerInfo } from './types';
+import type { GameModule, GameSDK, PlayerInfo } from './types';
 
 const player: PlayerInfo = { id: 'p1', nickname: 'Robin', avatar: { id: 'fox', emoji: '🦊', color: '#f90', label: 'Fox' } };
 
@@ -120,5 +122,71 @@ describe('GameHost', () => {
     expect(screen.queryByText(/turn your phone/i)).not.toBeInTheDocument();
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024 });
     Object.defineProperty(window, 'innerHeight', { configurable: true, value: 768 });
+  });
+});
+
+describe('saving when a React game closes', () => {
+  beforeEach(() => vi.spyOn(console, 'error').mockImplementation(() => {}));
+  afterEach(() => vi.restoreAllMocks());
+
+  /** Saves only when React cleans it up, like games that flush unsaved changes on close. */
+  function setup() {
+    const sdks: GameSDK[] = [];
+    const results: Record<string, boolean> = {};
+    function Game({ sdk }: GameProps) {
+      const [crash, setCrash] = useState(false);
+      useEffect(() => {
+        if (!sdks.includes(sdk)) sdks.push(sdk);
+        const name = `attempt ${sdks.length}`;
+        return () => {
+          results.effect = sdk.progress.save({ ...sdk.progress.load<object>(), effect: name });
+        };
+      }, [sdk]);
+      useLayoutEffect(
+        () => () => {
+          results.layout = sdk.progress.save({ ...sdk.progress.load<object>(), layout: true });
+        },
+        [sdk],
+      );
+      if (crash) throw new Error('boom');
+      return <button onClick={() => setCrash(true)}>Crash game</button>;
+    }
+    const view = renderHost(makeGame({ load: async () => ({ default: defineReactGame(Game) }) }));
+    const ready = async () => {
+      await screen.findByText('Crash game');
+      // StrictMode runs effects twice in development: start each check from an empty save.
+      view.kv.remove('kgh.progress.p1.test-game');
+    };
+    return { ...view, sdks, results, ready, saved: () => loadProgress(view.kv, 'p1', 'test-game')?.data };
+  }
+
+  it('keeps what a game saves in its cleanup when the host closes without pausing', async () => {
+    const { ready, results, saved, sdks, unmount } = setup();
+    await ready();
+    unmount();
+    await act(async () => {});
+    expect(results).toEqual({ effect: true, layout: true });
+    expect(saved()).toEqual({ effect: 'attempt 1', layout: true });
+
+    // ...and then the door closes for good.
+    expect(sdks[0].progress.save({ late: true })).toBe(false);
+    expect(saved()).toEqual({ effect: 'attempt 1', layout: true });
+  });
+
+  it('never lets a crashed attempt save over the retry', async () => {
+    const { ready, saved, sdks } = setup();
+    await ready();
+    fireEvent.click(screen.getByText('Crash game'));
+    expect(await screen.findByText(/this game got stuck/i)).toBeInTheDocument();
+    expect(sdks[0].progress.save({ late: true })).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: /try again/i }));
+    // Closing the old attempt a second time must not open it again.
+    expect(sdks[0].progress.save({ late: true })).toBe(false);
+    await ready();
+    expect(sdks).toHaveLength(2);
+    sdks[1].progress.save({ level: 5 });
+    expect(sdks[0].progress.save({ late: true })).toBe(false);
+    expect(saved()).toEqual({ level: 5 });
   });
 });
