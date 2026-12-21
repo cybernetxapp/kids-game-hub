@@ -1168,18 +1168,30 @@
   z-index: 1;
 }
 .deep-sea-catch .dsc-result__ribbon {
-  position: absolute !important;
-  top: 18px;
-  right: -36px;
-  transform: rotate(35deg);
-  padding: 4px 44px;
+  position: absolute;
+  z-index: 1;
+  top: 2%;
+  right: -6%;
+  transform: rotate(12deg);
+  padding: 5px 14px;
+  border-radius: 999px;
+  white-space: nowrap;
   background: #ff4f7e;
   color: #fff;
   font-weight: 700;
   font-size: 1rem;
   letter-spacing: 0.05em;
   box-shadow: 0 3px 0 #b5205a;
-  animation: dsc-pop 0.5s 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  animation: dsc-sticker 0.5s 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+@keyframes dsc-sticker {
+  from {
+    transform: rotate(-20deg) scale(0.3);
+    opacity: 0;
+  }
+  to {
+    transform: rotate(12deg) scale(1);
+  }
 }
 .deep-sea-catch .dsc-result__pic {
   width: min(300px, 70%);
@@ -1279,6 +1291,7 @@
   color: #c98a00;
 }
 .deep-sea-catch .dsc-line--new,
+.deep-sea-catch .dsc-line--complete,
 .deep-sea-catch .dsc-line--rarity,
 .deep-sea-catch .dsc-line--zone,
 .deep-sea-catch .dsc-line--milestone {
@@ -1316,6 +1329,11 @@
   justify-content: center;
   align-items: center;
   gap: 10px;
+  /* Always in reach, even when a great catch fills the card. */
+  position: sticky;
+  bottom: -4px;
+  z-index: 2;
+  padding: 6px 0;
 }
 .deep-sea-catch .dsc-result .dsc-btn--play {
   font-size: 1.5rem;
@@ -1830,8 +1848,13 @@
     gap: 5px;
   }
   .deep-sea-catch .dsc-result .dsc-btn--play {
-    min-height: 54px;
-    font-size: 1.3rem;
+    min-height: 50px;
+    padding: 8px 18px;
+    font-size: 1.15rem;
+  }
+  .deep-sea-catch .dsc-result__actions {
+    flex-wrap: nowrap;
+    gap: 8px;
   }
   .deep-sea-catch .dsc-finds canvas {
     width: 34px !important;
@@ -1843,4 +1866,16 @@
   .deep-sea-catch .dsc-finds span {
     font-size: 0.84rem;
   }
+}
+.deep-sea-catch .dsc-wishes__where {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #1d69c2;
+}
+.deep-sea-catch .dsc-tab__star {
+  display: inline-flex;
+  vertical-align: -2px;
+  color: #ffb21e;
 }

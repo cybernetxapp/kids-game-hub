@@ -32,6 +32,12 @@ export function mix(a: string, b: string, t: number): string {
   return out;
 }
 
+/** Bright enough that white text on it is hard to read. */
+export function isPale(hex: string): boolean {
+  const [r, g, b] = hexToRgb(hex);
+  return (r * 0.299 + g * 0.587 + b * 0.114) / 255 > 0.72;
+}
+
 export const shade = (c: string, amt: number) => (amt >= 0 ? mix(c, '#ffffff', amt) : mix(c, '#000000', -amt));
 
 export function rgba(hex: string, a: number): string {

@@ -6,7 +6,7 @@ import type { BoatLook } from '../render/boat';
 import { hslHex } from '../render/color';
 import { Particles } from '../render/particles';
 import { Renderer, type Banner, type SafeArea } from '../render/Renderer';
-import { Dive, type DiveEvent, type FishInst } from './Dive';
+import { Dive, ROD_TIP, type DiveEvent, type FishInst } from './Dive';
 import type { Loadout } from './loadout';
 import { botStep, createBot } from './bot';
 
@@ -34,9 +34,13 @@ export interface LandedInfo {
 export interface EngineCallbacks {
   onPrompt(p: PromptState): void;
   onLanded(info: LandedInfo): void;
+  /** Something worth keeping happened mid-dive: a good moment to save `abortResult()`. */
+  onCheckpoint?(): void;
 }
 
 const STEP = 1 / 60;
+/** Screens faster than about 100 Hz skip frames: the sea moves at 60 steps a second, so more only drains the battery. */
+const MIN_FRAME_MS = 10;
 
 export class GameEngine {
   readonly sound = new Sound();
@@ -72,7 +76,10 @@ export class GameEngine {
   // input
   private keyLeft = false;
   private keyRight = false;
-  private btnSteer = 0;
+  private btnLeft = false;
+  private btnRight = false;
+  /** The arrow pressed last: it wins while both are held. */
+  private btnLast = 0;
   private dragX: number | null = null;
   private covered = false;
   private bot = false;
@@ -188,6 +195,8 @@ export class GameEngine {
 
   drop(): boolean {
     if (this.dive.mode !== 'ready') return false;
+    // The arrows and the sea disappear under a finger when a dive ends, so its "up" can get lost.
+    this.releaseAll();
     this.mode = 'dive';
     this.recordShown = this.bestDepth <= 0;
     this.diveId = `${this.dive.seed.toString(36)}-${Date.now().toString(36)}`;
@@ -214,9 +223,17 @@ export class GameEngine {
     return ok;
   }
 
-  /** -1, 0 or 1 from the on-screen arrow buttons. */
-  setSteer(dir: number) {
-    this.btnSteer = dir;
+  /** An on-screen arrow (-1 left, 1 right) was pressed or let go. */
+  pressSteer(dir: -1 | 1, down: boolean) {
+    if (dir < 0) this.btnLeft = down;
+    else this.btnRight = down;
+    if (down) this.btnLast = dir;
+  }
+
+  /** -1..1 from the arrows and keys together. */
+  get steering(): number {
+    const btn = this.btnLeft && this.btnRight ? this.btnLast : (this.btnRight ? 1 : 0) - (this.btnLeft ? 1 : 0);
+    return Math.max(-1, Math.min(1, btn + (this.keyRight ? 1 : 0) - (this.keyLeft ? 1 : 0)));
   }
 
   /** Pointer position in CSS pixels, or null when the finger lifts. */
@@ -251,9 +268,10 @@ export class GameEngine {
     if (k === 'arrowleft' || k === 'a') this.keyLeft = true;
     else if (k === 'arrowright' || k === 'd') this.keyRight = true;
     else if (k === ' ' || k === 'enter') {
-      if (e.target instanceof HTMLButtonElement) return;
+      // Only while diving: elsewhere these keys belong to the buttons and switches.
+      if (this.mode !== 'dive' || e.target instanceof HTMLButtonElement) return;
       e.preventDefault();
-      if (this.mode === 'dive') this.strike();
+      this.strike();
     } else if (k === 'arrowup' || k === 'w' || k === 'r') {
       if (this.mode === 'dive') this.reelIn();
     } else if (k === 's' && this.mode === 'dive') this.sonar();
@@ -269,7 +287,8 @@ export class GameEngine {
   private releaseAll = () => {
     this.keyLeft = false;
     this.keyRight = false;
-    this.btnSteer = 0;
+    this.btnLeft = false;
+    this.btnRight = false;
     this.dragX = null;
   };
 
@@ -278,7 +297,10 @@ export class GameEngine {
   private loop = (now: number) => {
     if (this.destroyed || this.paused) return;
     this.raf = requestAnimationFrame(this.loop);
-    const dt = this.last === null ? STEP : Math.min(0.1, (now - this.last) / 1000);
+    if (this.last !== null && now - this.last < MIN_FRAME_MS) return;
+    let dt = this.last === null ? STEP : Math.min(0.1, (now - this.last) / 1000);
+    // On a 60 Hz screen, take exactly one step a frame instead of sometimes none and then two.
+    if (Math.abs(dt - STEP) < 0.001) dt = STEP;
     this.last = now;
     try {
       this.update(dt);
@@ -295,7 +317,7 @@ export class GameEngine {
     d.viewTop = this.camY;
     d.viewBottom = this.camY + r.viewH;
 
-    let steer = this.btnSteer + (this.keyRight ? 1 : 0) - (this.keyLeft ? 1 : 0);
+    let steer = this.steering;
     let drag = this.dragX;
     if (this.bot && d.active) {
       const input = botStep(d, this.botState, dt);
@@ -306,11 +328,16 @@ export class GameEngine {
     this.acc += dt;
     let steps = 0;
     while (this.acc >= STEP && steps < 8) {
-      d.step(STEP, { steer: Math.max(-1, Math.min(1, steer)), dragX: drag });
+      d.step(STEP, { steer, dragX: drag });
       this.acc -= STEP;
       steps++;
-      for (const ev of d.events) this.handle(ev);
+      let keep = false;
+      for (const ev of d.events) {
+        this.handle(ev);
+        if (ev.type === 'hooked' || ev.type === 'treasure' || ev.type === 'zone' || ev.type === 'bottom') keep = true;
+      }
       d.events.length = 0;
+      if (keep) this.callbacks.onCheckpoint?.();
     }
     if (steps === 8) this.acc = 0;
 
@@ -340,6 +367,12 @@ export class GameEngine {
         this.particles.bubbles(d.hook.x, d.hook.y - 0.5, 1, 0.2);
         this.bubbleT = 0.25;
       }
+    }
+    if (this.loadout.sinkerTrail && d.mode === 'falling' && Math.random() < 30 * dt) this.particles.bubbles(d.hook.x, d.hook.y - 0.6, 1, 0.15);
+    const rod = this.loadout.rodSparkle;
+    if (rod && Math.random() < 5 * dt) {
+      if (this.camY < ROD_TIP.y) this.particles.sparkles(ROD_TIP.x, ROD_TIP.y, 1, rod, 0.3, 0.4);
+      else if (d.active || d.mode === 'reeling') this.particles.sparkles(d.hook.x, d.hook.y - 0.8, 1, rod, 0.3, 0.4);
     }
     if (d.mode === 'reeling') {
       this.reelTick -= dt;

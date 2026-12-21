@@ -20,6 +20,10 @@ image or audio files to download, so the game works fully offline.
 4. The catch is reeled up and shown on the result card with its coins, any new-fish discovery,
    milestones and new zones. With no fish, **Reel in** (↑/W/R) pays a small exploration reward.
 
+A dive in progress is saved whenever the hub pauses (menu, locked phone, closed tab) and after each
+fish, treasure or new zone. These checkpoints share the dive's id with its real landing, so nothing
+is paid twice.
+
 Nothing is ever lost: bumping into rocks only nudges the hook and slows it for a moment, and coins,
 records and discoveries are never taken away. Easy Mode (in Settings) slows the hook, widens the
 catch range, makes fish more curious and removes about half of the obstacles.
@@ -28,18 +32,21 @@ catch range, makes fish more curious and removes about half of the obstacles.
 
 - **Places** (`data/places.ts`): the Open Ocean, Frozen Bay and the Sunken City. Each is a `World`
   of seven zones down to 10,000 m (its own scenery, music and fish: 57 in the ocean, 42 in Frozen
-  Bay, 44 in the Sunken City). Every 4 map pieces open the next one.
+  Bay, 44 in the Sunken City). Every 4 map pieces open the next one. Pieces get
+  likelier with each dive that doesn't have one, and drift towards a nearby hook.
 - **Gear for each place** (`data/equipment.ts`): each place has its own themed rods, lines, sinkers,
   hooks and bait (icy gear in Frozen Bay, old-city gear in the Sunken City), with the same stats as
   the ocean's but prices ×1.25 and ×1.5. The save keeps the ocean's gear in `equipped` and the others
   in `placeGear`; `gearOf(save, place)` gives what's in use. Gadgets and cosmetics are shared. Saves
-  from before 1.2 get, in each place, the line that reaches the zones they had already visited. Pieces get likelier with each dive that doesn't have one,
-  and drift towards a nearby hook.
+  from before 1.2 get, in each place, the line that reaches the zones they had already visited. Special looks are flags on the item (`look`, `glow`, `trail`,
+  `sparkle`), so new gear never needs a change in the renderer.
 - **Treasure** is picked up by steering into it on the way down: chests (coins), clams (a pearl, while
   open), bottles (a clue: that fish then turns up more often until it's caught) and map pieces. It has
   its own random stream, so it never changes which fish appear.
 - **Pip's wish list** (`data/wishes.ts`): three goals at a time, always possible with the current gear,
   with no timers. A wish is saved as a short key such as `colour:blue:3`.
+- **Whole zones**: finding the last fish of a zone pays a bonus and puts a star on it in the fish book.
+- **Records**: each place has its own depth record (`placeBest`); `bestDepth` is the deepest anywhere.
 - **My Aquarium** (`data/aquarium.ts`, `ui/Aquarium.tsx`): up to 8 caught fish, and decorations bought
   with coins or pearls. Tapping a fish makes it do a loop.
 
@@ -57,7 +64,7 @@ deep-sea-catch/
     places.ts           Frozen Bay and Sunken City zones, map pieces needed, who lives where
     wishes.ts           Pip's wish list
     aquarium.ts         aquarium decorations
-    fish.ts             all 67 species: rarity, depth range, value, size, behaviour, artwork recipe
+    fish.ts             all 143 species: rarity, depth range, value, size, behaviour, artwork recipe
     rarity.ts           the 6 rarities: spawn weight, colours, glow, sparkles, first-find bonus
     equipment.ts        every shop item, its price and what it changes
   engine/

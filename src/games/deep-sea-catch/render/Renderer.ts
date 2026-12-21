@@ -4,7 +4,7 @@ import { BOAT_X, ROD_TIP, clamOpen, type Dive, type FishInst, type ObstacleInst,
 import type { Loadout } from '../engine/loadout';
 import { hash2, mulberry32, pick } from '../engine/rng';
 import { ROD_TIP_OFFSET, drawBoat, type BoatLook } from './boat';
-import { hsl, hslHex, mix, rgba, shade } from './color';
+import { hsl, hslHex, isPale, mix, rgba, shade } from './color';
 import { drawFishAt, isUpright } from './fishArt';
 import type { Particles } from './particles';
 import { auroraWater, book, bookshelf, citySky, coinPile, fallenColumn, frostHeart, frostStar, frozenSky, gear, gears, iceberg, icePillar, icicles, lamp, ruin, snowLedge, stall, throne, tower, urn } from './placeArt';
@@ -71,6 +71,9 @@ const FAR_BAND = 7;
 const FAR_PAR = 0.45;
 /** Fish are drawn a bit bigger than their swim size so they read well on small phones. */
 export const ART = 1.3;
+
+/** The changing colour round a mythical fish, in 24 steps so each glow picture is made once and reused. */
+export const rainbowGlow = (t: number): string => hslHex((Math.floor(t * 6) % 24) * 15, 100, 70);
 
 /** Water colour at world y (units). */
 function waterAt(world: World, y: number): string {
@@ -204,7 +207,7 @@ export class Renderer {
     const hx = this.sx(dive.hook.x);
     const hy = this.sy(dive.hook.y);
     if (darkness > 0.01) {
-      const R = (dive.loadout.hookId === 'hook-star' ? 5.6 : 4.4) * s;
+      const R = (dive.loadout.hookGlow ? 5.6 : 4.4) * s;
       const g = ctx.createRadialGradient(hx, hy, R * 0.18, hx, hy, R);
       g.addColorStop(0, 'rgba(2,4,14,0)');
       g.addColorStop(1, `rgba(2,4,14,${darkness})`);
@@ -1215,7 +1218,7 @@ export class Renderer {
     if (fish.def.art.glow) this.halo(x, y, L * 1.1, fish.def.art.glow, 0.18 + darkness * 0.45);
     if (r.glow > 0) {
       const pulse = 0.75 + 0.25 * Math.sin(t * 3 + fish.phase);
-      const col = fish.def.rarity === 'mythical' ? hslHex(t * 90, 100, 70) : r.color;
+      const col = fish.def.rarity === 'mythical' ? rainbowGlow(t) : r.color;
       this.halo(x, y, L * (0.9 + r.glow * 0.6), col, r.glow * 0.55 * pulse);
     }
   }
@@ -1275,15 +1278,18 @@ export class Renderer {
     ctx.font = `700 ${fs}px ${FONT}`;
     const tw = ctx.measureText(label).width;
     const bx = x;
-    const by = y - r * pulse - fs * 1.1 - Math.abs(Math.sin(t * 5)) * 4;
+    const gap = r * pulse + fs * 1.1 + Math.abs(Math.sin(t * 5)) * 4;
+    // Near the top the depth counter would cover it, so it goes under the fish instead.
+    const up = y - gap - fs < this.safe.top + this.hudHeight() && Math.abs(x - this.w / 2) < tw / 2 + 110 ? 1 : -1;
+    const by = y + gap * up;
     ctx.fillStyle = tooBig ? '#FF8A5C' : '#FFD43B';
     ctx.beginPath();
     ctx.roundRect(bx - tw / 2 - fs * 0.5, by - fs * 0.75, tw + fs, fs * 1.5, fs * 0.75);
     ctx.fill();
     ctx.beginPath();
-    ctx.moveTo(bx - fs * 0.3, by + fs * 0.7);
-    ctx.lineTo(bx + fs * 0.3, by + fs * 0.7);
-    ctx.lineTo(bx, by + fs * 1.1);
+    ctx.moveTo(bx - fs * 0.3, by - up * fs * 0.7);
+    ctx.lineTo(bx + fs * 0.3, by - up * fs * 0.7);
+    ctx.lineTo(bx, by - up * fs * 1.1);
     ctx.closePath();
     ctx.fill();
     ctx.fillStyle = '#2B1E5C';
@@ -1412,7 +1418,6 @@ export class Renderer {
     ctx.ellipse(x, y - 0.42 * s, 0.13 * s, 0.2 * s, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    if (L.sinkerColor === '#FFB21E' && d.mode === 'falling') f.particles.bubbles(d.hook.x, d.hook.y - 0.6, 0.15);
     // shield bubble
     if (d.shieldLeft > 0 && d.active) {
       ctx.strokeStyle = 'rgba(160,240,255,0.7)';
@@ -1432,11 +1437,12 @@ export class Renderer {
     }
     // hook
     const hc = L.hookColor;
+    if (L.hookGlow) this.halo(x, y, 0.9 * s, hc, 0.5);
     ctx.strokeStyle = shade(hc, -0.2);
     ctx.lineWidth = Math.max(2.5, 0.075 * s);
     ctx.lineCap = 'round';
-    if (L.hookId === 'hook-magnet') {
-      ctx.strokeStyle = '#FF4F5E';
+    if (L.hookLook === 'magnet') {
+      ctx.strokeStyle = hc;
       ctx.lineWidth = Math.max(4, 0.13 * s);
       ctx.beginPath();
       ctx.arc(x, y - 0.02 * s, 0.18 * s, 0, Math.PI);
@@ -1448,9 +1454,8 @@ export class Renderer {
       ctx.moveTo(x + 0.18 * s, y - 0.02 * s);
       ctx.lineTo(x + 0.18 * s, y - 0.14 * s);
       ctx.stroke();
-    } else if (L.hookId === 'hook-star') {
-      this.halo(x, y, 0.9 * s, '#FFE04D', 0.5);
-      ctx.fillStyle = '#FFE04D';
+    } else if (L.hookLook === 'star') {
+      ctx.fillStyle = hc;
       ctx.beginPath();
       for (let i = 0; i < 10; i++) {
         const a = -Math.PI / 2 + (i / 10) * Math.PI * 2 + t;
@@ -1460,12 +1465,19 @@ export class Renderer {
       ctx.closePath();
       ctx.fill();
     } else {
-      const k = L.hookId === 'hook-wide' ? 1.35 : 1;
+      const k = L.hookLook === 'wide' ? 1.35 : 1;
       ctx.beginPath();
       ctx.moveTo(x, y - 0.25 * s);
       ctx.lineTo(x, y + 0.05 * s);
       ctx.arc(x - 0.13 * s * k, y + 0.05 * s, 0.13 * s * k, 0, Math.PI, false);
       ctx.lineTo(x - 0.26 * s * k, y - 0.06 * s);
+      if (L.hookLook === 'key') {
+        // the key's teeth
+        ctx.moveTo(x, y - 0.14 * s);
+        ctx.lineTo(x + 0.13 * s, y - 0.14 * s);
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + 0.1 * s, y);
+      }
       ctx.stroke();
     }
     // bait wiggle
@@ -1625,6 +1637,11 @@ export class Renderer {
 
   // ------------------------------------------------------------------------------- HUD
 
+  /** Size of the depth counter's text. */
+  private hudSize = () => Math.max(26, Math.min(46, this.h * 0.085));
+  /** How far down the depth counter and zone name reach. */
+  private hudHeight = () => 10 + this.hudSize() * 1.32 + Math.max(13, this.hudSize() * 0.38);
+
   private drawHud(f: FrameState) {
     const ctx = this.ctx;
     const d = f.dive;
@@ -1632,7 +1649,7 @@ export class Renderer {
     const depth = d.depthM;
     const zi = d.zoneIndex;
     const zone = this.world.zones[zi];
-    const big = Math.max(26, Math.min(46, this.h * 0.085));
+    const big = this.hudSize();
     const cx = this.w / 2;
     const y = safe.top + 10 + big * 0.6;
     ctx.textAlign = 'center';
@@ -1655,10 +1672,13 @@ export class Renderer {
     ctx.beginPath();
     ctx.roundRect(cx - zw / 2, zy - fs * 0.72, zw, fs * 1.44, fs * 0.72);
     ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.strokeStyle = rgba('#000000', 0.25);
-    ctx.lineWidth = 3;
-    ctx.strokeText(zone.name, cx, zy + 1);
+    if (isPale(zone.accent)) ctx.fillStyle = '#12234a';
+    else {
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = rgba('#000000', 0.25);
+      ctx.lineWidth = 3;
+      ctx.strokeText(zone.name, cx, zy + 1);
+    }
     ctx.fillText(zone.name, cx, zy + 1);
 
     // best + line on the right
@@ -1680,7 +1700,7 @@ export class Renderer {
     if (f.loadout.scanner && d.active) {
       const next = this.world.zones[zi + 1];
       const lines: string[] = [];
-      if (next && next.top <= f.loadout.maxDepthM) lines.push(`${next.name} in ${Math.max(0, Math.round(next.top - depth))} m`);
+      if (next && next.top < f.loadout.maxDepthM) lines.push(`${next.name} in ${Math.max(0, Math.round(next.top - depth))} m`);
       else if (next) lines.push('Need a longer line for the next zone');
       let special = false;
       for (const fish of d.allFish()) {
@@ -1703,7 +1723,7 @@ export class Renderer {
   private drawGauge(f: FrameState, right: number, top: number, fs: number) {
     const ctx = this.ctx;
     const d = f.dive;
-    const bottomY = this.h - this.controlsBottom - 20;
+    const bottomY = this.h - this.controlsBottom - 58; // clear of the Reel in button
     const h = bottomY - top;
     if (h < 80) return;
     const w = Math.max(10, fs * 0.75);

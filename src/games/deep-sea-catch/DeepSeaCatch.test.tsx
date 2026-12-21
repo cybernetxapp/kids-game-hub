@@ -4,7 +4,8 @@ import { DeepSeaCatch } from './DeepSeaCatch';
 import config from './game.config';
 import { FISH } from './data/fish';
 import { residents } from './data/places';
-import { defaultSave, type DeepSeaSave } from './progress/save';
+import { applyDive, defaultSave, type DeepSeaSave } from './progress/save';
+import { ResultOverlay } from './ui/screens';
 
 const folderName = import.meta.url.split('?')[0].split('/').slice(-2, -1)[0];
 
@@ -160,5 +161,94 @@ describe('Deep Sea Catch', () => {
     expect(saved().place).toBe('frozen');
     expect(screen.getByText(/Frozen Bay, down to 100 m/)).toBeInTheDocument();
     expect(mock.errors).toEqual([]);
+  });
+
+  it('keeps a dive safe the moment the hub pauses, without counting it twice', () => {
+    const { mock, saved, view } = setup({ tutorialDone: true });
+    fireEvent.click(screen.getByRole('button', { name: /^Play$/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Drop Line/ }));
+    // Phone locked, tab closed or "Back to games": the hub always pauses first.
+    act(() => mock.pause());
+    expect(saved().dives).toBe(1);
+    const coins = saved().coins;
+    expect(coins).toBeGreaterThan(0);
+    act(() => mock.resume());
+    act(() => mock.pause());
+    expect(saved().dives).toBe(1);
+    expect(saved().coins).toBe(coins);
+    view.unmount();
+    expect(saved().dives).toBe(1);
+    expect(saved().coins).toBe(coins);
+  });
+
+  it('saves the dive when the page is closed before the hub can pause', () => {
+    const { saved } = setup({ tutorialDone: true });
+    fireEvent.click(screen.getByRole('button', { name: /^Play$/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Drop Line/ }));
+    window.dispatchEvent(new Event('pagehide'));
+    expect(saved().dives).toBe(1);
+  });
+
+  it('does not touch the save when pausing at the boat', () => {
+    const { mock, saved } = setup({ tutorialDone: true, coins: 7, dives: 3 });
+    fireEvent.click(screen.getByRole('button', { name: /^Play$/ }));
+    act(() => mock.pause());
+    expect(saved()).toMatchObject({ dives: 3, coins: 7 });
+  });
+
+  it('closes panels with Escape', () => {
+    setup();
+    for (const [open, dialog] of [[/Shop/, 'Tackle Shop'], [/Fish Book/, 'Fish Book'], ['Settings', 'Settings']] as const) {
+      fireEvent.click(screen.getByRole('button', { name: open }));
+      expect(screen.getByRole('dialog', { name: dialog })).toBeInTheDocument();
+      fireEvent.keyDown(window, { key: 'Escape' });
+      expect(screen.queryByRole('dialog')).toBeNull();
+    }
+  });
+
+  it('stars a zone in the fish book once all its fish are found', () => {
+    const found = Object.fromEntries(FISH.filter((f) => f.zone === 'shallows').map((f) => [f.id, { count: 1, bestValue: 1, bestDepth: 10 }]));
+    setup({ fish: found });
+    fireEvent.click(screen.getByRole('button', { name: /Fish Book/ }));
+    expect(screen.getAllByRole('img', { name: 'All found' }).length).toBe(1);
+  });
+
+  it('says where to sail for a wish that belongs to another place', () => {
+    setup({ tutorialDone: true, mapPieces: 4, place: 'frozen' });
+    fireEvent.click(screen.getByRole('button', { name: /^Play$/ }));
+    fireEvent.click(screen.getByRole('button', { name: /wish list/ }));
+    // Clownfish and the Coral Kingdom are in the ocean; treasure is everywhere.
+    expect(screen.getAllByText('Sail to Open Ocean').length).toBe(2);
+  });
+});
+
+describe('the catch card', () => {
+  beforeEach(stubCanvas);
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+  const show = (id: string, seen = false) => {
+    const { reward } = applyDive(defaultSave(), { id: 'x', maxDepth: 95, catch: { speciesId: id, depth: 90 } }, 0)!;
+    const calls = { discover: vi.fn(), coins: vi.fn() };
+    render(<ResultOverlay reward={reward} seen={seen} coins={reward.total} reducedMotion={false} onContinue={() => {}} onBook={() => {}} onMap={() => {}} onCoins={calls.coins} onDiscover={calls.discover} />);
+    return { reward, calls };
+  };
+
+  it('uses "a" and "an" properly and shows the true record depth', () => {
+    show('anglerfish');
+    expect(screen.getByRole('heading').textContent).toBe('You discovered an Anglerfish!');
+    expect(screen.getByText(/New depth record: 95 m/)).toBeInTheDocument();
+    cleanup();
+    show('clownfish');
+    expect(screen.getByRole('heading').textContent).toBe('You discovered a Clownfish!');
+  });
+
+  it('plays its fanfare once, not again after visiting a panel', () => {
+    expect(show('clownfish').calls.discover).toHaveBeenCalledTimes(1);
+    cleanup();
+    const { reward, calls } = show('clownfish', true);
+    expect(calls.discover).not.toHaveBeenCalled();
+    expect(screen.getByText(`+${reward.total}`, { exact: false, selector: '.dsc-result__total span' })).toBeInTheDocument();
   });
 });

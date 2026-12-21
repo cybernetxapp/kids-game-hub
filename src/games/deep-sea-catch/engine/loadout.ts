@@ -1,4 +1,4 @@
-import { ITEMS_BY_ID, type ItemDef } from '../data/equipment';
+import { ITEMS_BY_ID, type HookLook, type ItemDef } from '../data/equipment';
 import type { Rarity } from '../data/rarity';
 import { MAX_PIECES, placeById } from '../data/places';
 import type { World } from '../data/zones';
@@ -44,11 +44,15 @@ export interface Loadout {
   lineColor: string;
   lineStyle: 'plain' | 'glow' | 'rainbow';
   hookColor: string;
-  hookId: string;
-  rodId: string;
+  hookLook: HookLook;
+  /** The hook glows and lights a wider circle in the dark. */
+  hookGlow: boolean;
   sinkerColor: string;
+  /** The sinker leaves a trail of bubbles. */
+  sinkerTrail: boolean;
   baitColor: string;
-  sparkleRod: boolean;
+  /** Colour of the rod's sparkles, or null for a rod without any. */
+  rodSparkle: string | null;
 }
 
 export const BASE_DESCENT = 3.1;
@@ -103,10 +107,11 @@ export function computeLoadout(save: DeepSeaSave): Loadout {
     lineColor: lineColor.color,
     lineStyle: eq.lineColor === 'linec-rainbow' ? 'rainbow' : eq.lineColor === 'linec-glow' ? 'glow' : 'plain',
     hookColor: hook.color,
-    hookId: hook.id,
-    rodId: rod.id,
+    hookLook: hook.look ?? 'plain',
+    hookGlow: !!hook.glow,
     sinkerColor: sinker.color,
+    sinkerTrail: !!sinker.trail,
     baitColor: bait.color,
-    sparkleRod: rod.id === 'rod-abyss',
+    rodSparkle: rod.sparkle ? rod.color : null,
   };
 }

@@ -4,7 +4,7 @@ import { PIECES_PER_MAP, PLACES, type PlaceDef } from '../data/places';
 import { describeWish, wishCoins, type WishInfo } from '../data/wishes';
 import type { PlaceId } from '../data/zones';
 import { itemById } from '../data/equipment';
-import { gearOf, type DeepSeaSave } from '../progress/save';
+import { gearOf, wishElsewhere, type DeepSeaSave } from '../progress/save';
 import { drawFish, fishPicture } from '../render/fishArt';
 import { TAU, vgrad, type Draw } from '../render/drawKit';
 import type { Ctx } from '../render/fishKit';
@@ -52,6 +52,7 @@ export function WishPanel(props: { save: DeepSeaSave; onClose(): void }) {
           {save.wishes.map((w, i) => {
             const info = describeWish(w.key);
             if (!info) return null;
+            const where = wishElsewhere(save, w.key);
             return (
               <li key={`${w.key}-${i}`}>
                 <span className="dsc-wishes__pic">
@@ -59,6 +60,7 @@ export function WishPanel(props: { save: DeepSeaSave; onClose(): void }) {
                 </span>
                 <span className="dsc-wishes__text">
                   <b>{info.text}</b>
+                  {where && <small className="dsc-wishes__where">Sail to {where.name}</small>}
                   <span className="dsc-wishes__dots" role="img" aria-label={`${w.have} of ${info.goal} done`}>
                     {Array.from({ length: info.goal }, (_, k) => (
                       <i key={k} className={k < w.have ? 'on' : ''}>
@@ -75,7 +77,7 @@ export function WishPanel(props: { save: DeepSeaSave; onClose(): void }) {
           })}
         </ul>
         <div className="dsc-sheet__row">
-          <span className="dsc-wishes__done">{save.wishesDone > 0 ? `${save.wishesDone} wishes granted so far!` : 'Take your time. Wishes never run out.'}</span>
+          <span className="dsc-wishes__done">{save.wishesDone > 0 ? `${save.wishesDone} ${save.wishesDone === 1 ? 'wish' : 'wishes'} granted so far!` : 'Take your time. Wishes never run out.'}</span>
           {/* eslint-disable-next-line jsx-a11y/no-autofocus */}
           <button type="button" className="dsc-btn dsc-btn--go" autoFocus onClick={props.onClose}>
             <CheckIcon /> OK

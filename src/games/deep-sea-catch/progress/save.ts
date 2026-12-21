@@ -1,11 +1,11 @@
 import type { GameSDK } from '@game-sdk';
 import { GEAR_SLOTS, ITEMS, ITEMS_BY_ID, SLOTS, STARTER_GEAR, STARTER_KIT, isGearSlot, itemById, itemPlace, maxLevel, priceForLevel, type GearSlot, type Slot } from '../data/equipment';
-import { FISH_BY_ID, fishById, type FishDef } from '../data/fish';
+import { FISH, FISH_BY_ID, fishById, type FishDef } from '../data/fish';
 import { RARITIES, RARITY, type Rarity } from '../data/rarity';
 import { TANK_ITEMS, TANK_SIZE, tankItem } from '../data/aquarium';
 import { ALL_ZONES, MAX_PIECES, PLACES, placeById, placesOpen, residents, type PlaceDef } from '../data/places';
-import { advanceWish, describeWish, makeWish, wishCoins, type WishState } from '../data/wishes';
-import type { PlaceId, ZoneDef } from '../data/zones';
+import { COLOURS, advanceWish, describeWish, makeWish, wishCoins, type FishColour, type WishState } from '../data/wishes';
+import { inZone, type PlaceId, type ZoneDef } from '../data/zones';
 import type { Finds } from '../engine/Dive';
 import { hash2, mulberry32 } from '../engine/rng';
 
@@ -35,8 +35,10 @@ export interface DeepSeaSave {
   coins: number;
   /** Every coin ever earned. Spending never lowers it. */
   lifetimeCoins: number;
-  /** Deepest the hook has ever been, metres. */
+  /** Deepest the hook has ever been anywhere, metres. */
   bestDepth: number;
+  /** Deepest the hook has been in each place, metres. */
+  placeBest: Record<PlaceId, number>;
   dives: number;
   caught: number;
   /** Zone ids reached at least once. */
@@ -104,6 +106,7 @@ export function defaultSave(): DeepSeaSave {
     coins: 0,
     lifetimeCoins: 0,
     bestDepth: 0,
+    placeBest: { ocean: 0, frozen: 0, city: 0 },
     dives: 0,
     caught: 0,
     zones: ['shallows'],
@@ -150,6 +153,18 @@ function keepReach(save: DeepSeaSave) {
     save.owned[line.id] = 1;
     save.placeGear[place].line = line.id;
   }
+}
+
+/**
+ * Saves from before each place had its own record only know the deepest dive anywhere. Works
+ * out what must be true from the zones reached and the fish caught in that place.
+ */
+function guessPlaceBest(save: DeepSeaSave, place: PlaceId): number {
+  const zone = placeById(place).world.zones.filter((z) => save.zones.includes(z.id)).at(-1);
+  if (!zone) return 0;
+  if (place === 'ocean') return Math.min(save.bestDepth, zone.bottom);
+  const caught = residents(place).map((r) => save.fish[r.def.id]?.bestDepth ?? 0);
+  return Math.min(save.bestDepth, Math.max(zone.top, ...caught));
 }
 
 /** Fish that were swapped for a new one: old saves keep the catch under the new name. */
@@ -235,6 +250,12 @@ export function normalizeSave(raw: unknown): DeepSeaSave {
   }
   for (const k of ['easyMode', 'musicOn', 'soundOn', 'tutorialDone'] as const) if (typeof r[k] === 'boolean') save[k] = r[k] as boolean;
   if (!r.placeGear) keepReach(save);
+  const best = (r.placeBest && typeof r.placeBest === 'object' ? r.placeBest : {}) as Record<string, unknown>;
+  for (const p of PLACES) {
+    const known = best[p.id];
+    save.placeBest[p.id] = typeof known === 'number' && Number.isFinite(known) ? num(known, 0, 100000) : guessPlaceBest(save, p.id);
+    save.bestDepth = Math.max(save.bestDepth, save.placeBest[p.id]);
+  }
   return save;
 }
 
@@ -274,7 +295,7 @@ export interface DiveResult {
 export interface RewardLine {
   label: string;
   coins: number;
-  kind: 'fish' | 'depth' | 'rod' | 'new' | 'rarity' | 'zone' | 'milestone' | 'explore' | 'treasure' | 'wish';
+  kind: 'fish' | 'depth' | 'rod' | 'new' | 'rarity' | 'zone' | 'milestone' | 'explore' | 'treasure' | 'wish' | 'complete';
 }
 
 export interface Reward {
@@ -282,11 +303,13 @@ export interface Reward {
   total: number;
   fish: FishDef | null;
   depth: number;
+  /** Deepest point of the dive, metres. */
+  maxDepth: number;
   isNewSpecies: boolean;
   newRarity: Rarity | null;
   newZones: ZoneDef[];
+  /** Deeper than ever before in this place. */
   newRecord: boolean;
-  previousBest: number;
   /** Coins earned for the fish itself (fish + depth + rod bonus). */
   catchValue: number;
   pearls: number;
@@ -329,6 +352,12 @@ export function discoveryBonus(fish: FishDef): number {
   return Math.max(5, Math.round(fish.value * 0.35));
 }
 
+const zoneFish = (zone: ZoneDef) => FISH.filter((f) => f.zone === zone.id);
+/** Every fish that lives in this zone is in the fish book. */
+export const zoneComplete = (save: DeepSeaSave, zone: ZoneDef): boolean => zoneFish(zone).every((f) => save.fish[f.id]);
+/** Shell Coins for finding the last fish of a zone. */
+export const zoneCompleteReward = (zone: ZoneDef): number => Math.round(40 + zone.bottom * 0.08);
+
 /**
  * Applies a finished dive to the save. Returns null if this dive was already applied.
  */
@@ -368,6 +397,8 @@ export function applyDive(save: DeepSeaSave, result: DiveResult, coinBonus: numb
       bestDepth: Math.max(prev?.bestDepth ?? 0, result.catch.depth),
     };
     next.caught = save.caught + 1;
+    const home = ALL_ZONES.find((z) => z.id === fish!.zone);
+    if (isNewSpecies && home && zoneComplete(next, home)) lines.push({ label: `Every fish in ${inZone(home)}!`, coins: zoneCompleteReward(home), kind: 'complete' });
     if (!save.rarities.includes(fish.rarity)) {
       newRarity = fish.rarity;
       next.rarities = RARITIES.filter((r) => r === fish!.rarity || save.rarities.includes(r));
@@ -447,14 +478,15 @@ export function applyDive(save: DeepSeaSave, result: DiveResult, coinBonus: numb
     next.wishes[i] = makeWish(ctx, others, mulberry32(hash2(next.wishesDone, next.dives * 31 + i)));
   });
 
-  const newRecord = maxDepth > save.bestDepth + 0.5;
+  const newRecord = maxDepth > save.placeBest[world.id] + 0.5;
+  next.placeBest = { ...save.placeBest, [world.id]: Math.max(save.placeBest[world.id], maxDepth) };
   next.bestDepth = Math.max(save.bestDepth, maxDepth);
   const total = lines.reduce((n, l) => n + l.coins, 0);
   next.coins = save.coins + total;
   next.lifetimeCoins = save.lifetimeCoins + total;
   return {
     save: next,
-    reward: { lines, total, fish, depth: result.catch?.depth ?? maxDepth, isNewSpecies, newRarity, newZones, newRecord, previousBest: save.bestDepth, catchValue, pearls: finds.pearls, maps: next.mapPieces - save.mapPieces, clue, newPlace },
+    reward: { lines, total, fish, depth: result.catch?.depth ?? maxDepth, maxDepth, isNewSpecies, newRarity, newZones, newRecord, catchValue, pearls: finds.pearls, maps: next.mapPieces - save.mapPieces, clue, newPlace },
   };
 }
 
@@ -514,6 +546,19 @@ export function gearOf(save: DeepSeaSave, place: PlaceId = save.place): Record<S
 export function sailTo(save: DeepSeaSave, place: PlaceId): DeepSeaSave {
   if (save.place === place || !placesOpen(save.mapPieces).some((p) => p.id === place)) return save;
   return { ...save, place };
+}
+
+/** If a wish can't be done where the boat is now: the open place where it can. */
+export function wishElsewhere(save: DeepSeaSave, key: string): PlaceDef | null {
+  const [kind, a] = key.split(':');
+  const possible = (p: PlaceDef): boolean => {
+    if (kind === 'catch') return residents(p.id).some((r) => r.def.id === a);
+    if (kind === 'colour') return residents(p.id).some((r) => COLOURS[a as FishColour]?.includes(r.def.id));
+    if (kind === 'zone') return p.world.zones.some((z) => z.id === a);
+    if (kind === 'depth') return (itemById(gearOf(save, p.id).line)?.depth ?? 100) >= Number(a);
+    return true;
+  };
+  return possible(placeById(save.place)) ? null : (placesOpen(save.mapPieces).find(possible) ?? null);
 }
 
 /** Puts a caught fish in the tank, or lets it out again. A full tank stays as it is. */

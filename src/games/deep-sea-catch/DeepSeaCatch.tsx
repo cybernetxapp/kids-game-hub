@@ -13,6 +13,9 @@ import { BookPanel, BoatScreen, DiveControls, MainMenu, ResultOverlay, SettingsP
 type Screen = 'menu' | 'boat' | 'dive';
 type Panel = null | 'shop' | 'gear' | 'book' | 'settings' | 'tips' | 'map' | 'wishes' | 'tank';
 
+/** Panels that cover the whole screen. */
+const FULL_SCREEN: readonly Panel[] = ['shop', 'gear', 'book', 'map', 'tank'];
+
 function readSafeArea(probe: HTMLElement | null) {
   if (!probe) return { top: 0, right: 0, bottom: 0, left: 0 };
   const cs = getComputedStyle(probe);
@@ -47,7 +50,7 @@ export function DeepSeaCatch({ sdk }: GameProps) {
   const [panel, setPanel] = useState<Panel>(null);
   const [bookFocus, setBookFocus] = useState<string | null>(null);
   const [prompt, setPrompt] = useState<PromptState>(INITIAL_PROMPT);
-  const [result, setResult] = useState<{ reward: Reward } | null>(null);
+  const [result, setResult] = useState<{ reward: Reward; seen: boolean } | null>(null);
   const [flashId, setFlashId] = useState<string | null>(null);
   const [hub, setHub] = useState(sdk.settings.get);
   const [paused, setPaused] = useState(sdk.lifecycle.isPaused());
@@ -77,13 +80,22 @@ export function DeepSeaCatch({ sdk }: GameProps) {
       const applied = applyDive(saveRef.current, info.result, loadoutRef.current.coinBonus);
       if (!applied) return;
       commit(applied.save);
-      engineRef.current?.setProgress(applied.save.bestDepth, applied.save.zones);
-      setResult({ reward: applied.reward });
+      setResult({ reward: applied.reward, seen: false });
     },
     [commit],
   );
-  const callbacks = useRef({ onLanded, onPrompt: setPrompt });
-  callbacks.current = { onLanded, onPrompt: setPrompt };
+  /**
+   * Keeps the dive in progress safe if the app is closed, refreshed or left before the line is
+   * up. This only writes to storage: the dive still pays out from `saveRef` when it really
+   * lands, under the same dive id, so nothing is ever counted twice.
+   */
+  const checkpoint = useCallback(() => {
+    const pending = engineRef.current?.abortResult();
+    const applied = pending && applyDive(saveRef.current, pending, loadoutRef.current.coinBonus);
+    if (applied) writeSave(sdk, applied.save);
+  }, [sdk]);
+  const callbacks = useRef({ onLanded, checkpoint });
+  callbacks.current = { onLanded, checkpoint };
 
   // ---- Create the engine once -----------------------------------------------------------------
   useLayoutEffect(() => {
@@ -94,14 +106,14 @@ export function DeepSeaCatch({ sdk }: GameProps) {
     try {
       engine = new GameEngine(canvas, loadoutRef.current, lookFor(saveRef.current), {
         onLanded: (i) => callbacks.current.onLanded(i),
-        onPrompt: (p) => callbacks.current.onPrompt(p),
+        onPrompt: setPrompt,
+        onCheckpoint: () => callbacks.current.checkpoint(),
       });
     } catch (error) {
       sdk.reportError(error);
       return;
     }
     engineRef.current = engine;
-    engine.setProgress(saveRef.current.bestDepth, saveRef.current.zones);
     const fit = () => {
       const rect = root.getBoundingClientRect();
       const safe = readSafeArea(probeRef.current);
@@ -113,8 +125,14 @@ export function DeepSeaCatch({ sdk }: GameProps) {
     window.addEventListener('resize', fit);
     engine.showMenu();
     if (sdk.lifecycle.isPaused()) engine.setPaused(true);
-    const offPause = sdk.lifecycle.onPause(() => engine.setPaused(true));
+    const offPause = sdk.lifecycle.onPause(() => {
+      engine.setPaused(true);
+      callbacks.current.checkpoint();
+    });
     const offResume = sdk.lifecycle.onResume(() => engine.setPaused(false));
+    // Closing or refreshing the page can be too quick for the hub's pause to arrive.
+    const onPageHide = () => callbacks.current.checkpoint();
+    window.addEventListener('pagehide', onPageHide);
     if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__deepSea = { engine, bot: (on: boolean) => engine.setBot(on), give: (patch: Partial<DeepSeaSave>) => commit({ ...saveRef.current, ...patch }) };
     return () => {
       // Closing mid-dive: still reward what was reached (and any fish on the hook).
@@ -130,6 +148,7 @@ export function DeepSeaCatch({ sdk }: GameProps) {
       offResume();
       ro?.disconnect();
       window.removeEventListener('resize', fit);
+      window.removeEventListener('pagehide', onPageHide);
       engine.destroy();
       engineRef.current = null;
     };
@@ -142,7 +161,9 @@ export function DeepSeaCatch({ sdk }: GameProps) {
   useEffect(() => engineRef.current?.setReducedMotion(hub.reducedMotion), [hub.reducedMotion]);
   useEffect(() => engineRef.current?.setLoadout(loadout), [loadout]);
   useEffect(() => engineRef.current?.setLook(look), [look]);
-  useEffect(() => engineRef.current?.setCovered(panel === 'tank'), [panel]);
+  useEffect(() => engineRef.current?.setProgress(save.placeBest[save.place], save.zones), [save]);
+  // Full-screen panels hide the sea, so don't spend battery drawing it.
+  useEffect(() => engineRef.current?.setCovered(panel !== null && FULL_SCREEN.includes(panel)), [panel]);
 
   // ---- Actions ------------------------------------------------------------------------------------
   const sfx = (name: Parameters<GameEngine['sound']['play']>[0]) => engineRef.current?.sound.play(name);
@@ -169,6 +190,8 @@ export function DeepSeaCatch({ sdk }: GameProps) {
     const engine = engineRef.current;
     if (!engine) return;
     unlockAudio();
+    fingers.current.clear();
+    steerFinger.current = null;
     if (engine.drop()) {
       setPanel(null);
       setScreen('dive');
@@ -186,7 +209,10 @@ export function DeepSeaCatch({ sdk }: GameProps) {
     tap();
     if (p === 'book') setBookFocus(null);
     setPanel(p);
+    markSeen();
   };
+  /** Coming back to a catch from a panel shouldn't play its fanfare again. */
+  const markSeen = () => setResult((r) => r && { ...r, seen: true });
 
   const onBuy = (id: string) => {
     const res = buy(saveRef.current, id);
@@ -235,8 +261,26 @@ export function DeepSeaCatch({ sdk }: GameProps) {
     if (!saveRef.current.tutorialDone) commit({ ...saveRef.current, tutorialDone: true });
   };
 
+  // Escape closes whatever is open (keyboards on tablets and laptops).
+  const escape = useRef<() => void>(() => {});
+  escape.current = () => {
+    if (paused || !panel) return;
+    if (panel === 'tips') return closeTips();
+    tap();
+    setPanel(null);
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') escape.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   // ---- Touch steering on the open water ------------------------------------------------------------
-  const drag = useRef<{ id: number; x: number; y: number; t: number; moved: boolean } | null>(null);
+  // One finger can steer while another taps to hook, so each is followed separately.
+  const fingers = useRef(new Map<number, { x: number; y: number; t: number; moved: boolean }>());
+  const steerFinger = useRef<number | null>(null);
   const onTouchDown = (e: RPointerEvent<HTMLDivElement>) => {
     if (e.button > 0) return;
     unlockAudio();
@@ -245,22 +289,26 @@ export function DeepSeaCatch({ sdk }: GameProps) {
     } catch {
       /* not capturable (e.g. synthetic events) */
     }
-    drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), moved: false };
+    fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now(), moved: false });
   };
   const onTouchMove = (e: RPointerEvent<HTMLDivElement>) => {
-    const d = drag.current;
-    if (!d || d.id !== e.pointerId) return;
+    const d = fingers.current.get(e.pointerId);
+    if (!d) return;
     if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 10) d.moved = true;
-    if (d.moved) {
+    if (d.moved && steerFinger.current === null) steerFinger.current = e.pointerId;
+    if (steerFinger.current === e.pointerId) {
       const rect = e.currentTarget.getBoundingClientRect();
       engineRef.current?.setDragPx(e.clientX - rect.left);
     }
   };
   const onTouchUp = (e: RPointerEvent<HTMLDivElement>) => {
-    const d = drag.current;
-    if (!d || d.id !== e.pointerId) return;
-    drag.current = null;
-    engineRef.current?.setDragPx(null);
+    const d = fingers.current.get(e.pointerId);
+    if (!d) return;
+    fingers.current.delete(e.pointerId);
+    if (steerFinger.current === e.pointerId) {
+      steerFinger.current = null;
+      engineRef.current?.setDragPx(null);
+    }
     // A quick tap (not a drag) hooks the fish in range.
     if (!d.moved && performance.now() - d.t < 350) engineRef.current?.strike();
   };
@@ -329,7 +377,7 @@ export function DeepSeaCatch({ sdk }: GameProps) {
         <DiveControls
           prompt={prompt}
           hasSonar={loadout.sonarUses > 0}
-          onSteer={(dir) => engineRef.current?.setSteer(dir)}
+          onSteer={(dir, down) => engineRef.current?.pressSteer(dir, down)}
           onHook={() => engineRef.current?.strike()}
           onReel={() => engineRef.current?.reelIn()}
           onSonar={() => engineRef.current?.sonar()}
@@ -339,6 +387,7 @@ export function DeepSeaCatch({ sdk }: GameProps) {
       {result && !panel && (
         <ResultOverlay
           reward={result.reward}
+          seen={result.seen}
           coins={save.coins}
           reducedMotion={hub.reducedMotion}
           onContinue={continueFishing}
@@ -346,6 +395,7 @@ export function DeepSeaCatch({ sdk }: GameProps) {
             tap();
             setBookFocus(result.reward.fish?.id ?? null);
             setPanel('book');
+            markSeen();
           }}
           onMap={() => openPanel('map')}
           onCoins={() => sfx('coins')}

@@ -3,11 +3,11 @@ import { CATEGORIES, isCosmetic, isGearSlot, itemById, itemPlace, itemsFor, maxL
 import { FISH, type FishDef } from '../data/fish';
 import { RARITY, type Rarity } from '../data/rarity';
 import { ALL_ZONES, PLACES, placeById, placeOfZone } from '../data/places';
-import { describeWish } from '../data/wishes';
+import { aOr, describeWish } from '../data/wishes';
 import { formatDepth, inZone, type PlaceId, type ZoneDef } from '../data/zones';
 import type { PromptState } from '../engine/GameEngine';
 import type { Loadout } from '../engine/loadout';
-import { discoveredCount, gearOf, nextPrice, ownedLevel, type DeepSeaSave, type Reward } from '../progress/save';
+import { discoveredCount, gearOf, nextPrice, ownedLevel, zoneComplete, type DeepSeaSave, type Reward } from '../progress/save';
 import { fishPicture } from '../render/fishArt';
 import {
   ArrowIcon,
@@ -202,6 +202,7 @@ export function BoatScreen(props: {
             <img src={fishPicture(clue, 110, true)} alt="" draggable={false} />
             <span>
               Clue!
+              {placeOfZone(clue.zone).id !== save.place && <small>{placeOfZone(clue.zone).name}</small>}
               <small>
                 {formatDepth(clue.min)}–{formatDepth(clue.max)}
               </small>
@@ -241,7 +242,7 @@ export function BoatScreen(props: {
 export function DiveControls(props: {
   prompt: PromptState;
   hasSonar: boolean;
-  onSteer(dir: number): void;
+  onSteer(dir: -1 | 1, down: boolean): void;
   onHook(): void;
   onReel(): void;
   onSonar(): void;
@@ -249,18 +250,18 @@ export function DiveControls(props: {
   const { prompt } = props;
   const diving = prompt.phase === 'falling' || prompt.phase === 'bottom';
   const target = diving ? prompt.target : null;
-  const hold = (dir: number) => ({
+  const hold = (dir: -1 | 1) => ({
     onPointerDown: (e: RPointerEvent<HTMLButtonElement>) => {
       try {
         e.currentTarget.setPointerCapture?.(e.pointerId);
       } catch {
         /* ignore */
       }
-      props.onSteer(dir);
+      props.onSteer(dir, true);
     },
-    onPointerUp: () => props.onSteer(0),
-    onPointerCancel: () => props.onSteer(0),
-    onLostPointerCapture: () => props.onSteer(0),
+    onPointerUp: () => props.onSteer(dir, false),
+    onPointerCancel: () => props.onSteer(dir, false),
+    onLostPointerCapture: () => props.onSteer(dir, false),
     onContextMenu: (e: { preventDefault(): void }) => e.preventDefault(),
   });
   return (
@@ -326,15 +327,20 @@ export function DiveControls(props: {
 // Catch result
 // ---------------------------------------------------------------------------------------
 
-export function ResultOverlay(props: { reward: Reward; coins: number; reducedMotion: boolean; onContinue(): void; onBook(): void; onMap(): void; onCoins(): void; onDiscover(): void }) {
+export function ResultOverlay(props: { reward: Reward; /** Shown before: skip the count-up and fanfare. */ seen?: boolean; coins: number; reducedMotion: boolean; onContinue(): void; onBook(): void; onMap(): void; onCoins(): void; onDiscover(): void }) {
   const { reward } = props;
   const fish = reward.fish;
   const r = fish ? RARITY[fish.rarity] : null;
   const pic = useMemo(() => (fish ? fishPicture(fish, 360) : ''), [fish]);
-  const [shown, setShown] = useState(props.reducedMotion ? reward.total : 0);
+  const [seen] = useState(!!props.seen);
+  const [shown, setShown] = useState(props.reducedMotion || seen ? reward.total : 0);
+  // Ready for a keyboard, without scrolling a long card past the fish.
+  const next = useRef<HTMLButtonElement>(null);
+  useEffect(() => next.current?.focus({ preventScroll: true }), []);
   const cb = useRef(props);
   cb.current = props;
   useEffect(() => {
+    if (seen) return;
     if (reward.isNewSpecies) cb.current.onDiscover();
     if (props.reducedMotion) return;
     let raf = 0;
@@ -352,23 +358,23 @@ export function ResultOverlay(props: { reward: Reward; coins: number; reducedMot
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [reward, props.reducedMotion]);
+  }, [reward, props.reducedMotion, seen]);
 
   const tier = fish ? fish.rarity : 'none';
   return (
     <div className={`dsc-overlay dsc-result dsc-result--${tier}`} role="dialog" aria-modal="true" aria-labelledby="dsc-result-title">
       <div className="dsc-result__card">
         {fish && <div className="dsc-result__rays" aria-hidden="true" />}
-        {reward.isNewSpecies && (
-          <div className="dsc-result__ribbon" aria-hidden="true">
-            NEW FISH!
-          </div>
-        )}
         <div className="dsc-result__hero">
         {fish ? (
           <>
             <div className="dsc-result__pic" style={{ '--rc': r!.color } as CSSProperties}>
               {pic ? <img src={pic} alt="" draggable={false} /> : <FishIcon size={120} />}
+              {reward.isNewSpecies && (
+                <div className="dsc-result__ribbon" aria-hidden="true">
+                  NEW FISH!
+                </div>
+              )}
               {r!.stars >= 4 && (
                 <div className="dsc-result__sparkles" aria-hidden="true">
                   {Array.from({ length: 10 }, (_, i) => (
@@ -378,7 +384,7 @@ export function ResultOverlay(props: { reward: Reward; coins: number; reducedMot
               )}
             </div>
             <h2 id="dsc-result-title" className="dsc-result__name">
-              {reward.isNewSpecies ? 'You discovered a ' : 'You caught a '}
+              {reward.isNewSpecies ? 'You discovered' : 'You caught'} {aOr(fish.name).split(' ')[0]}{' '}
               <b>{fish.name}</b>!
             </h2>
             <div className="dsc-result__meta">
@@ -408,7 +414,7 @@ export function ResultOverlay(props: { reward: Reward; coins: number; reducedMot
             </li>
           ))}
         </ul>
-        {reward.newRecord && <p className="dsc-result__record">★ New depth record: {formatDepth(Math.max(reward.depth, reward.previousBest))}!</p>}
+        {reward.newRecord && <p className="dsc-result__record">★ New depth record: {formatDepth(reward.maxDepth)}!</p>}
         {(reward.pearls > 0 || reward.maps > 0 || reward.clue) && (
           <div className="dsc-finds">
             {reward.pearls > 0 && (
@@ -448,8 +454,7 @@ export function ResultOverlay(props: { reward: Reward; coins: number; reducedMot
           </small>
         </div>
         <div className="dsc-result__actions">
-          {/* eslint-disable-next-line jsx-a11y/no-autofocus */}
-          <button type="button" className="dsc-btn dsc-btn--play" autoFocus onClick={props.onContinue}>
+          <button ref={next} type="button" className="dsc-btn dsc-btn--play" onClick={props.onContinue}>
             <HookIcon size={30} /> Continue Fishing
           </button>
           {fish && (
@@ -669,7 +674,8 @@ export function BookPanel(props: { save: DeepSeaSave; onClose(): void; focus?: s
               style={{ '--zc': z.accent } as CSSProperties}
               onClick={() => setZone(z.id)}
             >
-              {!save.zones.includes(z.id) && <LockIcon size={14} />} {z.name} <small>{got}/{n.length}</small>
+              {!save.zones.includes(z.id) && <LockIcon size={14} />}
+              {zoneComplete(save, z) && <span className="dsc-tab__star" role="img" aria-label="All found"><StarIcon size={15} /></span>} {z.name} <small>{got}/{n.length}</small>
             </button>
           );
         })}

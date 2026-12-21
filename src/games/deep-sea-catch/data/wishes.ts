@@ -34,7 +34,8 @@ export const COLOURS: Readonly<Record<FishColour, readonly string[]>> = {
   pink: ['snailfish', 'dumbo-octopus', 'prism-ray', 'starhorn', 'pink-anthias', 'rosebud-wrasse', 'polar-squid', 'rainbow-char'],
 };
 
-const aOr = (name: string) => (/^([aeio]|un)/i.test(name) ? `an ${name}` : `a ${name}`);
+/** "a Clownfish", "an Anglerfish". */
+export const aOr = (name: string) => (/^([aeio]|un)/i.test(name) ? `an ${name}` : `a ${name}`);
 
 export function describeWish(key: string): WishInfo | null {
   const [kind, a, b] = key.split(':');

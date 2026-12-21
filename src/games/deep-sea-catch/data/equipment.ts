@@ -32,6 +32,8 @@ export const CATEGORIES: readonly CategoryInfo[] = [
   { id: 'hat', label: 'Hats', blurb: 'Just for fun!', cosmetic: true },
 ];
 
+export type HookLook = 'plain' | 'wide' | 'magnet' | 'star' | 'key';
+
 export interface ItemDef {
   id: string;
   category: Category;
@@ -63,6 +65,14 @@ export interface ItemDef {
   radius?: number;
   /** Hook: nearby fish drift towards it. */
   magnet?: boolean;
+  /** Hook: how it is drawn in the water. Left out = a plain hook. */
+  look?: HookLook;
+  /** Hook: glows, and lights up more of the dark. */
+  glow?: boolean;
+  /** Sinker: leaves a trail of bubbles. */
+  trail?: boolean;
+  /** Rod: sparkles as you fish. */
+  sparkle?: boolean;
   /** Bait: rarity weight multipliers inside the given zone indexes. */
   boost?: { zones: readonly number[]; mult: Partial<Record<Rarity, number>> };
 }
@@ -83,20 +93,20 @@ export const ITEMS: readonly ItemDef[] = [
   { id: 'rod-reef', category: 'rod', name: 'Reef Rod', description: 'Strong enough for turtles and big groupers.', effect: 'Lands LARGE fish · +20% coins', price: 300, color: '#FF7AA8', color2: '#FFD43B', maxSize: 3, coinBonus: 0.2, reel: 1.2 },
   { id: 'rod-deep', category: 'rod', name: 'Deep Sea Rod', description: 'Built for the dark and the deep.', effect: 'Lands large fish · +35% coins', price: 900, color: '#2E64FF', color2: '#7FE7FF', maxSize: 3, coinBonus: 0.35, reel: 1.3 },
   { id: 'rod-crystal', category: 'rod', name: 'Crystal Rod', description: 'Glittering and super strong.', effect: 'Lands HUGE fish · +50% coins', price: 2600, color: '#C38BFF', color2: '#FFFFFF', maxSize: 4, coinBonus: 0.5, reel: 1.4 },
-  { id: 'rod-abyss', category: 'rod', name: 'Legendary Abyss Rod', description: 'The rod of legends. It sparkles as you fish.', effect: 'Lands huge fish · +80% coins', price: 6500, color: '#FFB21E', color2: '#FF4FB0', maxSize: 4, coinBonus: 0.8, reel: 1.55 },
+  { id: 'rod-abyss', category: 'rod', name: 'Legendary Abyss Rod', description: 'The rod of legends. It sparkles as you fish.', effect: 'Lands huge fish · +80% coins', price: 6500, color: '#FFB21E', color2: '#FF4FB0', maxSize: 4, coinBonus: 0.8, reel: 1.55, sparkle: true },
 
   // ---- Sinkers --------------------------------------------------------------------------
   { id: 'sinker-pebble', category: 'sinker', name: 'Pebble Sinker', description: 'Light and easy to steer.', effect: 'Normal speed · easiest steering', price: 0, color: '#A3A9B3', sink: 1 },
   { id: 'sinker-lead', category: 'sinker', name: 'Round Sinker', description: 'A bit heavier for quicker dives.', effect: '30% faster dives', price: 120, color: '#6F7A8C', sink: 1.3 },
   { id: 'sinker-torpedo', category: 'sinker', name: 'Torpedo Sinker', description: 'Zooms down, but steers a little wider.', effect: '65% faster dives · harder steering', price: 700, color: '#E0532F', sink: 1.65 },
-  { id: 'sinker-comet', category: 'sinker', name: 'Comet Sinker', description: 'Super fast! Leaves a trail of bubbles.', effect: 'Twice as fast · hardest steering', price: 2400, color: '#FFB21E', sink: 2 },
+  { id: 'sinker-comet', category: 'sinker', name: 'Comet Sinker', description: 'Super fast! Leaves a trail of bubbles.', effect: 'Twice as fast · hardest steering', price: 2400, color: '#FFB21E', sink: 2, trail: true },
 
   // ---- Hooks ----------------------------------------------------------------------------
   { id: 'hook-basic', category: 'hook', name: 'Basic Hook', description: 'A simple silver hook.', effect: 'Normal catch range', price: 0, color: '#C9D3DD', radius: 0.95 },
   { id: 'hook-sharp', category: 'hook', name: 'Sharp Hook', description: 'Shiny and sharp.', effect: 'Slightly bigger catch range', price: 90, color: '#7FE7FF', radius: 1.1 },
-  { id: 'hook-wide', category: 'hook', name: 'Wide Catch Hook', description: 'Extra wide so fish are easier to catch.', effect: 'Much bigger catch range', price: 450, color: '#3CCB73', radius: 1.3 },
-  { id: 'hook-magnet', category: 'hook', name: 'Magnet Hook', description: 'Fish feel curious and swim a little closer.', effect: 'Big range · fish drift closer', price: 1600, color: '#FF4F5E', radius: 1.4, magnet: true },
-  { id: 'hook-star', category: 'hook', name: 'Starlight Hook', description: 'A glowing star hook that lights up the deep.', effect: 'Biggest range · fish drift closer · glows', price: 4500, color: '#FFE04D', radius: 1.6, magnet: true },
+  { id: 'hook-wide', category: 'hook', name: 'Wide Catch Hook', description: 'Extra wide so fish are easier to catch.', effect: 'Much bigger catch range', price: 450, color: '#3CCB73', radius: 1.3, look: 'wide' },
+  { id: 'hook-magnet', category: 'hook', name: 'Magnet Hook', description: 'Fish feel curious and swim a little closer.', effect: 'Big range · fish drift closer', price: 1600, color: '#FF4F5E', radius: 1.4, magnet: true, look: 'magnet' },
+  { id: 'hook-star', category: 'hook', name: 'Starlight Hook', description: 'A glowing star hook that lights up the deep.', effect: 'Biggest range · fish drift closer · glows', price: 4500, color: '#FFE04D', radius: 1.6, magnet: true, look: 'star', glow: true },
 
   // ---- Bait -----------------------------------------------------------------------------
   { id: 'bait-basic', category: 'bait', name: 'Basic Bait', description: 'A tasty wiggly worm.', effect: 'No bonus', price: 0, color: '#E58BA0', boost: { zones: [], mult: {} } },
@@ -155,16 +165,16 @@ export const ITEMS: readonly ItemDef[] = [
   { id: 'fz-rod-2', category: 'rod', place: 'frozen', name: 'Walrus Tusk Rod', description: 'Strong as a walrus tusk, for big catches.', effect: 'Lands LARGE fish · +20% coins', price: 380, color: '#FFF6E6', color2: '#C9A27A', maxSize: 3, coinBonus: 0.2, reel: 1.2 },
   { id: 'fz-rod-3', category: 'rod', place: 'frozen', name: 'Icebreaker Rod', description: 'Built to crack through the thickest ice.', effect: 'Lands large fish · +35% coins', price: 1100, color: '#5CA8FF', color2: '#FFFFFF', maxSize: 3, coinBonus: 0.35, reel: 1.3 },
   { id: 'fz-rod-4', category: 'rod', place: 'frozen', name: 'Aurora Rod', description: 'It glows with the northern lights.', effect: 'Lands HUGE fish · +50% coins', price: 3200, color: '#7CFFB2', color2: '#C79BFF', maxSize: 4, coinBonus: 0.5, reel: 1.4 },
-  { id: 'fz-rod-5', category: 'rod', place: 'frozen', name: 'Frost Queen Rod', description: 'Fit for the queen of Frozen Bay.', effect: 'Lands huge fish · +80% coins', price: 8000, color: '#DDEBFF', color2: '#7FA6FF', maxSize: 4, coinBonus: 0.8, reel: 1.55 },
+  { id: 'fz-rod-5', category: 'rod', place: 'frozen', name: 'Frost Queen Rod', description: 'Fit for the queen of Frozen Bay.', effect: 'Lands huge fish · +80% coins', price: 8000, color: '#DDEBFF', color2: '#7FA6FF', maxSize: 4, coinBonus: 0.8, reel: 1.55, sparkle: true },
   { id: 'fz-sinker-0', category: 'sinker', place: 'frozen', name: 'Snowball Sinker', description: 'A tight little snowball. Easy to steer.', effect: 'Normal speed · easiest steering', price: 0, color: '#FFFFFF', sink: 1 },
   { id: 'fz-sinker-1', category: 'sinker', place: 'frozen', name: 'Ice Cube Sinker', description: 'A heavy ice cube for quicker dives.', effect: '30% faster dives', price: 150, color: '#BFE6FF', sink: 1.3 },
   { id: 'fz-sinker-2', category: 'sinker', place: 'frozen', name: 'Icicle Sinker', description: 'A sharp icicle that zooms down.', effect: '65% faster dives · harder steering', price: 850, color: '#7FD6F5', sink: 1.65 },
-  { id: 'fz-sinker-3', category: 'sinker', place: 'frozen', name: 'Avalanche Sinker', description: 'Whoosh! As fast as an avalanche.', effect: 'Twice as fast · hardest steering', price: 3000, color: '#5CA8FF', sink: 2 },
+  { id: 'fz-sinker-3', category: 'sinker', place: 'frozen', name: 'Avalanche Sinker', description: 'Whoosh! As fast as an avalanche.', effect: 'Twice as fast · hardest steering', price: 3000, color: '#5CA8FF', sink: 2, trail: true },
   { id: 'fz-hook-0', category: 'hook', place: 'frozen', name: 'Fishbone Hook', description: 'A hook carved from an old fishbone.', effect: 'Normal catch range', price: 0, color: '#F4EEE0', radius: 0.95 },
   { id: 'fz-hook-1', category: 'hook', place: 'frozen', name: 'Frost Hook', description: 'Cold and shiny.', effect: 'Slightly bigger catch range', price: 110, color: '#BFE6FF', radius: 1.1 },
-  { id: 'fz-hook-2', category: 'hook', place: 'frozen', name: 'Snowflake Hook', description: 'Shaped like a snowflake, with lots of points to catch with.', effect: 'Much bigger catch range', price: 550, color: '#FFFFFF', radius: 1.3 },
-  { id: 'fz-hook-3', category: 'hook', place: 'frozen', name: 'Polar Magnet Hook', description: 'A polar magnet that pulls curious fish closer.', effect: 'Big range · fish drift closer', price: 2000, color: '#E0533F', radius: 1.4, magnet: true },
-  { id: 'fz-hook-4', category: 'hook', place: 'frozen', name: 'Northern Star Hook', description: 'Glows like the North Star.', effect: 'Biggest range · fish drift closer · glows', price: 5600, color: '#7CFFB2', radius: 1.6, magnet: true },
+  { id: 'fz-hook-2', category: 'hook', place: 'frozen', name: 'Snowflake Hook', description: 'Shaped like a snowflake, with lots of points to catch with.', effect: 'Much bigger catch range', price: 550, color: '#FFFFFF', radius: 1.3, look: 'wide' },
+  { id: 'fz-hook-3', category: 'hook', place: 'frozen', name: 'Polar Magnet Hook', description: 'A polar magnet that pulls curious fish closer.', effect: 'Big range · fish drift closer', price: 2000, color: '#E0533F', radius: 1.4, magnet: true, look: 'magnet' },
+  { id: 'fz-hook-4', category: 'hook', place: 'frozen', name: 'Northern Star Hook', description: 'Glows like the North Star.', effect: 'Biggest range · fish drift closer · glows', price: 5600, color: '#7CFFB2', radius: 1.6, magnet: true, look: 'star', glow: true },
   { id: 'fz-bait-0', category: 'bait', place: 'frozen', name: 'Krill Bait', description: 'Tiny pink krill. Everyone in Frozen Bay loves them.', effect: 'No bonus', price: 0, color: '#FF8A7A', boost: { zones: [], mult: {} } },
   { id: 'fz-bait-1', category: 'bait', place: 'frozen', name: 'Snow Shrimp Bait', description: 'Little snow shrimp for the top of the bay.', effect: 'More rare fish in Snowy Shallows & Walrus Rocks', price: 60, color: '#FFC2B8', boost: { zones: [0, 1], mult: { common: 0.8, uncommon: 1.4, rare: 1.9, epic: 2.2 } } },
   { id: 'fz-bait-2', category: 'bait', place: 'frozen', name: 'Glow Plankton Bait', description: 'Glowing plankton for the caves and the aurora.', effect: 'More rare fish in Ice Caves & Aurora Waters', price: 500, color: '#7CFFB2', boost: { zones: [2, 3], mult: { common: 0.8, uncommon: 1.3, rare: 1.8, epic: 2.1, legendary: 2.2 } } },
@@ -184,16 +194,16 @@ export const ITEMS: readonly ItemDef[] = [
   { id: 'ct-rod-2', category: 'rod', place: 'city', name: 'Lamp-post Rod', description: 'A little lamp post, strong enough for big fish.', effect: 'Lands LARGE fish · +20% coins', price: 450, color: '#2F4A5C', color2: '#FFE28A', maxSize: 3, coinBonus: 0.2, reel: 1.2 },
   { id: 'ct-rod-3', category: 'rod', place: 'city', name: 'Scholar’s Quill Rod', description: 'A giant feather quill from the library.', effect: 'Lands large fish · +35% coins', price: 1350, color: '#FFFBF0', color2: '#3F6AB8', maxSize: 3, coinBonus: 0.35, reel: 1.3 },
   { id: 'ct-rod-4', category: 'rod', place: 'city', name: 'Royal Sceptre Rod', description: 'The king’s own sceptre!', effect: 'Lands HUGE fish · +50% coins', price: 3900, color: '#FFD15C', color2: '#E0333F', maxSize: 4, coinBonus: 0.5, reel: 1.4 },
-  { id: 'ct-rod-5', category: 'rod', place: 'city', name: 'Golden Clockwork Rod', description: 'Tick, tock! A golden rod full of tiny gears.', effect: 'Lands huge fish · +80% coins', price: 9750, color: '#FFB04D', color2: '#FFFFFF', maxSize: 4, coinBonus: 0.8, reel: 1.55 },
+  { id: 'ct-rod-5', category: 'rod', place: 'city', name: 'Golden Clockwork Rod', description: 'Tick, tock! A golden rod full of tiny gears.', effect: 'Lands huge fish · +80% coins', price: 9750, color: '#FFB04D', color2: '#FFFFFF', maxSize: 4, coinBonus: 0.8, reel: 1.55, sparkle: true },
   { id: 'ct-sinker-0', category: 'sinker', place: 'city', name: 'Marble Sinker', description: 'A shiny glass marble. Easy to steer.', effect: 'Normal speed · easiest steering', price: 0, color: '#3FA2C8', sink: 1 },
   { id: 'ct-sinker-1', category: 'sinker', place: 'city', name: 'Bell Sinker', description: 'A brass bell that rings as it sinks.', effect: '30% faster dives', price: 180, color: '#FFD15C', sink: 1.3 },
   { id: 'ct-sinker-2', category: 'sinker', place: 'city', name: 'Cannonball Sinker', description: 'An old cannonball for speedy dives.', effect: '65% faster dives · harder steering', price: 1050, color: '#3A3F4A', sink: 1.65 },
-  { id: 'ct-sinker-3', category: 'sinker', place: 'city', name: 'Anvil Sinker', description: 'A heavy anvil. Down it goes!', effect: 'Twice as fast · hardest steering', price: 3600, color: '#6F7A8C', sink: 2 },
-  { id: 'ct-hook-0', category: 'hook', place: 'city', name: 'Old Key Hook', description: 'An old key, bent into a hook.', effect: 'Normal catch range', price: 0, color: '#A8803A', radius: 0.95 },
-  { id: 'ct-hook-1', category: 'hook', place: 'city', name: 'Silver Key Hook', description: 'A shiny silver key.', effect: 'Slightly bigger catch range', price: 135, color: '#C9D3DD', radius: 1.1 },
-  { id: 'ct-hook-2', category: 'hook', place: 'city', name: 'Crown Hook', description: 'A hook with a tiny crown on top.', effect: 'Much bigger catch range', price: 675, color: '#FFD15C', radius: 1.3 },
-  { id: 'ct-hook-3', category: 'hook', place: 'city', name: 'Lantern Magnet Hook', description: 'A lantern magnet that pulls curious fish closer.', effect: 'Big range · fish drift closer', price: 2400, color: '#FFB04D', radius: 1.4, magnet: true },
-  { id: 'ct-hook-4', category: 'hook', place: 'city', name: 'Golden Key Hook', description: 'The golden key to the city. It glows!', effect: 'Biggest range · fish drift closer · glows', price: 6750, color: '#FFE28A', radius: 1.6, magnet: true },
+  { id: 'ct-sinker-3', category: 'sinker', place: 'city', name: 'Anvil Sinker', description: 'A heavy anvil. Down it goes!', effect: 'Twice as fast · hardest steering', price: 3600, color: '#6F7A8C', sink: 2, trail: true },
+  { id: 'ct-hook-0', category: 'hook', place: 'city', name: 'Old Key Hook', description: 'An old key, bent into a hook.', effect: 'Normal catch range', price: 0, color: '#A8803A', radius: 0.95, look: 'key' },
+  { id: 'ct-hook-1', category: 'hook', place: 'city', name: 'Silver Key Hook', description: 'A shiny silver key.', effect: 'Slightly bigger catch range', price: 135, color: '#C9D3DD', radius: 1.1, look: 'key' },
+  { id: 'ct-hook-2', category: 'hook', place: 'city', name: 'Crown Hook', description: 'A hook with a tiny crown on top.', effect: 'Much bigger catch range', price: 675, color: '#FFD15C', radius: 1.3, look: 'wide' },
+  { id: 'ct-hook-3', category: 'hook', place: 'city', name: 'Lantern Magnet Hook', description: 'A lantern magnet that pulls curious fish closer.', effect: 'Big range · fish drift closer', price: 2400, color: '#FFB04D', radius: 1.4, magnet: true, look: 'magnet' },
+  { id: 'ct-hook-4', category: 'hook', place: 'city', name: 'Golden Key Hook', description: 'The golden key to the city. It glows!', effect: 'Biggest range · fish drift closer · glows', price: 6750, color: '#FFE28A', radius: 1.6, magnet: true, look: 'key', glow: true },
   { id: 'ct-bait-0', category: 'bait', place: 'city', name: 'Breadcrumb Bait', description: 'Breadcrumbs, the oldest bait there is.', effect: 'No bonus', price: 0, color: '#E0B87A', boost: { zones: [], mult: {} } },
   { id: 'ct-bait-1', category: 'bait', place: 'city', name: 'Honey Cake Bait', description: 'Sticky honey cake for the gardens and market.', effect: 'More rare fish in the Gardens & Market', price: 75, color: '#FFB020', boost: { zones: [0, 1], mult: { common: 0.8, uncommon: 1.4, rare: 1.9, epic: 2.2 } } },
   { id: 'ct-bait-2', category: 'bait', place: 'city', name: 'Lamp Glow Bait', description: 'Bait that glows like a street lamp.', effect: 'More rare fish in the Streets & Library', price: 600, color: '#FFE28A', boost: { zones: [2, 3], mult: { common: 0.8, uncommon: 1.3, rare: 1.8, epic: 2.1, legendary: 2.2 } } },

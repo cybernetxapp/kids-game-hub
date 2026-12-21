@@ -1693,6 +1693,49 @@ function drawKraken(ctx: Ctx, p: Pal, opts: FishDrawOptions) {
 
 const pictureCache = new Map<string, string>();
 
+interface InkBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+const inkCache = new Map<string, InkBox | null>();
+
+/** Where a species' drawing really reaches, in fish space: long fins go well past the usual box. */
+function inkBox(def: FishDef): InkBox | null {
+  const hit = inkCache.get(def.id);
+  if (hit !== undefined) return hit;
+  const N = 144;
+  const unit = 48;
+  const canvas = document.createElement('canvas');
+  canvas.width = N;
+  canvas.height = N;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  let box: InkBox | null = null;
+  if (ctx) {
+    ctx.translate(N / 2, N / 2);
+    ctx.scale(unit, unit);
+    drawFish(ctx, def, { t: 0.6, still: true });
+    const data = ctx.getImageData(0, 0, N, N)?.data;
+    let x0 = N;
+    let y0 = N;
+    let x1 = -1;
+    let y1 = -1;
+    for (let i = 3, p = 0; data && p < N * N; i += 4, p++) {
+      if (data[i] < 24) continue;
+      const x = p % N;
+      const y = (p / N) | 0;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+    }
+    if (x1 >= 0) box = { x: (x0 - N / 2) / unit, y: (y0 - N / 2) / unit, w: (x1 + 1 - x0) / unit, h: (y1 + 1 - y0) / unit };
+  }
+  inkCache.set(def.id, box);
+  return box;
+}
+
 /** A PNG data URL of the fish (or its silhouette) for menus and the fish book. */
 export function fishPicture(def: FishDef, size: number, silhouette = false): string {
   const key = `${def.id}|${size}|${silhouette}`;
@@ -1710,8 +1753,18 @@ export function fishPicture(def: FishDef, size: number, silhouette = false): str
       // Fit: the drawing is about 1 × 1 in fish space, more for long creatures.
       const wide = def.art.form === 'eel' || def.art.form === 'ray' ? 1.35 : def.art.form === 'seadragon' ? 1.2 : 1.12;
       const tall = def.art.form === 'jelly' || def.art.form === 'kraken' ? 1.05 : 1;
-      const s = Math.min(size / wide, (size * 0.75) / tall) * 0.86;
-      ctx.translate(size / 2 + s * 0.06, size * 0.375 + (def.art.form === 'jelly' ? s * 0.08 : 0));
+      let s = Math.min(size / wide, (size * 0.75) / tall) * 0.86;
+      let x = size / 2 + s * 0.06;
+      let y = size * 0.375 + (def.art.form === 'jelly' ? s * 0.08 : 0);
+      // Anything that would be cut off is shrunk and centred to fit.
+      const box = inkBox(def);
+      const edge = size * 0.02;
+      if (box && (x + box.x * s < edge || y + box.y * s < edge || x + (box.x + box.w) * s > size - edge || y + (box.y + box.h) * s > size * 0.75 - edge)) {
+        s = Math.min(s, (size - edge * 2) / box.w, (size * 0.75 - edge * 2) / box.h);
+        x = size / 2 - (box.x + box.w / 2) * s;
+        y = size * 0.375 - (box.y + box.h / 2) * s;
+      }
+      ctx.translate(x, y);
       ctx.scale(s, s);
       drawFish(ctx, def, { t: 0.6, silhouette: silhouette ? '#1E3557' : undefined, still: true });
       if (silhouette) {
