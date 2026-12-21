@@ -111,7 +111,7 @@ export function GameHost({
     });
     sessionRef.current = session;
 
-    const teardown = () => {
+    const teardown = (options?: { finalSave: boolean }) => {
       cancelled = true;
       try {
         gameCleanup?.();
@@ -119,7 +119,7 @@ export function GameHost({
         console.error(`[games] "${game.id}" cleanup failed`, e);
       }
       gameCleanup = undefined;
-      session.dispose();
+      session.dispose(options);
       container.remove();
     };
     teardownRef.current = teardown;
@@ -157,7 +157,8 @@ export function GameHost({
     return () => {
       window.removeEventListener('error', onWindowError);
       if (teardownRef.current === teardown) teardownRef.current = null;
-      teardown();
+      // Closed normally: let the game save as it unmounts. (A crash has already closed the session.)
+      teardown({ finalSave: true });
       sessionRef.current = null;
     };
     // `player` is intentionally captured once per launch: a game keeps the profile it started with.

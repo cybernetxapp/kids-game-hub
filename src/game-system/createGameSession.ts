@@ -17,8 +17,14 @@ export interface GameSession {
   sdk: GameSDK;
   pause(): void;
   resume(): void;
-  /** Stop audio and drop every listener. Safe to call more than once. */
-  dispose(): void;
+  /**
+   * Stop audio, drop every listener and refuse further saves. Safe to call more than once.
+   *
+   * `finalSave` keeps saving (and nothing else) open for the microtasks already waiting,
+   * because React games unmount in a microtask (see defineReactGame) and may save as they do. Call it
+   * after the game's cleanup. Leave it off after a crash, so a broken state is never saved.
+   */
+  dispose(options?: { finalSave?: boolean }): void;
 }
 
 function currentOrientation(): Orientation {
@@ -30,6 +36,7 @@ export function createGameSession(deps: SessionDeps): GameSession {
   const { game, player, kv } = deps;
   let paused = false;
   let disposed = false;
+  let canSave = true;
   const pauseListeners = new Set<() => void>();
   const resumeListeners = new Set<() => void>();
   const cleanups: Unsubscribe[] = [];
@@ -139,7 +146,7 @@ export function createGameSession(deps: SessionDeps): GameSession {
     },
     progress: Object.freeze({
       load: <T,>() => loadProgress<T>(kv, player.id, game.id)?.data ?? null,
-      save: <T,>(data: T) => (disposed ? false : saveProgress(kv, player.id, game.id, game.version, data)),
+      save: <T,>(data: T) => (canSave ? saveProgress(kv, player.id, game.id, game.version, data) : false),
       clear: () => clearProgress(kv, player.id, game.id),
     }),
     settings: Object.freeze(settings),
@@ -171,9 +178,12 @@ export function createGameSession(deps: SessionDeps): GameSession {
       syncMusic();
       resumeListeners.forEach((l) => safeCall(l));
     },
-    dispose() {
+    dispose({ finalSave = false } = {}) {
+      if (!finalSave) canSave = false;
       if (disposed) return;
       disposed = true;
+      // Microtasks run in order, so this follows the unmount that the game's cleanup queued.
+      if (finalSave) queueMicrotask(() => (canSave = false));
       audio.stopMusic();
       activeEffects.forEach((e) => e.pause());
       activeEffects.clear();

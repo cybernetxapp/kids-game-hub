@@ -39,6 +39,7 @@ export function defineReactGame(Game: ComponentType<GameProps>): GameModule {
       );
       // The launcher closes games from inside its own React commit; unmounting another
       // root synchronously there is not allowed, so defer it by a microtask.
+      // GameHost keeps `sdk.progress.save` open until then, so effect cleanups can still save.
       return () => queueMicrotask(() => root.unmount());
     },
   };

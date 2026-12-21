@@ -90,6 +90,31 @@ describe('createGameSession', () => {
     expect(listeners.size).toBe(0);
   });
 
+  it('can stay open for one final save, while everything else stops at once', async () => {
+    const { session, onExit, listeners } = setup();
+    session.sdk.settings.subscribe(() => {});
+    session.dispose({ finalSave: true });
+    expect(listeners.size).toBe(0);
+    session.sdk.exitToLauncher();
+    expect(onExit).not.toHaveBeenCalled();
+    expect(session.sdk.progress.save({ a: 1 })).toBe(true);
+    await Promise.resolve();
+    expect(session.sdk.progress.save({ a: 2 })).toBe(false);
+    expect(session.sdk.progress.load()).toEqual({ a: 1 });
+  });
+
+  it('a closed session cannot be opened again, and closing again ends the final save', () => {
+    const closed = setup().session;
+    closed.dispose();
+    closed.dispose({ finalSave: true });
+    expect(closed.sdk.progress.save({})).toBe(false);
+
+    const closing = setup().session;
+    closing.dispose({ finalSave: true });
+    closing.dispose();
+    expect(closing.sdk.progress.save({})).toBe(false);
+  });
+
   it('turns errors thrown by game listeners into reported errors', () => {
     const { session, onError } = setup();
     session.sdk.lifecycle.onPause(() => {
