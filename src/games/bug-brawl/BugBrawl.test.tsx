@@ -4,6 +4,7 @@ import { BugBrawl } from './BugBrawl';
 import config from './game.config';
 import { battlesInTier } from './data/campaign';
 import { PLAYABLE } from './data/species';
+import { xpToNext } from './engine/rules';
 import { defaultSave, type BugSave } from './progress/save';
 import type { BattleRunner } from './render/BattleRunner';
 import type { DerbyRunner } from './render/DerbyRunner';
@@ -244,5 +245,111 @@ describe('Bug Brawl', () => {
     // the mock hub has sound and music turned off
     expect(screen.getByRole('switch', { name: 'Music' })).toBeDisabled();
     expect(screen.getByRole('switch', { name: 'Sound effects' })).toBeDisabled();
+  });
+
+  const winNow = (seconds: number) =>
+    act(() => {
+      const r = runner();
+      for (let i = 0; i < 600 && r.battle.phase !== 'fight'; i++) r.update(1 / 60);
+      for (const f of r.battle.opponents) if (f.alive) r.battle.dealHit(r.battle.player, f, { power: 0, knock: 0, stun: 0, dirX: 1, dirY: 0, melee: true, fx: 'horn', flat: 1e6 });
+      for (let i = 0; i < seconds * 60; i++) r.update(1 / 60);
+    });
+  const press = (name: RegExp | string) => fireEvent.click(screen.getByRole('button', { name }));
+  const leave = () => {
+    press('Leave battle');
+    press('Leave');
+  };
+
+  it('leaving during the victory pose goes to the rewards, paid once', () => {
+    const { saved } = setup({ tutorialDone: true });
+    press(/^Play/);
+    press(/^Fight!/);
+    winNow(0.5);
+    const tokens = saved().tokens;
+    expect(tokens).toBeGreaterThan(0);
+    leave();
+    expect(screen.getByRole('heading', { name: 'Victory!' })).toBeInTheDocument();
+    expect(saved().tokens).toBe(tokens);
+    expect(saved().stats.wins).toBe(1);
+  });
+
+  it('a climb can be stopped and kept, but not farmed from the first leaf', () => {
+    const { saved } = setup({ tutorialDone: true });
+    press(/Ways to Play/);
+    press(/Beanstalk Climb/);
+    leave();
+    expect(screen.getByRole('heading', { name: 'Ways to Play' })).toBeInTheDocument();
+    expect(saved().stats.climbs).toBe(0);
+    press(/Beanstalk Climb/);
+    winNow(2);
+    leave();
+    expect(screen.getByRole('heading', { name: 'Leaf 2!' })).toBeInTheDocument();
+    expect(screen.getByText('You climbed past 1 leaf.')).toBeInTheDocument();
+    expect(saved().climbBest).toBe(2);
+  });
+
+  it('goes straight from a level-up to choosing the new skill, and back to the results', () => {
+    const bug = defaultSave().insects['dung-beetle'];
+    setup({ tutorialDone: true, insects: { 'dung-beetle': { ...bug, level: 7, xp: xpToNext(7) - 1 } } });
+    press(/^Play/);
+    press(/^Fight!/);
+    winNow(4);
+    press('Choose a skill');
+    expect(screen.getByRole('tab', { name: /Skills/ })).toHaveAttribute('aria-selected', 'true');
+    press('Back');
+    expect(screen.queryByRole('dialog', { name: /level/i })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Victory!' })).toBeInTheDocument();
+  });
+
+  it('goes back to the bug after dressing it up or reading its facts', () => {
+    setup();
+    press(/^My Bugs/);
+    press(/See details/);
+    const tabs = screen.getAllByRole('tab').length;
+    for (const name of [/Dress up/i, /Facts/i]) {
+      press(name);
+      press('Back');
+      expect(screen.getAllByRole('tab')).toHaveLength(tabs);
+      expect(screen.getByRole('tab', { name: /Skills/ })).toBeInTheDocument();
+    }
+    press('Back');
+    expect(screen.getByRole('heading', { name: 'My Bugs' })).toBeInTheDocument();
+    press('Back');
+    expect(screen.getByRole('button', { name: /^Play/ })).toBeInTheDocument();
+  });
+
+  it("keeps the first battle's hint up until How to play has been read", () => {
+    vi.useFakeTimers();
+    try {
+      setup();
+      press(/^Play/);
+      press(/^Fight!/);
+      const hint = () => document.querySelector('.bb-hint');
+      act(() => void vi.advanceTimersByTime(20_000));
+      expect(hint()).not.toBeNull();
+      press(/Let's brawl/);
+      act(() => void vi.advanceTimersByTime(5000));
+      expect(hint()).not.toBeNull();
+      act(() => void vi.advanceTimersByTime(1500));
+      expect(hint()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('says so when the device is full, and saves again when it can', () => {
+    const mock = createMockSdk({ gameId: 'bug-brawl' });
+    mock.sdk.progress.save({ ...defaultSave(), tutorialDone: true });
+    const saved = () => mock.sdk.progress.load<BugSave>()!;
+    let full = true;
+    const progress = { ...mock.sdk.progress, save: (data: unknown) => !full && mock.sdk.progress.save(data) };
+    const view = render(<BugBrawl sdk={{ ...mock.sdk, progress }} />);
+    press(/Settings/);
+    fireEvent.click(screen.getByRole('switch', { name: 'Easy Mode' }));
+    expect(screen.getByRole('status')).toHaveTextContent('This device is full!');
+    expect(saved().easy).toBe(false);
+    full = false;
+    view.unmount();
+    expect(saved().easy).toBe(true);
   });
 });

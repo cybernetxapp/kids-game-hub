@@ -162,7 +162,7 @@ export const OPPONENTS: OpponentDef[] = [
     name: 'The Ancient Rhinoceros Beetle',
     personality: 'heavy',
     abilities: ['ancient-charge', 'ancient-quake'],
-    hp: 2.2,
+    hp: 2.15,
     atk: 0.95,
     intro: 'Little one... I have guarded this hollow for a thousand summers. Show me your strength!',
     phases: [

@@ -1,6 +1,8 @@
 import { createMockSdk } from '@game-sdk';
 import { BATTLE_BY_ID, battlesInTier } from '../data/campaign';
+import { ACHIEVEMENTS } from '../data/achievements';
 import { COSMETICS } from '../data/cosmetics';
+import { PLAYABLE } from '../data/species';
 import type { BattleResultSummary } from '../engine/battle';
 import { xpToNext } from '../engine/rules';
 import {
@@ -15,6 +17,9 @@ import {
   nextBattle,
   normalizeSave,
   resetSkills,
+  skillWaiting,
+  unlockMet,
+  unlockProgress,
   writeSave,
   type BugSave,
 } from './save';
@@ -185,5 +190,40 @@ describe('Bug Brawl progress', () => {
     const again = loadSave(mock.sdk);
     expect(again).toEqual(normalizeSave(JSON.parse(JSON.stringify(s))));
     expect(again.insects['dung-beetle'].level).toBe(s.insects['dung-beetle'].level);
+  });
+
+  it('never shows an unlock as finished while it is still locked', () => {
+    // the child's own bugs can be in the Bug Book too, but only opponents count
+    const s: BugSave = { ...defaultSave(), seen: PLAYABLE.map((p) => p.id) };
+    const n = s.seen.length;
+    const [have] = unlockProgress(s, { type: 'discover', n });
+    expect(have).toBeLessThan(n);
+    expect(unlockMet(s, { type: 'discover', n })).toBe(false);
+    expect(unlockMet(s, { type: 'discover', n: have })).toBe(true);
+  });
+
+  it('tells the shop about awards and bugs earned by buying, and pays them in full', () => {
+    const owned = COSMETICS.filter((c) => c.unlock.type === 'shop' && c.id !== 'head-party').slice(0, 9).map((c) => c.id);
+    const s: BugSave = { ...defaultSave(), tokens: 100, lifetimeTokens: 100, owned };
+    const r = buy(s, 'head-party');
+    if (!r.ok) throw new Error('should buy');
+    expect(r.awards).toEqual(['dresser']);
+    expect(r.insects).toEqual([]);
+    expect(r.save.tokens).toBe(100 - 40 + 50);
+    expect(r.save.lifetimeTokens).toBe(150);
+    const rule = PLAYABLE.find((p) => p.id === 'mason-bee')!.playable!.unlock as { n: number };
+    const others = ACHIEVEMENTS.filter((a) => a.id !== 'dresser').slice(0, rule.n - 1).map((a) => a.id);
+    const m = buy({ ...s, achievements: others }, 'head-party');
+    if (!m.ok) throw new Error('should buy');
+    expect(m.insects).toEqual(['mason-bee']);
+    expect(m.save.fresh).toContain('mason-bee');
+  });
+
+  it('knows when a skill is waiting to be chosen', () => {
+    const s = defaultSave();
+    expect(skillWaiting(s, 'dung-beetle')).toBe(false);
+    s.insects['dung-beetle'].level = 8;
+    expect(skillWaiting(s, 'dung-beetle')).toBe(true);
+    expect(skillWaiting(chooseSkill(s, 'dung-beetle', 8, 1), 'dung-beetle')).toBe(false);
   });
 });

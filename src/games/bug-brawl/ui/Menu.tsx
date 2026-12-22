@@ -2,7 +2,7 @@ import { TIERS } from '../data/campaign';
 import { CLASSES } from '../data/classes';
 import { PLAYABLE, SPECIES_BY_ID } from '../data/species';
 import { trainerProgress } from '../engine/rules';
-import { currentTier, nextBattle, type BugSave } from '../progress/save';
+import { currentTier, nextBattle, skillWaiting, type BugSave } from '../progress/save';
 import { InsectPic } from './art';
 import { Icon } from './icons';
 import { Bar, Tokens } from './kit';
@@ -90,7 +90,7 @@ export function MainMenu({
           </button>
           </div>
           <div className="bb-menu__grid">
-            <MenuTile icon="bug" label="My Bugs" note={`${owned}/${PLAYABLE.length}`} color={CLASSES.attacker.color} onClick={onBugs} badge={save.fresh.length > 0} />
+            <MenuTile icon="bug" label="My Bugs" note={`${owned}/${PLAYABLE.length}`} color={CLASSES.attacker.color} onClick={onBugs} badge={save.fresh.length > 0 ? 'New!' : skillWaiting(save, save.selected) ? 'Skill!' : undefined} />
             <MenuTile icon="training" label="Training" color={CLASSES.scout.color} onClick={onTraining} />
             <MenuTile icon="hat" label="Dress Up" color={CLASSES.ranged.color} onClick={onWardrobe} />
             <MenuTile icon="shop" label="Shop" color={CLASSES.support.color} onClick={onShop} />
@@ -103,7 +103,7 @@ export function MainMenu({
   );
 }
 
-function MenuTile({ icon, label, note, color, onClick, badge }: { icon: string; label: string; note?: string; color: string; onClick: () => void; badge?: boolean }) {
+function MenuTile({ icon, label, note, color, onClick, badge }: { icon: string; label: string; note?: string; color: string; onClick: () => void; badge?: string }) {
   return (
     <button type="button" className="bb-tile" onClick={onClick} style={{ ['--tile' as string]: color }}>
       <span className="bb-tile__icon">
@@ -111,7 +111,7 @@ function MenuTile({ icon, label, note, color, onClick, badge }: { icon: string; 
       </span>
       <span className="bb-tile__label">{label}</span>
       {note && !badge && <span className="bb-tile__note">{note}</span>}
-      {badge && <span className="bb-new">New!</span>}
+      {badge && <span className="bb-new">{badge}</span>}
     </button>
   );
 }

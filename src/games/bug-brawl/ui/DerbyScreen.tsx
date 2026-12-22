@@ -14,8 +14,10 @@ export function DerbyScreen({
   sound,
   paused,
   calm,
+  onDecided,
   onEnd,
   onLeave,
+  onClose,
   onError,
 }: {
   setup: DerbySetup;
@@ -23,8 +25,13 @@ export function DerbyScreen({
   sound: Sound;
   paused: boolean;
   calm: boolean;
+  /** The scores are in; the celebration is still to come. */
+  onDecided: (r: DerbyResult[]) => void;
   onEnd: (r: DerbyResult[]) => void;
-  onLeave: () => void;
+  /** The child chose to leave; with the scores if their ball is already over the line. */
+  onLeave: (scores?: DerbyResult[]) => void;
+  /** The screen is going away after the child's ball crossed the line. */
+  onClose: (r: DerbyResult[]) => void;
   onError: (e: unknown) => void;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -34,8 +41,8 @@ export function DerbyScreen({
   const [hud, setHud] = useState<DerbyHud>({ push: 0, racing: false });
   const [leaving, setLeaving] = useState(false);
   const [hint, setHint] = useState(true);
-  const endRef = useRef(onEnd);
-  endRef.current = onEnd;
+  const cbRef = useRef({ onDecided, onEnd, onClose, onError });
+  cbRef.current = { onDecided, onEnd, onClose, onError };
 
   useLayoutEffect(() => {
     const canvas = canvasRef.current;
@@ -43,7 +50,7 @@ export function DerbyScreen({
     if (!canvas || !root) return;
     let runner: DerbyRunner;
     try {
-      runner = new DerbyRunner(canvas, setup, look, sound, { onHud: setHud, onEnd: (r) => endRef.current(r) });
+      runner = new DerbyRunner(canvas, setup, look, sound, { onHud: setHud, onDecided: (r) => cbRef.current.onDecided(r), onEnd: (r) => cbRef.current.onEnd(r), onError: (e) => cbRef.current.onError(e) });
     } catch (e) {
       onError(e);
       return;
@@ -58,11 +65,11 @@ export function DerbyScreen({
     ro?.observe(root);
     window.addEventListener('resize', fit);
     if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__bugDerby = runner;
-    const t = window.setTimeout(() => setHint(false), 7000);
     return () => {
-      window.clearTimeout(t);
       ro?.disconnect();
       window.removeEventListener('resize', fit);
+      const scores = scoresOf(runner);
+      if (scores) cbRef.current.onClose(scores);
       runner.destroy();
       runnerRef.current = null;
     };
@@ -71,6 +78,12 @@ export function DerbyScreen({
   }, []);
   useEffect(() => runnerRef.current?.setPaused(paused || leaving), [paused, leaving]);
   useEffect(() => runnerRef.current?.setCalm(calm), [calm]);
+  const waiting = paused || leaving;
+  useEffect(() => {
+    if (!hint || waiting) return;
+    const t = window.setTimeout(() => setHint(false), 7000);
+    return () => window.clearTimeout(t);
+  }, [hint, waiting]);
 
   const ready = hud.push <= 0.001;
   return (
@@ -104,10 +117,12 @@ export function DerbyScreen({
         </div>
       )}
       {leaving && (
-        <Confirm title="Leave this race?" yes="Leave" no="Keep rolling" kind="danger" onYes={onLeave} onNo={() => setLeaving(false)}>
+        <Confirm title="Leave this race?" yes="Leave" no="Keep rolling" kind="danger" onYes={() => onLeave(scoresOf(runnerRef.current))} onNo={() => setLeaving(false)}>
           <p>You won't lose anything you've already earned.</p>
         </Confirm>
       )}
     </div>
   );
 }
+
+const scoresOf = (r: DerbyRunner | null) => (r && r.derby.player.finish !== null ? r.derby.results() : undefined);

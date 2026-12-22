@@ -60,7 +60,13 @@ Beside the championship there are four more games (`ui/Modes.tsx`, set up by `en
 
 - **Bug Buddies**: `BattleSetup.buddy`. Two bugs, swapped with a button or when one is knocked out.
 - **Two Players**: `BattleSetup.rival`. Both at level 20 with strengths pulled together; `VERSUS_EDGE` in `engine/rules.ts` evens out the rest.
-- **Beanstalk Climb**: `BattleSetup.endless`. One wave per leaf, for ever. Best height in `save.climbBest`.
+- **Beanstalk Climb**: `BattleSetup.endless`. One wave per leaf, for ever. Best height in `save.climbBest`. Leaving part-way keeps every leaf climbed.
 - **Dung Ball Derby**: its own small engine, `engine/derby.ts`, drawn by `render/DerbyRunner.ts`.
+
+## Saving and drawing
+
+- Rewards are saved when a battle or race is **decided** (`onDecided`), not after the victory pose (`onEnd`), so closing the game in between loses nothing. `settled` in `BugBrawl.tsx` makes sure each one is paid once.
+- The engine runs in fixed 1/60 s steps. `render/smooth.ts` draws things part-way between steps, for screens that refresh at other speeds; the engine never sees those positions.
+- A battle that throws errors for 30 frames in a row stops and tells the hub, which offers to try again.
 
 The newest bugs are drawn in `render/newInsects.ts` with shared brushes from `render/artKit.ts`.

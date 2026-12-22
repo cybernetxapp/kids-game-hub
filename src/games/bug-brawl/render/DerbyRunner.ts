@@ -8,6 +8,7 @@ import { drawForeground, drawProp, drawSpeck, makeSpecks, paintBackdrop, paintFl
 import { drawInsect, IDLE } from './insectArt';
 import { Particles } from './particles';
 import { roundRect, type SafeArea } from './Renderer';
+import { dropButtonFocus, isShortcut, MAX_BAD_FRAMES, Smooth } from './smooth';
 
 /**
  * Plays and draws a Dung Ball Derby: the same scenery and bugs as the battles, but the camera
@@ -39,6 +40,9 @@ export class DerbyRunner {
   private paused = false;
   private destroyed = false;
   private ended = false;
+  private decided = false;
+  private badFrames = 0;
+  private readonly smooth = new Smooth();
   private calm = false;
   private stick = { x: 0, y: 0 };
   private keys = new Set<string>();
@@ -64,7 +68,7 @@ export class DerbyRunner {
     setup: DerbySetup,
     private readonly look: Look | undefined,
     private readonly sound: Sound,
-    private readonly cb: { onHud(h: DerbyHud): void; onEnd(r: DerbyResult[]): void },
+    private readonly cb: { onHud(h: DerbyHud): void; onDecided?(r: DerbyResult[]): void; onEnd(r: DerbyResult[]): void; onError?(error: unknown): void },
   ) {
     this.derby = new Derby(setup);
     this.arena = arenaById(setup.track);
@@ -110,6 +114,7 @@ export class DerbyRunner {
     this.releaseAll();
     cancelAnimationFrame(this.raf);
     if (!p) {
+      dropButtonFocus();
       this.last = null;
       this.raf = requestAnimationFrame(this.loop);
     }
@@ -129,7 +134,7 @@ export class DerbyRunner {
   }
 
   private onKeyDown = (e: KeyboardEvent) => {
-    if (this.paused) return;
+    if (this.paused || isShortcut(e)) return;
     const k = e.key.toLowerCase();
     if (!KEYS.includes(k) || (k === ' ' && e.target instanceof HTMLButtonElement)) return;
     e.preventDefault();
@@ -145,6 +150,7 @@ export class DerbyRunner {
   private releaseAll = () => {
     this.keys.clear();
     this.stick = { x: 0, y: 0 };
+    this.pushed = false;
   };
 
   private loop = (now: number) => {
@@ -155,8 +161,13 @@ export class DerbyRunner {
     try {
       this.update(dt);
       this.render();
+      this.badFrames = 0;
     } catch (err) {
-      console.error('[bug-brawl]', err);
+      if (this.badFrames++ === 0) console.error('[bug-brawl]', err);
+      if (this.badFrames < MAX_BAD_FRAMES) return;
+      cancelAnimationFrame(this.raf);
+      this.destroyed = true;
+      this.cb.onError?.(err);
     }
   };
 
@@ -168,6 +179,7 @@ export class DerbyRunner {
     const on = (...k: string[]) => (k.some((x) => this.keys.has(x)) ? 1 : 0);
     let steps = 0;
     while (this.acc >= DERBY_STEP && steps < 6) {
+      this.smooth.remember(d.racers);
       d.step({ mx: this.stick.x + on('arrowright', 'd') - on('arrowleft', 'a'), my: this.stick.y + on('arrowdown', 's') - on('arrowup', 'w'), push: this.pushed });
       this.pushed = false;
       this.acc -= DERBY_STEP;
@@ -175,7 +187,7 @@ export class DerbyRunner {
       for (const ev of d.events) this.handle(ev);
       d.events.length = 0;
     }
-    if (steps === 6) this.acc = 0;
+    if (steps === 6) this.acc = Math.min(this.acc, DERBY_STEP);
     if (d.phase === 'ready') {
       const n = Math.ceil(3 - d.phaseT);
       if (n !== this.beat && n > 0) {
@@ -190,13 +202,17 @@ export class DerbyRunner {
     }
     this.particles.update(dt);
     const p = d.player;
-    this.camX += (p.x - this.camX) * Math.min(1, dt * 8);
+    this.camX += (this.smooth.at(p, this.acc / DERBY_STEP).x - this.camX) * Math.min(1, dt * 8);
     if (p.boostT > 0 && Math.random() < 0.5) this.particles.puff(p.x - 0.5, p.y, 0.1, 1, 'rgba(255,255,255,0.8)', 8, 0.5);
     const hud: DerbyHud = { push: Math.round((p.pushCd / PUSH_COOLDOWN) * 30) / 30, racing: d.phase === 'race' && p.finish === null };
     const key = JSON.stringify(hud);
     if (key !== this.hudKey) {
       this.hudKey = key;
       this.cb.onHud(hud);
+    }
+    if (d.phase === 'end' && !this.decided) {
+      this.decided = true;
+      this.cb.onDecided?.(d.results());
     }
     if (d.phase === 'end' && d.phaseT > 1.6 && !this.ended) {
       this.ended = true;
@@ -292,6 +308,10 @@ export class DerbyRunner {
   }
 
   render() {
+    this.smooth.draw(this.derby.racers, this.acc / DERBY_STEP, () => this.paint());
+  }
+
+  private paint() {
     const ctx = this.ctx;
     if (!ctx) return;
     const d = this.derby;

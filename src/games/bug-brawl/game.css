@@ -1851,6 +1851,32 @@
   background: rgba(255, 255, 255, 0.7);
   cursor: pointer;
 }
+/* a short message (an award won by shopping, or a save that didn't fit) */
+.bug-brawl .bb-toast {
+  position: absolute;
+  left: 50%;
+  top: calc(env(safe-area-inset-top, 0px) + 10px);
+  transform: translateX(-50%);
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(460px, 60%);
+  padding: 8px 18px 8px 12px;
+  border-radius: 18px;
+  background: #fff8dc;
+  box-shadow: 0 4px 0 #e0b23a, 0 10px 24px rgba(40, 30, 60, 0.3);
+  color: #4a3410;
+  pointer-events: none;
+}
+.bug-brawl .bb-toast svg {
+  flex: none;
+  color: #e09a10;
+}
+.bug-brawl .bb-toast span {
+  display: grid;
+  line-height: 1.2;
+}
 .bug-brawl .bb-hint {
   position: absolute;
   left: 50%;
@@ -2643,5 +2669,21 @@
   }
   .bug-brawl .bb-waysbtn {
     width: 82px;
+  }
+}
+/* phones held sideways: a slightly smaller bug, so its name fits under it */
+@media (max-height: 460px) {
+  .bug-brawl .bb-menu__pet canvas {
+    width: auto !important;
+    object-fit: contain;
+    height: min(200px, calc(100vh - 252px)) !important;
+    height: min(200px, calc(100dvh - 252px)) !important;
+  }
+}
+/* lots of awards at once scroll inside their own box, so the buttons stay on screen */
+@media (max-height: 460px) {
+  .bug-brawl .bb-results__card .bb-unlocks {
+    flex: 0 1 auto;
+    min-height: 52px;
   }
 }

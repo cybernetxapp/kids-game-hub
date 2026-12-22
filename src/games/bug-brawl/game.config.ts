@@ -8,7 +8,7 @@ export default defineGame({
   thumbnail,
   category: 'action',
   ageRange: { min: 5, max: 11 },
-  version: '2.1.0',
+  version: '2.2.0',
   status: 'available',
   orientation: 'landscape',
   theme: { background: '#5FAE40', accent: '#FFC23A' },

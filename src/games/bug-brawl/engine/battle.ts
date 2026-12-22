@@ -600,6 +600,7 @@ export class Battle {
     const dt = STEP;
     this.time += dt;
     this.phaseT += dt;
+    if (this.fighters.some((f) => f.isHelper && f.gone)) this.fighters = this.fighters.filter((f) => !f.isHelper || !f.gone);
     if (this.phase === 'intro') {
       for (const f of this.fighters) f.enterT += dt;
       if (this.phaseT >= 2.0) {
@@ -613,7 +614,13 @@ export class Battle {
     if (this.phase === 'break') {
       this.updateMotion(dt);
       this.updateProps(dt);
-      for (const f of this.fighters) f.enterT += dt;
+      for (const f of this.fighters) {
+        f.enterT += dt;
+        if (!f.alive) continue;
+        this.coast(f, dt);
+        f.hitT = Math.max(0, f.hitT - dt);
+        f.swapT = Math.max(0, f.swapT - dt);
+      }
       if (this.phaseT >= 1.8) {
         this.fighters = this.fighters.filter((f) => f.side === 0 || !f.gone);
         this.spawnWave(this.wave + 1);
@@ -665,6 +672,7 @@ export class Battle {
     f.buffs = f.buffs.filter((b) => (b.t -= dt) > 0);
     f.armorT = Math.max(0, f.armorT - dt);
     f.slowT = Math.max(0, f.slowT - dt);
+    if (f.slowT === 0) f.slowAmt = 0;
     f.blindT = Math.max(0, f.blindT - dt);
     f.iframes = Math.max(0, f.iframes - dt);
     f.hitT = Math.max(0, f.hitT - dt);
@@ -694,6 +702,7 @@ export class Battle {
     }
     if (f.phaseT > 0) {
       f.phaseT -= dt;
+      this.coast(f, dt);
       return;
     }
     if (f.stunT > 0) {
@@ -785,6 +794,13 @@ export class Battle {
       const e = this.nearestEnemy(f);
       if (e) f.facing = e.x >= f.x ? 1 : -1;
     }
+  }
+
+  /** Nobody is steering: roll to a stop. */
+  private coast(f: Fighter, dt: number) {
+    const k = Math.max(0, 1 - f.move.friction * dt);
+    f.vx *= k;
+    f.vy *= k;
   }
 
   private cdRate(f: Fighter): number {
@@ -1642,6 +1658,7 @@ export class Battle {
     if (!tgt.alive) return false;
     if (tgt.phaseT > 0 || tgt.under) return false;
     if (tgt.iframes > 0 || (tgt.z > 0.6 && tgt.action?.kind === 'dodge')) {
+      if (o.flat !== undefined) return false; // drifting through a cloud isn't dodging an attack
       this.events.push({ type: 'dodge', x: tgt.x, y: tgt.y, target: tgt.id });
       if (tgt === this.player) this.stats.dodges++;
       return false;
@@ -2210,6 +2227,9 @@ export class Battle {
     this.phaseT = 0;
     this.projectiles = [];
     this.telegraphs = [];
+    // the fight is over: nothing left on the floor may hurt the winner (healing pollen can stay)
+    this.traps = [];
+    this.clouds = this.clouds.filter((c) => c.owner === null);
     for (const f of this.fighters) {
       if (f.alive) {
         f.action = null;
@@ -2221,7 +2241,13 @@ export class Battle {
     }
     // helpers on the losing side run home
     for (const f of this.fighters) if (f.alive && f.isHelper && f.side === (win ? 1 : 0)) this.knockOut(f, true);
-    this.result = {
+    this.result = this.summary(win);
+    this.events.push({ type: 'end', win });
+  }
+
+  /** How the battle has gone so far (the result, once it's over). */
+  summary(win: boolean): BattleResultSummary {
+    return {
       win,
       hpLeft: this.team.reduce((a, f) => a + Math.max(0, f.hp), 0) / this.team.reduce((a, f) => a + f.maxHp, 0),
       waves: this.wave + (win ? 1 : 0),
@@ -2229,7 +2255,6 @@ export class Battle {
       met: [...this.met],
       defeated: [...new Set(this.defeated)],
     };
-    this.events.push({ type: 'end', win });
   }
 
   /** Cooldown progress for the HUD: 0 = ready, 1 = just used. */

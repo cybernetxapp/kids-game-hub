@@ -31,8 +31,11 @@ export function BattleScreen({
   names,
   hint,
   title,
+  onDecided,
   onEnd,
   onLeave,
+  onClose,
+  leaveNote,
   onError,
 }: {
   setup: BattleSetup;
@@ -43,8 +46,14 @@ export function BattleScreen({
   names?: { buddy?: string; rival?: string };
   hint?: string;
   title: string;
+  /** The battle is decided; the victory pose is still to come. */
+  onDecided: (r: BattleResultSummary) => void;
   onEnd: (r: BattleResultSummary) => void;
-  onLeave: () => void;
+  /** The child chose to leave; `soFar` is how it stood. */
+  onLeave: (soFar?: BattleResultSummary) => void;
+  /** The screen is going away for any reason, such as leaving through the hub. */
+  onClose: (soFar: BattleResultSummary) => void;
+  leaveNote?: string;
   onError: (e: unknown) => void;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -54,8 +63,8 @@ export function BattleScreen({
   const [huds, setHuds] = useState<HudState[]>(() => [setup.player, setup.rival ?? setup.player].map((f) => initialHud(f.species)));
   const [leaving, setLeaving] = useState(false);
   const [showHint, setShowHint] = useState(!!hint);
-  const endRef = useRef(onEnd);
-  endRef.current = onEnd;
+  const cbRef = useRef({ onDecided, onEnd, onClose, onError });
+  cbRef.current = { onDecided, onEnd, onClose, onError };
 
   useLayoutEffect(() => {
     const canvas = canvasRef.current;
@@ -63,7 +72,7 @@ export function BattleScreen({
     if (!canvas || !root) return;
     let runner: BattleRunner;
     try {
-      runner = new BattleRunner(canvas, setup, sound, { onHud: (h, i) => setHuds((prev) => prev.map((p, k) => (k === i ? h : p))), onEnd: (r) => endRef.current(r) }, playerName, { ...names });
+      runner = new BattleRunner(canvas, setup, sound, { onHud: (h, i) => setHuds((prev) => prev.map((p, k) => (k === i ? h : p))), onDecided: (r) => cbRef.current.onDecided(r), onEnd: (r) => cbRef.current.onEnd(r), onError: (e) => cbRef.current.onError(e) }, playerName, { ...names });
     } catch (e) {
       onError(e);
       return;
@@ -84,6 +93,7 @@ export function BattleScreen({
     return () => {
       ro?.disconnect();
       window.removeEventListener('resize', fit);
+      cbRef.current.onClose(runner.battle.summary(false));
       runner.destroy();
       runnerRef.current = null;
     };
@@ -93,11 +103,13 @@ export function BattleScreen({
 
   useEffect(() => runnerRef.current?.setPaused(paused || leaving), [paused, leaving]);
   useEffect(() => runnerRef.current?.setCalm(calm), [calm]);
+  const waiting = paused || leaving;
   useEffect(() => {
-    if (!showHint) return;
+    // the hint waits too, so it's still there once "How to play" has been read
+    if (!showHint || waiting) return;
     const t = window.setTimeout(() => setShowHint(false), 6000);
     return () => window.clearTimeout(t);
-  }, [showHint]);
+  }, [showHint, waiting]);
 
   const two = !!setup.rival;
   const active = setup.buddy?.species === huds[0].species ? setup.buddy : setup.player;
@@ -116,8 +128,8 @@ export function BattleScreen({
         </div>
       )}
       {leaving && (
-        <Confirm title="Leave this battle?" yes="Leave" no="Keep fighting" kind="danger" onYes={onLeave} onNo={() => setLeaving(false)}>
-          <p>You won't lose anything you've already earned. You can come back any time.</p>
+        <Confirm title="Leave this battle?" yes="Leave" no="Keep fighting" kind="danger" onYes={() => onLeave(runnerRef.current?.battle.summary(false))} onNo={() => setLeaving(false)}>
+          <p>{leaveNote ?? "You won't lose anything you've already earned. You can come back any time."}</p>
         </Confirm>
       )}
     </div>

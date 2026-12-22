@@ -223,6 +223,9 @@ export function highestLevel(s: BugSave): number {
   return Math.max(1, ...Object.values(s.insects).map((i) => i.level));
 }
 
+/** How many different opponents are in the Bug Book. */
+const opponentsMet = (s: BugSave) => s.seen.filter((id) => !SPECIES_BY_ID.get(id)?.playable || OPPONENTS.some((o) => o.species === id)).length;
+
 export function unlockMet(s: BugSave, rule: UnlockRule): boolean {
   switch (rule.type) {
     case 'start':
@@ -242,7 +245,7 @@ export function unlockMet(s: BugSave, rule: UnlockRule): boolean {
     case 'achievements':
       return s.achievements.length >= rule.n;
     case 'discover':
-      return s.seen.filter((id) => !SPECIES_BY_ID.get(id)?.playable || OPPONENTS.some((o) => o.species === id)).length >= rule.n;
+      return opponentsMet(s) >= rule.n;
   }
 }
 
@@ -266,7 +269,7 @@ export function unlockProgress(s: BugSave, rule: UnlockRule): [number, number] {
     case 'achievements':
       return [Math.min(rule.n, s.achievements.length), rule.n];
     case 'discover':
-      return [Math.min(rule.n, s.seen.length), rule.n];
+      return [Math.min(rule.n, opponentsMet(s)), rule.n];
   }
 }
 
@@ -697,7 +700,8 @@ function structuredCloneSave(s: BugSave): BugSave {
 
 // ---- Shop, wardrobe, skills ----------------------------------------------------------------
 
-export type BuyResult = { ok: true; save: BugSave } | { ok: false; reason: 'owned' | 'poor' | 'locked' | 'unknown' };
+/** Shopping can earn awards too, and those can bring a new bug along. */
+export type BuyResult = { ok: true; save: BugSave; awards: string[]; insects: string[] } | { ok: false; reason: 'owned' | 'poor' | 'locked' | 'unknown' };
 
 export function buy(s: BugSave, id: string): BuyResult {
   const c = COSMETIC_BY_ID.get(id);
@@ -708,17 +712,25 @@ export function buy(s: BugSave, id: string): BuyResult {
   const next = structuredCloneSave(s);
   next.tokens -= c.unlock.price;
   next.owned = [...next.owned, id];
-  const extra: string[] = [];
-  for (const a of ACHIEVEMENTS) {
-    if (next.achievements.includes(a.id) || !achievementMet(next, a.id)) continue;
-    next.achievements = [...next.achievements, a.id];
-    next.tokens += a.tokens;
-    next.lifetimeTokens += a.tokens;
-    extra.push(a.id);
+  const awards: string[] = [];
+  const insects: string[] = [];
+  // an award can unlock a bug, and a bug can complete an award, so repeat until nothing changes
+  for (let pass = 0, any = true; any && pass < 6; pass++) {
+    any = false;
+    grantInsects(next, insects);
+    grantCosmetics(next, []);
+    for (const a of ACHIEVEMENTS) {
+      if (next.achievements.includes(a.id) || !achievementMet(next, a.id)) continue;
+      next.achievements = [...next.achievements, a.id];
+      const tokens = a.tokens + addXp(next, next.selected, a.xp, []);
+      next.tokens += tokens;
+      next.lifetimeTokens += tokens;
+      next.trainerXp += a.xp;
+      awards.push(a.id);
+      any = true;
+    }
   }
-  grantCosmetics(next, []);
-  grantInsects(next, []);
-  return { ok: true, save: next };
+  return { ok: true, save: next, awards, insects };
 }
 
 export function equip(s: BugSave, insectId: string, slot: CosmeticSlot, id: string | null): BugSave {
@@ -744,6 +756,13 @@ export function chooseSkill(s: BugSave, insectId: string, rowLevel: number, opti
   const next = structuredCloneSave(s);
   next.insects[insectId].tree[rowLevel] = option;
   return next;
+}
+
+/** Has this bug reached a skill row the child hasn't picked from yet? */
+export function skillWaiting(s: BugSave, insectId: string): boolean {
+  const ins = s.insects[insectId];
+  const sp = SPECIES_BY_ID.get(insectId);
+  return !!ins && !!sp && CLASSES[sp.cls].tree.some((r) => ins.level >= r.level && ins.tree[r.level] === undefined);
 }
 
 /** Skills can be changed for free at any time. */

@@ -34,6 +34,10 @@ export function ResultsScreen({
   calm,
   sfx,
   outcome,
+  shown = 0,
+  revisit = false,
+  onShown,
+  onSkills,
   onNext,
   onRetry,
   onEasier,
@@ -50,6 +54,12 @@ export function ResultsScreen({
   sfx: (s: Sfx) => void;
   /** The other ways to play say how it went in their own words. */
   outcome?: Outcome;
+  /** Celebrations already seen, when coming back from another screen. */
+  shown?: number;
+  /** Coming back from another screen: don't count everything up again. */
+  revisit?: boolean;
+  onShown?: (n: number) => void;
+  onSkills: () => void;
   onNext: (b: BattleDef) => void;
   onRetry: () => void;
   onEasier: () => void;
@@ -71,11 +81,15 @@ export function ResultsScreen({
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [r]);
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(shown);
   const overlay = overlays[step] ?? null;
-  const [count, setCount] = useState(calm ? 1 : 0);
+  const advance = () => {
+    setStep(step + 1);
+    onShown?.(step + 1);
+  };
+  const [count, setCount] = useState(calm || revisit ? 1 : 0);
   useEffect(() => {
-    if (calm) return;
+    if (calm || revisit) return;
     let raf = 0;
     const start = performance.now();
     const tick = (now: number) => {
@@ -89,6 +103,8 @@ export function ResultsScreen({
       cancelAnimationFrame(raf);
       window.clearTimeout(t);
     };
+    // counts up once, when the screen opens
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [calm, sfx]);
   useEffect(() => {
     if (!overlay) return;
@@ -229,14 +245,15 @@ export function ResultsScreen({
           </div>
         </div>
       </div>
-      {overlay && <CelebrationOverlay o={overlay} insect={insect} save={save} calm={calm} onDone={() => setStep((s) => s + 1)} onTry={onTryBug} />}
+      {overlay && <CelebrationOverlay o={overlay} insect={insect} save={save} calm={calm} onDone={advance} onTry={onTryBug} onSkills={onSkills} />}
     </div>
   );
 }
 
-function CelebrationOverlay({ o, insect, save, calm, onDone, onTry }: { o: Overlay; insect: string; save: BugSave; calm: boolean; onDone: () => void; onTry: (id: string) => void }) {
+function CelebrationOverlay({ o, insect, save, calm, onDone, onTry, onSkills }: { o: Overlay; insect: string; save: BugSave; calm: boolean; onDone: () => void; onTry: (id: string) => void; onSkills: () => void }) {
   if (o.kind === 'level') {
     const sp = SPECIES_BY_ID.get(insect)!;
+    const skill = o.unlocks.some((u) => u.startsWith('Choose a skill'));
     return (
       <div className="bb-celebrate" role="dialog" aria-modal="true" aria-label="Level up">
         {!calm && <Confetti />}
@@ -254,9 +271,22 @@ function CelebrationOverlay({ o, insect, save, calm, onDone, onTry }: { o: Overl
               </li>
             ))}
           </ul>
-          <Btn kind="gold" onClick={onDone}>
-            Awesome!
-          </Btn>
+          <div className="bb-modal__actions">
+            <Btn kind={skill ? 'soft' : 'gold'} onClick={onDone}>
+              {skill ? 'Later' : 'Awesome!'}
+            </Btn>
+            {skill && (
+              <Btn
+                kind="gold"
+                onClick={() => {
+                  onDone();
+                  onSkills();
+                }}
+              >
+                Choose a skill
+              </Btn>
+            )}
+          </div>
         </div>
       </div>
     );

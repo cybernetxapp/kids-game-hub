@@ -3,7 +3,7 @@ import { abilityById } from '../data/abilities';
 import { CLASSES } from '../data/classes';
 import { PLAYABLE, SPECIES_BY_ID } from '../data/species';
 import { insectStats, loadoutFor, MAX_LEVEL, MILESTONES, UNLOCK_LEVEL, xpToNext } from '../engine/rules';
-import { unlockDescription, unlockProgress, type BugSave } from '../progress/save';
+import { skillWaiting, unlockDescription, unlockProgress, type BugSave } from '../progress/save';
 import { InsectPic } from './art';
 import { Icon } from './icons';
 import { AbilityIcon, Bar, Btn, Screen, StatBars } from './kit';
@@ -32,8 +32,9 @@ export function BugsScreen({ save, onBack, onOpen, onChoose }: { save: BugSave; 
                 <Btn kind={chosen ? 'soft' : 'go'} icon={chosen ? 'check' : 'play'} disabled={chosen} onClick={() => onChoose(focus)} label={chosen ? `${sp.name} is chosen` : `Choose ${sp.name}`}>
                   {chosen ? 'Chosen' : 'Choose'}
                 </Btn>
-                <Btn kind="plain" icon="power" onClick={() => onOpen(focus)} label={`${sp.name}, level ${rec.level}. See details`}>
+                <Btn kind="plain" icon="power" onClick={() => onOpen(focus)} label={`${sp.name}, level ${rec.level}. See details${skillWaiting(save, focus) ? ' and choose a skill' : ''}`}>
                   Moves
+                  {skillWaiting(save, focus) && <span className="bb-dot" aria-hidden />}
                 </Btn>
               </div>
             </>
@@ -72,12 +73,13 @@ export function BugsScreen({ save, onBack, onOpen, onChoose }: { save: BugSave; 
   );
 }
 
-type Tab = 'moves' | 'skills' | 'stats';
-const TAB_NAMES: Record<Tab, string> = { moves: 'Moves', skills: 'Skills', stats: 'Strength' };
+export type BugTab = 'moves' | 'skills' | 'stats';
+const TAB_NAMES: Record<BugTab, string> = { moves: 'Moves', skills: 'Skills', stats: 'Strength' };
 
 export function BugDetail({
   save,
   id,
+  startTab = 'moves',
   calm,
   onBack,
   onChoose,
@@ -88,6 +90,7 @@ export function BugDetail({
 }: {
   save: BugSave;
   id: string;
+  startTab?: BugTab;
   calm: boolean;
   onBack: () => void;
   onChoose: () => void;
@@ -98,7 +101,7 @@ export function BugDetail({
 }) {
   const sp = SPECIES_BY_ID.get(id)!;
   const rec = save.insects[id];
-  const [tab, setTab] = useState<Tab>('moves');
+  const [tab, setTab] = useState<BugTab>(startTab);
   const [demo, setDemo] = useState<{ heavy: boolean; at: number } | null>(null);
   if (!rec) return null;
   const cls = CLASSES[sp.cls];
@@ -136,10 +139,10 @@ export function BugDetail({
         </div>
         <div className="bb-two__right">
           <div className="bb-tabs" role="tablist">
-            {(['moves', 'skills', 'stats'] as Tab[]).map((t) => (
+            {(['moves', 'skills', 'stats'] as BugTab[]).map((t) => (
               <button key={t} type="button" role="tab" aria-selected={tab === t} className={`bb-tab${tab === t ? ' is-on' : ''}`} onClick={() => setTab(t)}>
                 {TAB_NAMES[t]}
-                {t === 'skills' && cls.tree.some((r) => rec.level >= r.level && rec.tree[r.level] === undefined) && <span className="bb-dot" aria-label="Skill to choose" />}
+                {t === 'skills' && skillWaiting(save, id) && <span className="bb-dot" aria-label="Skill to choose" />}
               </button>
             ))}
           </div>

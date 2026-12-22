@@ -3,9 +3,9 @@ import { cosmeticById } from '../data/cosmetics';
 import { OPPONENT_BY_ID } from '../data/opponents';
 import type { Sound, Sfx } from '../audio/Sound';
 import { Battle, STEP, type BattleEvent, type BattleResultSummary, type BattleSetup, type Fighter, type Input } from '../engine/battle';
-
 import { Particles } from './particles';
 import { Renderer, type Banner, type SafeArea } from './Renderer';
+import { dropButtonFocus, isShortcut, MAX_BAD_FRAMES, Smooth } from './smooth';
 
 /**
  * Runs one battle on screen: the fixed-step simulation, keyboard and touch input, the render
@@ -30,7 +30,11 @@ export interface HudState {
 export interface RunnerCallbacks {
   /** `player` is 0, or 1 for the second child in a two-player match. */
   onHud(h: HudState, player: number): void;
+  /** The battle has just been decided (the victory pose is still to come): time to save. */
+  onDecided?(result: BattleResultSummary): void;
   onEnd(result: BattleResultSummary): void;
+  /** Something keeps going wrong, so the battle has stopped. */
+  onError?(error: unknown): void;
 }
 
 export type Button = 'dodge' | 's1' | 's2' | 'def' | 'swap';
@@ -80,7 +84,11 @@ export class BattleRunner {
   private trailT = 0;
   private keys = new Set<string>();
   private pads = [newPad(), newPad()];
-  private lowHpWarned = false;
+  private low = false;
+  private readonly mood: number;
+  private decided = false;
+  private badFrames = 0;
+  private readonly smooth = new Smooth();
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -94,7 +102,8 @@ export class BattleRunner {
     this.renderer = new Renderer(canvas);
     const a = arenaById(setup.arena);
     this.sound.setMusic('battle', a.music);
-    this.sound.setIntensity(setup.waves.some((w) => w.some((f) => f.opponent && OPPONENT_BY_ID.get(f.opponent)?.phases)) ? 0.6 : 0.2);
+    this.mood = setup.waves.some((w) => w.some((f) => f.opponent && OPPONENT_BY_ID.get(f.opponent)?.phases)) ? 0.6 : 0.2;
+    this.sound.setIntensity(this.mood);
     this.banner = { text: 'Ready?', color: '#FFFFFF', age: 0, life: 1.6, big: true };
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
@@ -124,6 +133,7 @@ export class BattleRunner {
     this.releaseAll();
     cancelAnimationFrame(this.raf);
     if (!p) {
+      dropButtonFocus();
       this.last = null;
       this.raf = requestAnimationFrame(this.loop);
     }
@@ -160,7 +170,7 @@ export class BattleRunner {
   }
 
   private onKeyDown = (e: KeyboardEvent) => {
-    if (this.paused) return;
+    if (this.paused || isShortcut(e)) return;
     const k = e.key.toLowerCase();
     if (k === ' ' && e.target instanceof HTMLButtonElement) return;
     this.keyMaps.forEach((m, i) => {
@@ -190,6 +200,9 @@ export class BattleRunner {
     for (const p of this.pads) {
       p.stick = { x: 0, y: 0 };
       p.touchAttack = false;
+      p.attackTap = false;
+      p.tapSteps = 0;
+      p.edges.clear();
       p.held.clear();
     }
   };
@@ -237,8 +250,14 @@ export class BattleRunner {
     try {
       this.update(dt);
       this.render(dt);
+      this.badFrames = 0;
     } catch (err) {
-      console.error('[bug-brawl]', err);
+      // one bad frame is skipped; if it never gets better, the hub can offer to start again
+      if (this.badFrames++ === 0) console.error('[bug-brawl]', err);
+      if (this.badFrames < MAX_BAD_FRAMES) return;
+      cancelAnimationFrame(this.raf);
+      this.destroyed = true;
+      this.cb.onError?.(err);
     }
   };
 
@@ -248,6 +267,8 @@ export class BattleRunner {
     this.acc += dt;
     let steps = 0;
     while (this.acc >= STEP && steps < 6) {
+      this.smooth.remember(this.battle.fighters);
+      this.smooth.remember(this.battle.projectiles);
       this.battle.step(this.input(0), this.battle.rival ? this.input(1) : undefined);
       this.settle(0);
       this.settle(1);
@@ -256,7 +277,7 @@ export class BattleRunner {
       for (const ev of this.battle.events) this.handle(ev);
       this.battle.events.length = 0;
     }
-    if (steps === 6) this.acc = 0;
+    if (steps === 6) this.acc = Math.min(this.acc, STEP); // too slow to keep up: don't try to catch up
     this.particles.update(dt);
     this.shake = Math.max(0, this.shake - dt * 2.5);
     if (this.banner) {
@@ -266,9 +287,11 @@ export class BattleRunner {
     this.trails(dt);
     const b = this.battle;
     const pl = b.player;
-    if (!this.lowHpWarned && pl.alive && pl.hp / pl.maxHp < 0.3 && b.phase === 'fight') {
-      this.lowHpWarned = true;
-      this.sound.setIntensity(0.8);
+    // exciting music while the child's bug is nearly dizzy, and back again once it feels better
+    const low = pl.alive && b.phase === 'fight' && pl.hp / pl.maxHp < (this.low ? 0.45 : 0.3);
+    if (low !== this.low) {
+      this.low = low;
+      this.sound.setIntensity(low ? 0.8 : this.mood);
     }
     // HUD
     this.hudT -= dt;
@@ -292,6 +315,10 @@ export class BattleRunner {
         this.cb.onHud(hud, i);
       });
     }
+    if (b.result && !this.decided) {
+      this.decided = true;
+      this.cb.onDecided?.(b.result);
+    }
     if (b.phase === 'end' && b.result && !this.ended && b.phaseT > 2.6) {
       this.ended = true;
       this.cb.onEnd(b.result);
@@ -299,7 +326,10 @@ export class BattleRunner {
   }
 
   render(dt: number) {
-    this.renderer.draw({ battle: this.battle, t: this.time, shake: this.shake, calm: this.calm, banner: this.banner, particles: this.particles, playerName: this.playerName, rivalName: this.names.rival }, dt);
+    const b = this.battle;
+    this.smooth.draw([...b.fighters, ...b.projectiles], this.acc / STEP, () =>
+      this.renderer.draw({ battle: b, t: this.time, shake: this.shake, calm: this.calm, banner: this.banner, particles: this.particles, playerName: this.playerName, rivalName: this.names.rival }, dt),
+    );
   }
 
   private say(text: string, color = '#FFFFFF', life = 1.3, big = false, sub?: string) {
@@ -556,7 +586,6 @@ export class BattleRunner {
         if (f) P.ring(f.x, f.y, 0.1, 1.6, '#FFE45A', 0.45, 5);
         this.say(ev.forced ? 'Buddy to the rescue!' : 'Swap!', '#FFE45A', 1, ev.forced);
         this.sfx('summon');
-        this.lowHpWarned = false;
         break;
       }
       case 'decoy':

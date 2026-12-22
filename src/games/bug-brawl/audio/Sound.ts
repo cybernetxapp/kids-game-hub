@@ -111,7 +111,20 @@ export class Sound {
       silent.connect(ctx.destination);
       silent.start();
     }
-    if (this.ctx.state === 'suspended' && !this.paused) void this.ctx.resume().catch(() => {});
+    this.sync();
+  }
+
+  /** The audio engine only runs when there is something to hear (it uses battery even when silent). */
+  private sync() {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    if (this.paused || (!this.soundOn && !this.musicOn)) {
+      this.stopTimer();
+      void ctx.suspend().catch(() => {});
+      return;
+    }
+    // asked every time: it may be suspended, about to be, or 'interrupted' by a call on an iPhone
+    void ctx.resume().catch(() => {});
     this.ensureMusic();
   }
 
@@ -123,19 +136,12 @@ export class Sound {
       this.sfxBus.gain.setTargetAtTime(sound ? 1 : 0, ctx.currentTime, 0.05);
       this.musicBus.gain.setTargetAtTime(music ? 0.42 : 0, ctx.currentTime, 0.2);
     }
-    this.ensureMusic();
+    this.sync();
   }
 
   setPaused(paused: boolean): void {
     this.paused = paused;
-    if (!this.ctx) return;
-    if (paused) {
-      void this.ctx.suspend().catch(() => {});
-      this.stopTimer();
-    } else {
-      void this.ctx.resume().catch(() => {});
-      this.ensureMusic();
-    }
+    this.sync();
   }
 
   /** Switch tunes: calm menu music, or battle music in an arena's key. */
