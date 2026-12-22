@@ -3,7 +3,7 @@ import { line, type SayPart } from '../audio/voice';
 import { word as getWord } from '../data/words';
 import { Picture } from '../art/pictures';
 import { praiseLine, Prompt, soundClip, useChoiceFlow, type ActivityProps } from './activities';
-import { Icon, RoundButton, Sparkles } from './kit';
+import { Icon, RoundButton, Sparkles, useAlive } from './kit';
 
 /**
  * Sound Trail activities: blending and word building.
@@ -22,6 +22,7 @@ export function Blend({ q, audio, difficulty, onDone, onWrong }: ActivityProps<'
   const [lit, setLit] = useState<number | null>(null);
   const [phase, setPhase] = useState<'tap' | 'blending' | 'choose'>('tap');
   const busy = useRef(false);
+  const alive = useAlive();
 
   const sounds = parts.map(([, p]) => soundClip(p));
   /** Says the sounds with a gap, lighting each tile as it plays. */
@@ -37,17 +38,17 @@ export function Blend({ q, audio, difficulty, onDone, onWrong }: ActivityProps<'
   }
 
   async function blendNow() {
-    if (busy.current) return;
+    if (busy.current || !alive.current) return;
     busy.current = true;
     setPhase('blending');
     await audio.say([line('blend-go')]);
-    await sayRun(500);
-    await wait(300);
-    await sayRun(120);
-    if (difficulty === 'beginner') {
+    // Slowly first, then closer together (and once more, joined up, on Beginner).
+    for (const gap of difficulty === 'beginner' ? [500, 120, 0] : [500, 120]) {
+      if (!alive.current) return;
+      await sayRun(gap);
       await wait(300);
-      await sayRun(0);
     }
+    if (!alive.current) return;
     setPhase('choose');
     busy.current = false;
     void audio.say([line('blend-which')]);
@@ -132,6 +133,7 @@ export function BuildWord({ q, audio, difficulty, onDone }: ActivityProps<'build
   const [shake, setShake] = useState<number | null>(null);
   const [misses, setMisses] = useState(0);
   const [done, setDone] = useState(false);
+  const alive = useAlive();
   const prompt: SayPart[] = [line('build'), `word-${w.id}`];
 
   useEffect(() => {
@@ -155,7 +157,7 @@ export function BuildWord({ q, audio, difficulty, onDone }: ActivityProps<'build
         audio.sfx('sparkle');
         await audio.say([...parts.flatMap(([, p], i) => (i ? [{ pause: 120 }, soundClip(p)] : [soundClip(p)])), { pause: 250 }, `word-${w.id}`, praiseLine()]);
         await wait(audio.audible ? 200 : 900);
-        onDone(misses === 0);
+        if (alive.current) onDone(misses === 0);
       } else {
         void audio.say([soundClip(need[1])]);
       }

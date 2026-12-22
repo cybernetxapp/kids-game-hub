@@ -101,6 +101,13 @@ export function newCampItems(save: SafariSave): string[] {
   return unlockedCampItems(save).filter((id) => !save.camp.seen.includes(id));
 }
 
+/** The next treasure that stars will unlock, and how many more are needed. Null when all are won. */
+export function nextTreasure(save: SafariSave): { id: string; need: number } | null {
+  const stars = totalStars(save);
+  const item = CAMP_ITEMS.find((c) => !c.environment && c.stars > stars);
+  return item ? { id: item.id, need: item.stars - stars } : null;
+}
+
 export interface RunOutcome {
   stars: number;
   /** Improvement in the best result (what was added to the star total). */
@@ -108,6 +115,10 @@ export interface RunOutcome {
   newAnimal: string | null;
   envUnlocked: string | null;
   envCompleted: string | null;
+  /** This run opened the Sound Trail. */
+  trailOpened: boolean;
+  /** This run found the last of the 26 animals. */
+  allFound: boolean;
   newCampItems: string[];
 }
 
@@ -146,12 +157,12 @@ export function completeTrailStage(save: SafariSave, stageId: string, results: n
   return finish(save, before, stars, best - (prev?.best ?? 0), null);
 }
 
-/** Practice trips always add stars: practising is never wasted. */
+/** Practice trips always add stars (one or two): practising is never wasted. A perfect trip still shows three. */
 export function completePractice(save: SafariSave, results: number[]): RunOutcome {
   const before = snapshot(save);
-  const stars = results.length >= 4 ? Math.min(2, starsFor(results)) : 1;
-  save.practiceStars += stars;
-  return finish(save, before, stars, stars, null);
+  const gained = results.length >= 4 ? Math.min(2, starsFor(results)) : 1;
+  save.practiceStars += gained;
+  return finish(save, before, starsFor(results), gained, null);
 }
 
 function finish(save: SafariSave, before: ReturnType<typeof snapshot>, stars: number, gained: number, newAnimal: string | null): RunOutcome {
@@ -162,6 +173,8 @@ function finish(save: SafariSave, before: ReturnType<typeof snapshot>, stars: nu
     newAnimal,
     envUnlocked: after.envs.find((e) => !before.envs.includes(e)) ?? null,
     envCompleted: after.done.find((e) => !before.done.includes(e)) ?? null,
+    trailOpened: after.trail && !before.trail,
+    allFound: !!newAnimal && save.discovered.length === ANIMALS.length,
     newCampItems: after.items.filter((i) => !before.items.includes(i)),
   };
 }

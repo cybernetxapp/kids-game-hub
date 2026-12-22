@@ -3,7 +3,7 @@ import { line, type SafariAudio } from '../audio/voice';
 import type { ActivityStep } from '../data/missions';
 import { letter as getLetter, LETTER_BY_ID } from '../data/letters';
 import { buildQuestion, seededRng, type Question } from '../engine/questions';
-import type { Difficulty, SafariSave } from '../engine/types';
+import type { ActiveRun, Difficulty, SafariSave } from '../engine/types';
 import { FindLetter, FindObject, FirstSound, MatchCase, MeetLetter, MiddleSound, Rhyme, SoundMatch } from './activities';
 import { Blend, BuildWord } from './Phonics';
 import { Trace } from './Trace';
@@ -16,6 +16,7 @@ import { RoundButton } from './kit';
  */
 
 export interface RunProps {
+  kind: ActiveRun['kind'] | 'explore';
   title: string;
   steps: ActivityStep[];
   startStep: number;
@@ -30,9 +31,10 @@ export interface RunProps {
   onExit: () => void;
 }
 
-export function Run({ title, steps, startStep, seed, save, difficulty, audio, theme, onStep, onComplete, onExit }: RunProps) {
+export function Run({ kind, title, steps, startStep, seed, save, difficulty, audio, theme, onStep, onComplete, onExit }: RunProps) {
   const [index, setIndex] = useState(startStep);
-  const [intro, setIntro] = useState(false);
+  /** The last step whose introduction has been said. */
+  const [introduced, setIntroduced] = useState(-1);
   const [wrongPicks, setWrongPicks] = useState<string[]>([]);
   const step = steps[index];
 
@@ -43,14 +45,19 @@ export function Run({ title, steps, startStep, seed, save, difficulty, audio, th
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, index, seed, difficulty]);
 
-  // Review steps get a little "old friend" introduction first.
+  // A review step is introduced ("an old friend") before its question appears. Ranger Patrol is
+  // nothing but review steps, so it is introduced once, as a patrol, and then just plays.
+  const patrol = kind === 'practice';
+  const intro = !!step?.review && introduced !== index && (!patrol || index === startStep);
   useEffect(() => {
-    if (!step?.review) return;
-    setIntro(true);
-    void audio.say([line('review')]);
-    const t = window.setTimeout(() => setIntro(false), audio.audible ? 1900 : 900);
-    return () => window.clearTimeout(t);
-  }, [step, audio]);
+    if (!intro) return;
+    let here = true;
+    const look = new Promise((r) => window.setTimeout(r, 900));
+    void Promise.all([audio.say([line(patrol ? 'practice' : 'review')]), look]).then(() => here && setIntroduced(index));
+    return () => {
+      here = false;
+    };
+  }, [intro, patrol, index, audio]);
 
   useEffect(() => {
     setWrongPicks([]);
@@ -119,7 +126,7 @@ export function Run({ title, steps, startStep, seed, save, difficulty, audio, th
       <div className="ls-run__stage" key={index}>
         {intro && reviewLetter ? (
           <div className="ls-review">
-            <span className="ls-review__chip">An old friend!</span>
+            <span className="ls-review__chip">{patrol ? 'Ranger Patrol!' : 'An old friend!'}</span>
             <span className="ls-review__glyph">
               {reviewLetter.upper}
               {reviewLetter.lower}

@@ -109,11 +109,19 @@ export function Sparkles({ count = 14 }: { count?: number }) {
   );
 }
 
-/** Runs `fn` once after mount (StrictMode-safe: only the latest mount's effect survives). */
-export function useOnMount(fn: () => void | (() => void)) {
-  const ref = useRef(fn);
-  ref.current = fn;
-  useEffect(() => ref.current(), []);
+/**
+ * False once the component has gone. Activities speak, wait, then move on; check this after every
+ * wait, or a child who has already left is pulled back (or hears the old activity carry on).
+ */
+export function useAlive() {
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  return alive;
 }
 
 /** Letter card colours, cycled so neighbouring cards look different. */

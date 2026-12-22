@@ -1,9 +1,11 @@
 import { ANIMAL_BY_ID } from '../data/animals';
 import { LETTER_BY_ID } from '../data/letters';
-import { CAMP_ITEM_BY_ID, PRESET_EXPLORERS, type ExplorerLook } from '../data/rewards';
+import type { ActivityStep } from '../data/missions';
+import { ACCESSORIES, CAMP_ITEM_BY_ID, HAIR_STYLES, HATS, PRESET_EXPLORERS, type ExplorerLook } from '../data/rewards';
 import { PHONICS_STAGES } from '../data/sequence';
 import { WORD_BY_ID } from '../data/words';
 import { defaultSave } from './progress';
+import { buildQuestion, seededRng } from './questions';
 import { SKILLS, type ActiveRun, type Difficulty, type SafariSave, type SkillRecord } from './types';
 
 /**
@@ -34,8 +36,24 @@ function repairExplorer(x: unknown): ExplorerLook | null {
   if (!isObj(x)) return null;
   const base = PRESET_EXPLORERS[0];
   const out = { ...base };
-  for (const k of Object.keys(base) as (keyof ExplorerLook)[]) if (typeof x[k] === 'string') (out as Record<string, string>)[k] = x[k] as string;
+  const allowed: Partial<Record<keyof ExplorerLook, readonly string[]>> = { hairStyle: HAIR_STYLES, hat: HATS, accessory: ACCESSORIES };
+  for (const k of Object.keys(base) as (keyof ExplorerLook)[]) {
+    const v = x[k];
+    if (typeof v === 'string' && (allowed[k]?.includes(v) ?? true)) (out as Record<string, string>)[k] = v;
+  }
   return out;
+}
+
+/** True if the game can really play this step (the activity, letter and word all still exist). */
+function playable(x: unknown): x is ActivityStep {
+  if (!isObj(x) || typeof x.target !== 'string') return false;
+  const step = x as unknown as ActivityStep;
+  if ((step.type === 'blend' || step.type === 'build-word') && !WORD_BY_ID[step.target]?.parts) return false;
+  try {
+    return !!buildQuestion(step, { save: defaultSave(), difficulty: 'standard', rng: seededRng(1) });
+  } catch {
+    return false;
+  }
 }
 
 function repairRun(x: unknown): ActiveRun | null {
@@ -44,6 +62,7 @@ function repairRun(x: unknown): ActiveRun | null {
   const step = Math.max(0, Math.round(num(x.step)));
   if (step >= x.steps.length) return null;
   if (x.kind === 'mission' && !LETTER_BY_ID[String(x.id)]) return null;
+  if (!x.steps.every(playable)) return null;
   return {
     kind: x.kind,
     id: String(x.id),

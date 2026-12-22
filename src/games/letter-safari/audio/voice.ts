@@ -13,6 +13,9 @@ import { CLIPS, type LineKey } from './clips';
  *   cannot play is simply skipped; the visuals still show it.
  * - Everything follows the hub: nothing plays while Sound is off or the game is paused, and music
  *   only plays while Music is on.
+ * - A pause HOLDS the line being said. `say()` waits, repeats the clip that was cut off once the
+ *   game resumes, and only then resolves, so nothing that waits for a line can run on behind the
+ *   pause screen, and a child who comes back always hears the question.
  */
 
 const urls = import.meta.glob('./clips/*.mp3', { eager: true, query: '?url&no-inline', import: 'default' }) as Record<string, string>;
@@ -45,9 +48,8 @@ export class SafariAudio {
   private musicTimer: number | null = null;
   private musicStep = 0;
   private musicWanted = false;
-  private speaking = 0;
-  /** Called with true while a clip is speaking (the UI animates the guide). */
-  onSpeaking: ((speaking: boolean) => void) | null = null;
+  /** Lines held by a pause, waiting to carry on (or to be dropped by stopVoice). */
+  private held: (() => void)[] = [];
 
   /**
    * Creates the audio context, unless it is already open. Nothing plays until this is called.
@@ -91,14 +93,17 @@ export class SafariAudio {
     this.updateMusic();
   }
 
-  /** Browsers only allow audio after a tap: call from pointer handlers. */
+  /**
+   * Browsers only allow audio after a tap: call from pointer handlers. Any state but running needs
+   * waking: iPhones report "interrupted" (not "suspended") after a call or an alarm.
+   */
   unlock() {
-    if (this.ctx && this.ctx.state === 'suspended' && !this.paused) void this.ctx.resume().catch(() => undefined);
+    if (this.ctx && this.ctx.state !== 'running' && this.ctx.state !== 'closed' && !this.paused) void this.ctx.resume().catch(() => undefined);
   }
 
   pause() {
     this.paused = true;
-    this.stopVoice();
+    this.cutOff();
     this.updateMusic();
     if (this.ctx && this.ctx.state === 'running') void this.ctx.suspend().catch(() => undefined);
   }
@@ -107,6 +112,7 @@ export class SafariAudio {
     this.paused = false;
     if (this.ctx) void this.ctx.resume().catch(() => undefined);
     this.updateMusic();
+    this.letGo();
   }
 
   dispose() {
@@ -153,8 +159,21 @@ export class SafariAudio {
     return p;
   }
 
+  /** Stops talking and forgets the rest of the line. */
   stopVoice() {
     this.sayToken++;
+    this.cutOff();
+    this.letGo();
+    this.setSpeaking(false);
+  }
+
+  /** Lets held lines look at the world again: they carry on, or stop if they were replaced. */
+  private letGo() {
+    for (const go of this.held.splice(0)) go();
+  }
+
+  /** Silences the clip playing now. */
+  private cutOff() {
     try {
       this.current?.stop();
     } catch {
@@ -162,30 +181,28 @@ export class SafariAudio {
     }
     this.current = null;
     if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
-    this.setSpeaking(false);
   }
 
+  /** Ducks the music under the voice. */
   private setSpeaking(on: boolean) {
-    this.speaking = on ? this.speaking + 1 : 0;
-    this.onSpeaking?.(this.speaking > 0);
-    // Duck the music under the voice.
-    if (this.musicBus && this.ctx) this.musicBus.gain.setTargetAtTime(this.speaking > 0 ? 0.02 : 0.05, this.ctx.currentTime, 0.15);
+    if (this.musicBus && this.ctx) this.musicBus.gain.setTargetAtTime(on ? 0.02 : 0.05, this.ctx.currentTime, 0.15);
   }
 
   /**
    * Speaks a sequence of clips. Resolves when finished, or straight away if it was interrupted
-   * or sound is off. Unknown ids are skipped.
+   * or sound is off. While the game is paused it waits. Unknown ids are skipped.
    */
   async say(parts: SayPart[], opts: { onPart?: (index: number) => void } = {}): Promise<void> {
     this.stopVoice();
     const token = this.sayToken;
-    if (!this.soundOn || this.paused) return;
+    if (!this.soundOn) return;
     const ids = parts.filter((p): p is string => typeof p === 'string');
     this.preload(ids);
     this.setSpeaking(true);
     try {
       for (let i = 0; i < parts.length; i++) {
         const part = parts[i];
+        while (this.paused && token === this.sayToken) await new Promise<void>((go) => this.held.push(go));
         if (token !== this.sayToken) return;
         if (typeof part !== 'string') {
           await wait(part.pause * (this.slow ? 1.5 : 1));
@@ -194,6 +211,10 @@ export class SafariAudio {
         opts.onPart?.(i);
         await this.playOne(part, token);
         if (token !== this.sayToken) return;
+        if (this.paused) {
+          i--; // Cut off by the pause: say this clip again afterwards.
+          continue;
+        }
         await wait(this.slow ? 140 : 60);
       }
     } finally {
@@ -203,7 +224,7 @@ export class SafariAudio {
 
   private async playOne(id: string, token: number): Promise<void> {
     const buf = await this.load(id);
-    if (token !== this.sayToken) return;
+    if (token !== this.sayToken || this.paused) return;
     if (!buf || !this.ctx || !this.voiceBus) {
       if (!id.startsWith('snd-') && TEXT_BY_ID[id]) await speakFallback(TEXT_BY_ID[id], this.slow);
       return;

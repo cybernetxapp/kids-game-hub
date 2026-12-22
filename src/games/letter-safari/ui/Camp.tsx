@@ -77,7 +77,7 @@ export function Camp({ save, audio, onHome, onChange }: { save: SafariSave; audi
           );
         })}
         {visitors.map((id, i) => (
-          <span key={id} className={`ls-visitor ls-visitor--${i % 4}`} style={{ top: `${62 + (i % 4) * 8}%`, animationDelay: `${-i * 3.1}s`, zIndex: 62 + (i % 4) * 8 }} aria-hidden="true">
+          <span key={id} className={`ls-visitor ls-visitor--${i % 4}`} style={{ top: `${62 + (i % 4) * 8}%`, ['--rest' as string]: `${6 + i * 11}%`, animationDelay: `${-i * 3.1}s`, zIndex: 62 + (i % 4) * 8 }} aria-hidden="true">
             <AnimalArt id={id} behaviour={i % 3 === 0 ? 'walk' : i % 3 === 1 ? 'play' : 'eat'} />
           </span>
         ))}
@@ -107,7 +107,7 @@ export function Camp({ save, audio, onHome, onChange }: { save: SafariSave; audi
           <div key={c.id} className="ls-tray__item is-locked" aria-label={`${c.name}: locked`}>
             <span className="ls-tray__shadow"><CampItemArt id={c.id} size={54} /></span>
             <span className="ls-tray__need">
-              {c.environment ? ENV_BY_ID[c.environment].name.split(' ')[1] : <><Icon name="star" size={14} />{c.stars}</>}
+              {c.environment ? ENV_BY_ID[c.environment].short : <><Icon name="star" size={14} />{c.stars}</>}
             </span>
           </div>
         ))}

@@ -451,15 +451,16 @@
   gap: 10px;
   padding: var(--pad-top) var(--pad-right) var(--pad-bottom) var(--hub-clear);
   background: linear-gradient(180deg, #bfe6ff, #fff4d6);
-  overflow-y: auto;
 }
 .letter-safari .ls-maker__title {
   font-size: clamp(24px, 5vmin, 40px);
   padding-top: 10px;
 }
+/* Only the options scroll: the explorer and the Done button always stay in view. */
 .letter-safari .ls-maker__body {
+  flex: 0 1 auto;
+  min-height: 0;
   display: flex;
-  flex-wrap: wrap;
   justify-content: center;
   align-items: center;
   gap: 16px;
@@ -467,7 +468,9 @@
   max-width: 900px;
 }
 .letter-safari .ls-maker__preview {
+  flex: none;
   display: grid;
+  grid-template-rows: minmax(0, 1fr);
   place-items: center;
   width: 200px;
   height: 240px;
@@ -476,13 +479,18 @@
 }
 .letter-safari .ls-maker__panel {
   flex: 1 1 340px;
+  min-width: 0;
   max-width: 560px;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
   padding: 12px;
   border-radius: 26px;
   background: rgba(255, 255, 255, 0.9);
   box-shadow: 0 6px 0 rgba(0, 0, 0, 0.08);
 }
 .letter-safari .ls-tabs {
+  flex: none;
   display: flex;
   gap: 8px;
   margin-bottom: 10px;
@@ -497,6 +505,15 @@
 }
 .letter-safari .ls-tabs button.is-on {
   background: var(--sun);
+}
+/* The whole explorer always fits its frame, boots included. */
+.letter-safari .ls-maker__preview svg {
+  max-height: 100%;
+}
+.letter-safari .ls-maker__presets,
+.letter-safari .ls-maker__options {
+  min-height: 0;
+  overflow-y: auto;
 }
 .letter-safari .ls-maker__presets {
   display: grid;
@@ -519,6 +536,8 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+  /* Room for the ring round a chosen colour. */
+  padding: 7px;
 }
 .letter-safari .ls-maker__row {
   display: flex;
@@ -1302,11 +1321,19 @@
 /* ---- Discovery and results ------------------------------------------------------------------ */
 .letter-safari .ls-discover {
   align-items: center;
-  justify-content: center;
+  /* "safe": when the page is taller than the screen, start at the top instead of cutting it off. */
+  justify-content: safe center;
   gap: 14px;
   padding: calc(var(--pad-top) + 56px) var(--pad-right) var(--pad-bottom) var(--pad-left);
   background: radial-gradient(circle at 50% 40%, #fff 0, var(--theme-a) 45%, var(--theme-b) 100%);
   overflow-y: auto;
+}
+/* The way on is always in view, even while a tall page is scrolled. */
+.letter-safari .ls-discover > .ls-round,
+.letter-safari .ls-results > .ls-round {
+  position: sticky;
+  bottom: 6px;
+  z-index: 5;
 }
 .letter-safari .ls-discover > .ls-sparkles {
   top: 40%;
@@ -1403,7 +1430,7 @@
 }
 .letter-safari .ls-results {
   align-items: center;
-  justify-content: center;
+  justify-content: safe center;
   gap: 16px;
   padding: calc(var(--pad-top) + 40px) var(--pad-right) var(--pad-bottom) var(--pad-left);
   background: radial-gradient(circle at 50% 35%, #fffbe9, #ffd98a);
@@ -1432,6 +1459,15 @@
   background: var(--go);
   color: #fff;
   animation: ls-pop-in calc(0.5s * var(--speed)) 0.8s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+.letter-safari .ls-results__next {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 20px 8px 10px;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.75);
+  font-size: 20px;
 }
 .letter-safari .ls-results__items {
   display: flex;
@@ -1677,6 +1713,10 @@
   font-size: 16px;
   text-align: center;
 }
+/* The stickers behind an open page hold still, which saves a lot of drawing on small devices. */
+.letter-safari .ls-book.is-reading .ls-book__grid * {
+  animation-play-state: paused;
+}
 .letter-safari .ls-page {
   position: absolute;
   inset: 0;
@@ -1743,7 +1783,7 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  align-content: center;
+  align-content: safe center;
   gap: 16px;
   padding: 8px var(--pad-right) var(--pad-bottom) var(--pad-left);
 }
@@ -1799,9 +1839,13 @@
 }
 
 /* ---- Camp ------------------------------------------------------------------------------------- */
+/* Stops above the treasure tray, so no spot is hidden behind it. */
 .letter-safari .ls-camp__ground {
+  --tray: 94px;
   position: absolute;
-  inset: 0;
+  --below: calc(var(--pad-bottom) + var(--tray));
+  /* The top edge keeps the back row of spots just below the skyline (52% down) on every screen. */
+  inset: calc(var(--below) * 1.174 - 4.35%) 0 var(--below) 0;
   z-index: 1;
 }
 .letter-safari .ls-campspot {
@@ -1856,7 +1900,7 @@
 .letter-safari .ls-camp__me {
   position: absolute;
   left: 50%;
-  top: 52%;
+  top: 60%;
   z-index: 50;
   transform: translate(-50%, -50%);
   pointer-events: none;
@@ -2708,15 +2752,113 @@
     height: clamp(62px, 20vh, 100px);
     font-size: clamp(40px, 13vh, 64px);
   }
+  .letter-safari .ls-round--lg {
+    width: 68px;
+    height: 68px;
+  }
   .letter-safari .ls-title__main {
-    padding-top: 56px;
+    gap: 10px;
+    padding: 8px 90px;
+  }
+  .letter-safari .ls-logo {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 0.18em;
+    font-size: clamp(40px, 16vh, 76px);
+  }
+  .letter-safari .ls-logo__letter,
+  .letter-safari .ls-logo__safari {
+    font-size: 1em;
+  }
+  .letter-safari .ls-play {
+    min-height: 72px;
   }
   .letter-safari .ls-menu-btn {
     min-height: 72px;
+    padding: 6px;
   }
   .letter-safari .ls-tray__item {
     width: 60px;
     height: 60px;
+  }
+  .letter-safari .ls-camp__ground {
+    --tray: 80px;
+  }
+  /* Explorer maker: Done sits in the corner, so the options get the full height. */
+  .letter-safari .ls-maker__title {
+    padding-top: 0;
+  }
+  .letter-safari .ls-maker > .ls-round {
+    position: absolute;
+    right: var(--pad-right);
+    bottom: var(--pad-bottom);
+  }
+  .letter-safari .ls-maker__body {
+    padding-right: 80px;
+  }
+  .letter-safari .ls-maker__preview {
+    width: 150px;
+    height: 200px;
+  }
+  /* One letter: the letter and its words on the left, things to do on the right. */
+  .letter-safari .ls-detail__body {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    align-content: start;
+    justify-items: center;
+    gap: 10px 16px;
+  }
+  .letter-safari .ls-detail__body > * {
+    grid-column: 1;
+  }
+  .letter-safari .ls-detail__body > .ls-detail__acts {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+    align-self: start;
+    grid-template-columns: 1fr 1fr;
+  }
+  .letter-safari .ls-detail__glyph {
+    font-size: 68px;
+  }
+  .letter-safari .ls-wordcard {
+    width: 84px;
+    padding: 6px;
+    font-size: 15px;
+  }
+  /* Rewards: the way on sits in the corner, clear of the words. */
+  .letter-safari .ls-discover,
+  .letter-safari .ls-results {
+    gap: 8px;
+    padding-top: var(--pad-top);
+  }
+  .letter-safari .ls-discover__title,
+  .letter-safari .ls-results h2 {
+    padding: 0 80px;
+    font-size: 26px;
+  }
+  .letter-safari .ls-discover__card {
+    flex-wrap: nowrap;
+    margin: 0 80px;
+    padding: 10px 14px;
+  }
+  .letter-safari .ls-discover__info {
+    flex-flow: row wrap;
+    align-items: center;
+    max-width: 440px;
+    gap: 6px 10px;
+  }
+  .letter-safari .ls-discover__letter {
+    font-size: 44px;
+  }
+  .letter-safari .ls-discover__habitat,
+  .letter-safari .ls-fact {
+    flex-basis: 100%;
+    font-size: 16px;
+  }
+  .letter-safari .ls-discover > .ls-round,
+  .letter-safari .ls-results > .ls-round {
+    align-self: flex-end;
+    margin-top: -76px;
   }
 }
 
@@ -2731,6 +2873,52 @@
   }
   .letter-safari .ls-run__title {
     display: none;
+  }
+  .letter-safari .ls-maker {
+    padding-left: var(--pad-left);
+  }
+  .letter-safari .ls-maker__title {
+    padding: 14px 0 14px 76px;
+  }
+  .letter-safari .ls-maker__body {
+    flex-direction: column;
+    gap: 8px;
+  }
+  .letter-safari .ls-maker__preview {
+    height: 178px;
+  }
+  .letter-safari .ls-maker__panel {
+    flex: 0 1 auto;
+    width: 100%;
+    min-height: 0;
+  }
+  .letter-safari .ls-maker__label {
+    width: 100%;
+  }
+  /* One letter: things to do come before the words. */
+  .letter-safari .ls-detail__acts {
+    order: 1;
+    grid-template-columns: 1fr 1fr;
+  }
+  .letter-safari .ls-detail__words {
+    order: 2;
+  }
+  .letter-safari .ls-detail__note {
+    order: 3;
+  }
+  .letter-safari .ls-discover {
+    gap: 8px;
+    padding-top: calc(var(--pad-top) + 62px);
+  }
+  .letter-safari .ls-discover__card {
+    padding: 10px;
+    gap: 6px;
+  }
+  .letter-safari .ls-discover__info {
+    flex-flow: row wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 6px 8px;
   }
   .letter-safari .ls-grown__tr {
     grid-template-columns: 64px repeat(6, 1fr);
@@ -2757,6 +2945,10 @@
 .letter-safari.ls--calm .ls-piccard.is-reveal .ls-piccard__btn,
 .letter-safari.ls--calm .ls-tile.is-help {
   box-shadow: 0 0 0 8px rgba(255, 200, 40, 0.8);
+}
+/* Without the wandering, camp visitors spread out instead of standing in a pile. */
+.letter-safari.ls--calm .ls-visitor {
+  left: var(--rest);
 }
 .letter-safari.ls--calm .ls-blend__arrow.is-sliding {
   left: calc(100% - 34px);

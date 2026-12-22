@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { GameProps } from '@game-sdk';
-import { line, SafariAudio } from './audio/voice';
+import { SafariAudio } from './audio/voice';
 import { ENV_BY_ID, envOfLetter } from './data/environments';
 import { letter as getLetter, LETTER_BY_ID } from './data/letters';
 import type { ActivityStep } from './data/missions';
 import { PHONICS_STAGES } from './data/sequence';
 import { recordConfusion, recordSkill } from './engine/mastery';
 import { buildMissionSteps, buildPracticeSteps, buildTrailSteps, canPractise } from './engine/planner';
-import { completeMission, completePractice, completeTrailStage, defaultSave, type RunOutcome } from './engine/progress';
+import { completeMission, completePractice, completeTrailStage, defaultSave, nextTreasure, type RunOutcome } from './engine/progress';
 import { seededRng, skillsFor, type Question } from './engine/questions';
 import { repairSave } from './engine/save';
 import type { ActiveRun, SafariSave } from './engine/types';
@@ -28,15 +28,17 @@ import { AnimalBook, Environment, ExplorerMaker, LetterBoard, LetterDetail, Titl
 type Screen =
   | { name: 'title' }
   | { name: 'explorer'; then: Screen }
-  | { name: 'map' }
+  /** `welcome`: the child has just come from the title screen, so say hello first. */
+  | { name: 'map'; welcome?: boolean }
   | { name: 'env'; env: string }
   | { name: 'run'; run: RunState }
   | { name: 'discovery'; animal: string; next: Screen }
-  | { name: 'results'; title: string; outcome: RunOutcome; next: Screen }
+  | { name: 'results'; kind: ActiveRun['kind']; outcome: RunOutcome; next: Screen }
   | { name: 'letters' }
-  | { name: 'letter'; id: string }
-  | { name: 'book' }
-  | { name: 'camp' }
+  /** `praise`: the child has just finished one of this letter's activities. */
+  | { name: 'letter'; id: string; praise?: boolean }
+  | { name: 'book'; back: Screen }
+  | { name: 'camp'; back: Screen }
   | { name: 'progress' }
   | { name: 'trail' };
 
@@ -141,7 +143,14 @@ export function LetterSafari({ sdk }: GameProps) {
     return true;
   }, [audio]);
 
+  /** Carries on with this run if it is the one left unfinished. */
+  const resumeIfActive = (kind: ActiveRun['kind'], id: string) => {
+    const a = saveRef.current.active;
+    return a?.kind === kind && a.id === id && resumeActive();
+  };
+
   const startMission = (letterId: string) => {
+    if (resumeIfActive('mission', letterId)) return;
     const s = saveRef.current;
     const steps = buildMissionSteps(s, letterId, s.difficulty, Date.now(), seededRng(Date.now()));
     startRun('mission', letterId, steps, { name: 'env', env: envOfLetter(letterId).id });
@@ -177,20 +186,20 @@ export function LetterSafari({ sdk }: GameProps) {
   }
 
   function onComplete(run: RunState) {
-    const next = clone(saveRef.current);
-    next.active = null;
+    // A single activity from the Letters board: no stars, and an unfinished mission stays unfinished.
     if (run.kind === 'explore') {
-      persist(next);
-      void audio.say([line('practice-done')]);
-      setScreen(run.back);
+      audio.setMusic(true);
+      setScreen(run.back.name === 'letter' ? { ...run.back, praise: true } : run.back);
       return;
     }
+    const next = clone(saveRef.current);
+    next.active = null;
     let outcome: RunOutcome;
     if (run.kind === 'mission') outcome = completeMission(next, run.id, run.results);
     else if (run.kind === 'trail') outcome = completeTrailStage(next, run.id, run.results);
     else outcome = completePractice(next, run.results);
     persist(next);
-    const results: Screen = { name: 'results', title: run.kind === 'mission' ? 'Mission complete!' : run.kind === 'trail' ? 'Trail complete!' : 'Patrol complete!', outcome, next: outcome.envUnlocked ? { name: 'map' } : run.back };
+    const results: Screen = { name: 'results', kind: run.kind, outcome, next: outcome.envUnlocked || outcome.trailOpened ? { name: 'map' } : run.back };
     setScreen(outcome.newAnimal ? { name: 'discovery', animal: outcome.newAnimal, next: results } : results);
   }
 
@@ -218,11 +227,12 @@ export function LetterSafari({ sdk }: GameProps) {
     audio.stopVoice();
     setScreen({ name: 'title' });
   };
-  const toMap = () => {
+  const toMap = (welcome = false) => {
     audio.stopVoice();
     audio.setMusic(true);
-    setScreen({ name: 'map' });
+    setScreen({ name: 'map', welcome });
   };
+  const backTo = (to: Screen) => (to.name === 'map' ? toMap() : home());
 
   let body: React.ReactNode = null;
   switch (screen.name) {
@@ -232,14 +242,11 @@ export function LetterSafari({ sdk }: GameProps) {
           save={save}
           audio={audio}
           onPlay={() => {
-            if (!resumeActive()) {
-              void audio.say([line('welcome')]);
-              toMap();
-            }
+            if (!resumeActive()) toMap(true);
           }}
           onLetters={() => setScreen({ name: 'letters' })}
-          onBook={() => setScreen({ name: 'book' })}
-          onCamp={() => setScreen({ name: 'camp' })}
+          onBook={() => setScreen({ name: 'book', back: screen })}
+          onCamp={() => setScreen({ name: 'camp', back: screen })}
           onProgress={() => setScreen({ name: 'progress' })}
           onExplorer={() => setScreen({ name: 'explorer', then: { name: 'title' } })}
         />
@@ -265,30 +272,26 @@ export function LetterSafari({ sdk }: GameProps) {
         <WorldMap
           save={save}
           audio={audio}
+          welcome={screen.welcome}
           onHome={home}
-          onEnv={(env) => {
-            void audio.say([]);
-            setScreen({ name: 'env', env });
-          }}
-          onCamp={() => setScreen({ name: 'camp' })}
+          onEnv={(env) => setScreen({ name: 'env', env })}
+          onCamp={() => setScreen({ name: 'camp', back: { name: 'map' } })}
           onTrail={() => setScreen({ name: 'trail' })}
-          onBook={() => setScreen({ name: 'book' })}
+          onBook={() => setScreen({ name: 'book', back: { name: 'map' } })}
           canPractise={canPractise(save)}
-          onPractice={() => {
-            void audio.say([line('practice')]);
-            startRun('practice', 'practice', buildPracticeSteps(saveRef.current, Date.now(), seededRng(Date.now())), { name: 'map' });
-          }}
+          onPractice={() => startRun('practice', 'practice', buildPracticeSteps(saveRef.current, Date.now(), seededRng(Date.now())), { name: 'map' })}
         />
       );
       break;
     case 'env':
-      body = <Environment env={ENV_BY_ID[screen.env]} save={save} audio={audio} onBack={toMap} onMission={startMission} />;
+      body = <Environment env={ENV_BY_ID[screen.env]} save={save} audio={audio} onBack={() => toMap()} onMission={startMission} />;
       break;
     case 'run': {
       const run = screen.run;
       body = (
         <Run
           key={`${run.kind}-${run.id}-${run.seed}`}
+          kind={run.kind}
           title={run.title}
           steps={run.steps}
           startStep={run.step}
@@ -302,7 +305,7 @@ export function LetterSafari({ sdk }: GameProps) {
           onExit={() => {
             audio.stopVoice();
             audio.setMusic(true);
-            setScreen(run.back.name === 'letter' ? run.back : run.kind === 'mission' ? { name: 'env', env: run.theme } : { name: 'map' });
+            setScreen(run.back);
           }}
         />
       );
@@ -314,8 +317,9 @@ export function LetterSafari({ sdk }: GameProps) {
     case 'results':
       body = (
         <Results
-          title={screen.title}
+          kind={screen.kind}
           outcome={screen.outcome}
+          treasure={nextTreasure(save)}
           audio={audio}
           onDone={() => {
             audio.setMusic(true);
@@ -337,7 +341,7 @@ export function LetterSafari({ sdk }: GameProps) {
         sound: { type: 'sound-match', target: id },
         object: { type: 'find-object', target: id },
       };
-      body = <LetterDetail letterId={id} save={save} audio={audio} onBack={() => setScreen({ name: 'letters' })} onActivity={(t) => startRun('explore', id, [steps[t]], { name: 'letter', id })} />;
+      body = <LetterDetail letterId={id} praise={screen.praise} save={save} audio={audio} onBack={() => setScreen({ name: 'letters' })} onActivity={(t) => startRun('explore', id, [steps[t]], { name: 'letter', id })} />;
       break;
     }
     case 'book':
@@ -345,7 +349,7 @@ export function LetterSafari({ sdk }: GameProps) {
         <AnimalBook
           save={save}
           audio={audio}
-          onHome={home}
+          onHome={() => backTo(screen.back)}
           onSeen={(animal) => {
             if (!saveRef.current.unseenAnimals.includes(animal)) return;
             const next = clone(saveRef.current);
@@ -360,7 +364,7 @@ export function LetterSafari({ sdk }: GameProps) {
         <Camp
           save={save}
           audio={audio}
-          onHome={home}
+          onHome={() => backTo(screen.back)}
           onChange={(placed, seen) => {
             const next = clone(saveRef.current);
             next.camp = { placed, seen };
@@ -378,9 +382,9 @@ export function LetterSafari({ sdk }: GameProps) {
           onHome={home}
           onSettings={(patch) => persist({ ...clone(saveRef.current), ...patch })}
           onReset={() => {
-            const fresh = defaultSave();
-            fresh.explorer = saveRef.current.explorer;
-            persist(fresh);
+            // Clears what the child has done, not what a grown-up has set up.
+            const { explorer, difficulty, slow, openAll } = saveRef.current;
+            persist({ ...defaultSave(), explorer, difficulty, slow, openAll });
             setScreen({ name: 'title' });
           }}
         />
@@ -391,8 +395,11 @@ export function LetterSafari({ sdk }: GameProps) {
         <TrailMap
           save={save}
           audio={audio}
-          onBack={toMap}
-          onStage={(i) => startRun('trail', PHONICS_STAGES[i].id, buildTrailSteps(i, saveRef.current.difficulty, seededRng(Date.now())), { name: 'trail' })}
+          onBack={() => toMap()}
+          onStage={(i) => {
+            const id = PHONICS_STAGES[i].id;
+            if (!resumeIfActive('trail', id)) startRun('trail', id, buildTrailSteps(i, saveRef.current.difficulty, seededRng(Date.now())), { name: 'trail' });
+          }}
         />
       );
       break;

@@ -1,4 +1,4 @@
-import { LETTERS, letter as getLetter } from '../data/letters';
+import { letter as getLetter } from '../data/letters';
 import { MISSION_BY_LETTER, type ActivityStep, type ActivityType } from '../data/missions';
 import { PHONICS_STAGES } from '../data/sequence';
 import { WORDS, word as getWord } from '../data/words';
@@ -140,5 +140,3 @@ export function lettersNeedingPractice(save: SafariSave, now: number, n = 5): st
     .slice(0, n)
     .map((c) => c.letter);
 }
-
-export const ALL_LETTER_IDS = LETTERS.map((l) => l.id);

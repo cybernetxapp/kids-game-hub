@@ -405,6 +405,8 @@ describe('Letter Safari: progression and rewards', () => {
     completeMission(save, 'z', [1]);
     const sixth = completeMission(save, 'v', [1]);
     expect(trailUnlocked(save)).toBe(true);
+    expect(sixth.trailOpened).toBe(true);
+    expect(sixth.allFound).toBe(false);
     expect(sixth.envCompleted).toBe('savannah');
     expect(sixth.newCampItems).toContain('statue-elephant');
     expect(stageUnlocked(save, 0)).toBe(true);

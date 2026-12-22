@@ -15,7 +15,7 @@ saved per child through the hub (`sdk.progress`) after every answer.
 | Title | Play / Continue, Letters, Animal Book, Camp, Progress, and the explorer (tap to change). |
 | Safari Map | The four places (each opens after 4 missions in the one before), the camp, the **Sound Trail** (opens at 6 animals) and **Ranger Patrol** (practice, once 2 letters are known). |
 | A place | One hiding bush per letter. Tapping a bush starts that letter's mission; found animals wander about and can be replayed. |
-| Mission | About 5 varied steps: meet the letter, then a mix of finding, matching case, listening, first sounds, spotting objects and tracing, plus one gentle review step for a letter that needs it. Ends with the animal discovery and 1 to 3 stars. |
+| Mission | About 5 varied steps: meet the letter, then a mix of finding, matching case, listening, first sounds, spotting objects and tracing, plus one gentle review step for a letter that needs it. Ends with the animal discovery and 1 to 3 stars, plus whatever opened up or how many stars the next camp treasure needs. A half-finished mission carries on where it stopped, from Continue or from its bush. |
 | Sound Trail | The phonics progression: listen and match sounds, blend CVC words, build words, rhymes and middle sounds. |
 | Ranger Patrol | A short trip that brings back the letters the child finds hardest. |
 | Animal Book | 26 stickers; undiscovered animals are silhouettes. Each page has the name, letter, sound, home and two facts, all read aloud. |
@@ -79,7 +79,8 @@ audio/clips/*.mp3     the bundled recordings (generated, see below)
 audio/report.json     what the voice actually said in each clip, and where each sound was cut
 audio/voice.ts        playback (Web Audio), sound effects and the music loop
 tools/                the audio generator (Windows only)
-LetterSafari.test.tsx tests
+LetterSafari.test.tsx tests: content, rules, saves and screens
+LetterSafari.flow.test.tsx tests: what the child hears, leaving and pausing, help, damaged saves, finger tracing
 ```
 
 ## Adding and changing content
@@ -137,7 +138,9 @@ Add it to `ENVIRONMENTS` in `data/environments.ts` with its letters (move them f
 All speech and letter sounds are bundled mp3 files, so the game works offline and sounds the same on
 every device. Device speech is used only as a fallback for a spoken line that fails to load, and never
 for letter sounds. Sound effects and music are synthesised. Everything respects the hub's Sound and
-Music settings, and every instruction has a replay button.
+Music settings, and every instruction has a replay button. While the game is paused, `say()` waits and then
+repeats the clip that was cut off, so awaiting it also keeps an activity from running on behind the pause screen.
+After any wait, an activity must check `useAlive()` before it speaks or moves on, because the child may have left.
 
 The narrator is **Ryan**, a voice of the local AI speech model Qwen3-TTS (12Hz 1.7B CustomVoice),
 used for every clip so the game always sounds like one friendly guide. The clips are generated on

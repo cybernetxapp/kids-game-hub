@@ -8,14 +8,14 @@ import { AnimalArt } from '../art/animals';
 import { Picture } from '../art/pictures';
 import type { Choice, Question } from '../engine/questions';
 import type { Difficulty } from '../engine/types';
-import { CARD_COLOURS, Icon, Replay, RoundButton, Sparkles } from './kit';
+import { CARD_COLOURS, Icon, Replay, RoundButton, Sparkles, useAlive } from './kit';
 
 /**
  * The letter activities. Every one follows the same gentle pattern:
  *  - The instruction is spoken on arrival and can be replayed at any time.
  *  - A wrong tap gets a soft sound and a spoken hint, never a buzzer or a lost reward.
- *  - The second wrong tap removes a choice; the third shows the answer and lets the child tap it.
- *    (On Beginner the answer is shown after the second.)
+ *  - The second wrong tap also makes one more wrong choice step aside. Once no wrong choice is left
+ *    (or after the third miss), the answer is shown and the child taps it.
  *  - Finishing always succeeds. `onDone(firstTry)` reports whether help was needed.
  */
 
@@ -41,6 +41,14 @@ function exampleFor(letterId: string | null, phonemeId: string): string | null {
   return kw && WORD_BY_ID[kw] ? kw : null;
 }
 
+/** How much help to give after these misses: which choices step aside, and whether to show the answer. */
+function helpFor(choices: Choice[], wrong: string[], difficulty: Difficulty): { removed: string[]; revealed: boolean } {
+  if (!wrong.length) return { removed: [], revealed: false };
+  const left = choices.filter((c) => !c.correct && !wrong.includes(c.id)).map((c) => c.id);
+  const removed = wrong.length >= 2 ? left.slice(0, 1) : [];
+  return { removed, revealed: wrong.length >= (difficulty === 'beginner' ? 2 : 3) || left.length === removed.length };
+}
+
 export function useChoiceFlow(opts: {
   choices: Choice[];
   audio: SafariAudio;
@@ -63,19 +71,19 @@ export function useChoiceFlow(opts: {
   const done = useRef(false);
   const optsRef = useRef(opts);
   optsRef.current = opts;
+  const alive = useAlive();
 
   useEffect(() => {
     if (optsRef.current.autoPrompt !== false) void audio.say([...optsRef.current.prompt, ...(optsRef.current.afterPrompt ?? [])]);
     return () => audio.stopVoice();
   }, [audio]);
 
-  const revealAt = difficulty === 'beginner' ? 2 : 3;
-  const revealed = wrong.length >= revealAt;
+  const { removed, revealed } = useMemo(() => helpFor(choices, wrong, difficulty), [choices, wrong, difficulty]);
 
   async function pick(id: string) {
     if (solved || done.current) return;
     const c = choices.find((x) => x.id === id);
-    if (!c || wrong.includes(id)) return;
+    if (!c || wrong.includes(id) || removed.includes(id)) return;
     audio.unlock();
     if (c.correct) {
       setSolved(id);
@@ -84,7 +92,7 @@ export function useChoiceFlow(opts: {
       const firstTry = wrong.length === 0;
       await audio.say([...(optsRef.current.onCorrectSay ?? []), praiseLine()]);
       await wait(audio.audible ? 250 : 900);
-      optsRef.current.onDone(firstTry);
+      if (alive.current) optsRef.current.onDone(firstTry);
       return;
     }
     audio.sfx('gentle');
@@ -94,17 +102,10 @@ export function useChoiceFlow(opts: {
     setShake(id);
     window.setTimeout(() => setShake(null), 600);
     const n = next.length;
-    if (n >= revealAt) void audio.say([line('try-3'), ...optsRef.current.hint]);
+    if (helpFor(choices, next, difficulty).revealed) void audio.say([line('try-3'), ...optsRef.current.hint]);
     else if (n === 1) void audio.say([line('try-1'), ...optsRef.current.hint]);
     else void audio.say([line('try-2'), ...optsRef.current.prompt]);
   }
-
-  // After two misses, one remaining wrong choice quietly steps aside.
-  const removed = useMemo(() => {
-    if (wrong.length < 2 || revealed) return [] as string[];
-    const spare = choices.find((c) => !c.correct && !wrong.includes(c.id));
-    return spare ? [spare.id] : [];
-  }, [wrong, revealed, choices]);
 
   const stateOf = (c: Choice): 'solved' | 'wrong' | 'removed' | 'reveal' | 'idle' => {
     if (solved === c.id) return 'solved';

@@ -11,6 +11,8 @@ import type { EnvironmentId } from './animals';
 export interface EnvironmentDef {
   id: EnvironmentId;
   name: string;
+  /** One word, for small labels. */
+  short: string;
   /** Spoken when the child arrives. */
   welcome: string;
   /** Letter ids, in suggested order. Together the environments cover A-Z exactly once. */
@@ -26,6 +28,7 @@ export const ENVIRONMENTS: EnvironmentDef[] = [
   {
     id: 'savannah',
     name: 'Sunny Savannah',
+    short: 'Savannah',
     welcome: 'Welcome to the Sunny Savannah! Animals are hiding in the long grass.',
     letters: ['a', 'h', 'l', 'e', 'z', 'v'],
     unlockAfter: 0,
@@ -35,6 +38,7 @@ export const ENVIRONMENTS: EnvironmentDef[] = [
   {
     id: 'jungle',
     name: 'Jungle Adventure',
+    short: 'Jungle',
     welcome: 'Welcome to the Jungle! Listen... who is hiding in the trees?',
     letters: ['m', 't', 'f', 'g', 'c', 'i', 'u'],
     unlockAfter: 4,
@@ -44,6 +48,7 @@ export const ENVIRONMENTS: EnvironmentDef[] = [
   {
     id: 'ocean',
     name: 'Ocean Explorer',
+    short: 'Ocean',
     welcome: 'Welcome to the Ocean! Let\'s dive down and find some sea friends.',
     letters: ['s', 'p', 'd', 'o', 'n', 'j', 'q'],
     unlockAfter: 4,
@@ -53,6 +58,7 @@ export const ENVIRONMENTS: EnvironmentDef[] = [
   {
     id: 'woodland',
     name: 'Woodland Discovery',
+    short: 'Woodland',
     welcome: 'Welcome to the Woodland! Tiptoe quietly through the trees.',
     letters: ['b', 'r', 'k', 'w', 'y', 'x'],
     unlockAfter: 4,

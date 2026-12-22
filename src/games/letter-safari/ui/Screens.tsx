@@ -78,32 +78,43 @@ export function Title({ save, audio, onPlay, onLetters, onBook, onCamp, onProgre
 
 // ---- Explorer maker -----------------------------------------------------------------------------
 
+interface PickRow<T> {
+  label: string;
+  values: T[];
+  value: T;
+  onPick: (value: T) => void;
+}
+
+function Swatches({ label, values, value, onPick }: PickRow<string>) {
+  return (
+    <div className="ls-maker__row" role="group" aria-label={label}>
+      <span className="ls-maker__label">{label}</span>
+      {values.map((v, i) => (
+        <button key={v} type="button" className={`ls-swatch${value === v ? ' is-on' : ''}`} style={{ background: v }} onClick={() => onPick(v)} aria-label={`${label} ${i + 1}`} aria-pressed={value === v} />
+      ))}
+    </div>
+  );
+}
+
+function Options<T extends string>({ label, values, value, onPick }: PickRow<T>) {
+  return (
+    <div className="ls-maker__row" role="group" aria-label={label}>
+      <span className="ls-maker__label">{label}</span>
+      {values.map((v) => (
+        <button key={v} type="button" className={`ls-chip${value === v ? ' is-on' : ''}`} onClick={() => onPick(v)} aria-pressed={value === v}>
+          {v}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function ExplorerMaker({ initial, audio, onDone }: { initial: ExplorerLook | null; audio: SafariAudio; onDone: (look: ExplorerLook) => void }) {
   const [look, setLook] = useState<ExplorerLook>(initial ?? PRESET_EXPLORERS[0]);
   const [tab, setTab] = useState<'pick' | 'style'>('pick');
   useEffect(() => {
     void audio.say([line('choose-explorer')]);
   }, [audio]);
-  const set = <K extends keyof ExplorerLook>(k: K, v: ExplorerLook[K]) => setLook({ ...look, [k]: v });
-
-  const Swatches = ({ label, values, k }: { label: string; values: string[]; k: 'skin' | 'hair' | 'shirt' | 'backpack' | 'hatColor' }) => (
-    <div className="ls-maker__row" role="group" aria-label={label}>
-      <span className="ls-maker__label">{label}</span>
-      {values.map((v) => (
-        <button key={v} type="button" className={`ls-swatch${look[k] === v ? ' is-on' : ''}`} style={{ background: v }} onClick={() => set(k, v)} aria-label={`${label} colour`} aria-pressed={look[k] === v} />
-      ))}
-    </div>
-  );
-  const Options = <T extends string>({ label, values, k }: { label: string; values: T[]; k: keyof ExplorerLook }) => (
-    <div className="ls-maker__row" role="group" aria-label={label}>
-      <span className="ls-maker__label">{label}</span>
-      {values.map((v) => (
-        <button key={v} type="button" className={`ls-chip${look[k] === v ? ' is-on' : ''}`} onClick={() => set(k, v as ExplorerLook[typeof k])} aria-pressed={look[k] === v}>
-          {v}
-        </button>
-      ))}
-    </div>
-  );
 
   return (
     <div className="ls-maker">
@@ -127,14 +138,14 @@ export function ExplorerMaker({ initial, audio, onDone }: { initial: ExplorerLoo
             </div>
           ) : (
             <div className="ls-maker__options">
-              <Swatches label="Skin" values={SKIN_TONES} k="skin" />
-              <Swatches label="Hair" values={HAIR_COLOURS} k="hair" />
-              <Options label="Hair style" values={HAIR_STYLES} k="hairStyle" />
-              <Swatches label="Shirt" values={OUTFIT_COLOURS} k="shirt" />
-              <Options label="Hat" values={HATS} k="hat" />
-              <Swatches label="Hat colour" values={['#C9A063', ...OUTFIT_COLOURS.slice(0, 5)]} k="hatColor" />
-              <Swatches label="Backpack" values={OUTFIT_COLOURS} k="backpack" />
-              <Options label="Gadget" values={ACCESSORIES} k="accessory" />
+              <Swatches label="Skin" values={SKIN_TONES} value={look.skin} onPick={(skin) => setLook({ ...look, skin })} />
+              <Swatches label="Hair" values={HAIR_COLOURS} value={look.hair} onPick={(hair) => setLook({ ...look, hair })} />
+              <Options label="Hair style" values={HAIR_STYLES} value={look.hairStyle} onPick={(hairStyle) => setLook({ ...look, hairStyle })} />
+              <Swatches label="Shirt" values={OUTFIT_COLOURS} value={look.shirt} onPick={(shirt) => setLook({ ...look, shirt })} />
+              <Options label="Hat" values={HATS} value={look.hat} onPick={(hat) => setLook({ ...look, hat })} />
+              <Swatches label="Hat colour" values={['#C9A063', ...OUTFIT_COLOURS.slice(0, 5)]} value={look.hatColor} onPick={(hatColor) => setLook({ ...look, hatColor })} />
+              <Swatches label="Backpack" values={OUTFIT_COLOURS} value={look.backpack} onPick={(backpack) => setLook({ ...look, backpack })} />
+              <Options label="Gadget" values={ACCESSORIES} value={look.accessory} onPick={(accessory) => setLook({ ...look, accessory })} />
             </div>
           )}
         </div>
@@ -146,10 +157,10 @@ export function ExplorerMaker({ initial, audio, onDone }: { initial: ExplorerLoo
 
 // ---- World map ------------------------------------------------------------------------------
 
-export function WorldMap({ save, audio, onHome, onEnv, onCamp, onTrail, onPractice, onBook, canPractise }: { save: SafariSave; audio: SafariAudio; onHome: () => void; onEnv: (id: string) => void; onCamp: () => void; onTrail: () => void; onPractice: () => void; onBook: () => void; canPractise: boolean }) {
+export function WorldMap({ save, audio, welcome = false, onHome, onEnv, onCamp, onTrail, onPractice, onBook, canPractise }: { save: SafariSave; audio: SafariAudio; welcome?: boolean; onHome: () => void; onEnv: (id: string) => void; onCamp: () => void; onTrail: () => void; onPractice: () => void; onBook: () => void; canPractise: boolean }) {
   useEffect(() => {
-    void audio.say([line('map')]);
-  }, [audio]);
+    void audio.say(welcome ? [line('welcome'), { pause: 250 }, line('map')] : [line('map')]);
+  }, [audio, welcome]);
   const trailOpen = trailUnlocked(save);
   return (
     <div className="ls-map">
@@ -314,10 +325,7 @@ export function LetterBoard({ save, audio, onHome, onLetter }: { save: SafariSav
               type="button"
               className={`ls-board__tile is-${st}`}
               style={{ ['--card' as string]: ['#FF8A65', '#4FC3F7', '#81C784', '#FFB13D', '#BA68C8', '#F06292'][i % 6] }}
-              onClick={() => {
-                void audio.say([`name-${l.id}`]);
-                onLetter(l.id);
-              }}
+              onClick={() => onLetter(l.id)}
               aria-label={`${l.upper} ${l.lower}: ${STATE_LABEL[st]}`}
             >
               <span className="ls-board__glyph">
@@ -362,11 +370,14 @@ export function Growth({ state }: { state: keyof typeof STATE_LABEL }) {
   );
 }
 
-export function LetterDetail({ letterId, save, audio, onBack, onActivity }: { letterId: string; save: SafariSave; audio: SafariAudio; onBack: () => void; onActivity: (type: 'trace-upper' | 'trace-lower' | 'find' | 'sound' | 'object' | 'meet') => void }) {
+export function LetterDetail({ letterId, praise = false, save, audio, onBack, onActivity }: { letterId: string; praise?: boolean; save: SafariSave; audio: SafariAudio; onBack: () => void; onActivity: (type: 'trace-upper' | 'trace-lower' | 'find' | 'sound' | 'object' | 'meet') => void }) {
   const l = getLetter(letterId);
   const animal = ANIMAL_BY_LETTER[l.id];
   const found = save.discovered.includes(animal.id);
   const snd = `snd-${l.sounds[0]}`;
+  useEffect(() => {
+    void audio.say(praise ? [line('practice-done')] : [`name-${l.id}`, { pause: 400 }, line('explore')]);
+  }, [audio, praise, l.id]);
   return (
     <div className="ls-detail">
       <TopBar save={save} onHome={onBack} title={`${l.upper} ${l.lower}`} />
@@ -384,7 +395,7 @@ export function LetterDetail({ letterId, save, audio, onBack, onActivity }: { le
         <div className="ls-detail__words">
           {l.examples.map((w) => (
             <button key={w} type="button" className="ls-wordcard" onClick={() => void audio.say([`word-${w}`])}>
-              <Picture id={w === animal.id && !found ? 'none' : w} />
+              {w === animal.id && !found ? <AnimalArt id={animal.id} silhouette behaviour="still" /> : <Picture id={w} />}
               <span>{w === animal.id && !found ? '?' : w}</span>
             </button>
           ))}
@@ -419,7 +430,7 @@ export function AnimalBook({ save, audio, onHome, onSeen }: { save: SafariSave; 
   }, [audio]);
   const a = open ? ANIMAL_BY_ID[open] : null;
   return (
-    <div className="ls-book">
+    <div className={`ls-book${a ? ' is-reading' : ''}`}>
       <TopBar save={save} onHome={onHome} title="My Safari Animal Book">
         <span className="ls-book__count">{save.discovered.length} / {ANIMALS.length}</span>
       </TopBar>
@@ -453,7 +464,7 @@ export function AnimalBook({ save, audio, onHome, onSeen }: { save: SafariSave; 
         })}
       </div>
       {a && (
-        <div className="ls-page" role="dialog" aria-label={a.name}>
+        <div className="ls-page" role="dialog" aria-label={a.name} onClick={(e) => e.target === e.currentTarget && setOpen(null)}>
           <div className={`ls-page__card ls-theme--${a.environment}`}>
             <button type="button" className="ls-popcard__close" onClick={() => setOpen(null)} aria-label="Close"><Icon name="close" size={24} /></button>
             <div className="ls-page__art"><AnimalArt id={a.id} behaviour="play" title={a.name} /></div>

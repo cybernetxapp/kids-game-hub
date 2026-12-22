@@ -3,7 +3,7 @@ import { line, type SafariAudio } from '../audio/voice';
 import { letter as getLetter } from '../data/letters';
 import { strokeArrows, strokePath, TOLERANCE, TraceTracker, type Pt } from '../engine/trace';
 import { praiseLine, type ActivityProps } from './activities';
-import { Icon, Replay, Sparkles } from './kit';
+import { Icon, Replay, Sparkles, useAlive } from './kit';
 
 /**
  * E: Letter tracing.
@@ -29,6 +29,9 @@ export function Trace({ q, audio, difficulty, onDone }: ActivityProps<'trace'>) 
   const [finished, setFinished] = useState(false);
   const demoTimer = useRef<number | null>(null);
   const finishedRef = useRef(false);
+  const alive = useAlive();
+  /** The finger doing the tracing. Others (a resting palm, a helping hand) are ignored. */
+  const finger = useRef<number | null>(null);
 
   const promptParts = [line('trace'), `name-${l.id}`];
 
@@ -80,7 +83,7 @@ export function Trace({ q, audio, difficulty, onDone }: ActivityProps<'trace'>) 
           finishedRef.current = true;
           setFinished(true);
           audio.sfx('sparkle');
-          void audio.say([line('trace-done'), praiseLine()]).then(() => window.setTimeout(() => onDone(!usedHelp), audio.audible ? 200 : 900));
+          void audio.say([line('trace-done'), praiseLine()]).then(() => window.setTimeout(() => alive.current && onDone(!usedHelp), audio.audible ? 200 : 900));
         }
       } else {
         const next = tracker.current!;
@@ -94,10 +97,13 @@ export function Trace({ q, audio, difficulty, onDone }: ActivityProps<'trace'>) 
   function onDown(e: React.PointerEvent) {
     if (finished) return;
     audio.unlock();
+    if (tracker.tracing && e.pointerId !== finger.current) return;
     const p = toLetter(e);
     if (!p) return;
+    finger.current = e.pointerId;
     try {
-      (e.target as Element).setPointerCapture?.(e.pointerId);
+      // On the pad itself: the dot under the finger may be redrawn, which would drop the capture.
+      e.currentTarget.setPointerCapture?.(e.pointerId);
     } catch {
       // Capture is a nicety (keeps the trace going if the finger slips off the pad); never block on it.
     }
@@ -107,7 +113,7 @@ export function Trace({ q, audio, difficulty, onDone }: ActivityProps<'trace'>) 
   }
 
   function onMove(e: React.PointerEvent) {
-    if (finished) return;
+    if (finished || e.pointerId !== finger.current) return;
     const p = toLetter(e);
     if (!p) return;
     const prev = tracker.stroke;
@@ -117,7 +123,9 @@ export function Trace({ q, audio, difficulty, onDone }: ActivityProps<'trace'>) 
     }
   }
 
-  function onUp() {
+  function onUp(e: React.PointerEvent) {
+    if (e.pointerId !== finger.current) return;
+    finger.current = null;
     tracker.up();
     rerender();
   }

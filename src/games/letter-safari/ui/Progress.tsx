@@ -25,9 +25,10 @@ export function Progress({ save, audio, nickname, onHome, onSettings, onReset }:
   const confident = states.filter((s) => s === 'confident').length;
   const growing = states.filter((s) => s === 'learning' || s === 'practising').length;
 
+  const stars = totalStars(save);
   useEffect(() => {
-    void audio.say([line('well-done-stars')]);
-  }, [audio]);
+    if (stars > 0) void audio.say([line('well-done-stars')]);
+  }, [audio, stars]);
 
   if (grownUps === 'gate') return <GrownUpGate onPass={() => setGrownUps('open')} onCancel={() => setGrownUps('closed')} />;
   if (grownUps === 'open') return <GrownUps save={save} audio={audio} nickname={nickname} onBack={() => setGrownUps('closed')} onSettings={onSettings} onReset={onReset} />;
@@ -41,7 +42,7 @@ export function Progress({ save, audio, nickname, onHome, onSettings, onReset }:
         <section className="ls-progress__garden" aria-label="Letter garden">
           <h2>My letter garden</h2>
           <p className="ls-progress__big">
-            {confident > 0 ? `${confident} letters in full bloom!` : growing > 0 ? `${growing} letters are growing!` : 'Plant your first letter on a safari mission!'}
+            {confident > 0 ? `${confident} ${confident === 1 ? 'letter' : 'letters'} in full bloom!` : growing > 0 ? `${growing} ${growing === 1 ? 'letter is' : 'letters are'} growing!` : 'Plant your first letter on a safari mission!'}
           </p>
           <div className="ls-garden">
             {LETTERS.map((l, i) => (
@@ -53,14 +54,14 @@ export function Progress({ save, audio, nickname, onHome, onSettings, onReset }:
           </div>
         </section>
         <section className="ls-progress__animals" aria-label="Animals">
-          <h2>{save.discovered.length} animals found</h2>
+          <h2>{save.discovered.length} {save.discovered.length === 1 ? 'animal' : 'animals'} found</h2>
           <div className="ls-progress__row">
             {save.discovered.slice(-8).map((id) => (
               <span key={id} className="ls-progress__animal"><AnimalArt id={id} behaviour="idle" /></span>
             ))}
             {save.discovered.length === 0 && <p>Your animals will appear here.</p>}
           </div>
-          <p className="ls-progress__stars"><Icon name="star" size={26} /> {totalStars(save)} safari stars</p>
+          <p className="ls-progress__stars"><Icon name="star" size={26} /> {stars} safari {stars === 1 ? 'star' : 'stars'}</p>
         </section>
       </div>
     </div>

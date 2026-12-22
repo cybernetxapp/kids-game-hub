@@ -6,7 +6,8 @@ import type { TraceSeg, TraceStroke } from '../data/letters';
  * Strokes from letters.ts are sampled into points a few units apart. While the child drags,
  * the tracker moves along the current stroke whenever the finger is close to the next part of
  * the path. Nothing is ever undone: wandering off simply pauses progress, and lifting the finger
- * keeps what has been traced, so imperfect handwriting is never punished.
+ * keeps what has been traced, so imperfect handwriting is never punished. A finger that lands in
+ * the wrong place can slide to where the line carries on; it does not have to be lifted first.
  */
 
 export interface Pt {
@@ -96,7 +97,12 @@ export class TraceTracker {
   /** Points reached on the current stroke. */
   reached = 0;
   private tol: TraceTolerance;
+  /** A finger is on the pad. */
+  private pressed = false;
+  /** ...and it has reached the line. */
   private active = false;
+  /** Where the finger was last seen. */
+  private last: Pt | null = null;
 
   constructor(strokes: TraceStroke[], tol: TraceTolerance) {
     this.strokes = strokes.map(sampleStroke);
@@ -109,6 +115,10 @@ export class TraceTracker {
 
   get current(): SampledStroke | null {
     return this.strokes[this.stroke] ?? null;
+  }
+
+  get tracing(): boolean {
+    return this.active;
   }
 
   /** Overall progress 0..1 across all strokes. */
@@ -130,6 +140,8 @@ export class TraceTracker {
   down(p: Pt): boolean {
     const cur = this.current;
     if (!cur) return false;
+    this.pressed = true;
+    this.last = p;
     const target = cur.points[Math.min(this.reached, cur.points.length - 1)];
     if (cur.dot) {
       if (dist(p, target) <= this.tol.near * 1.2) this.advanceStroke();
@@ -137,14 +149,33 @@ export class TraceTracker {
     }
     // Resume from where they got to (or start at the green dot). Be generous.
     this.active = dist(p, target) <= this.tol.near * 1.4 || this.closestAhead(p) !== null;
-    if (this.active) this.move(p);
+    if (this.active) this.step(p);
     return this.active;
   }
 
-  /** Finger moved. Returns true if the trace progressed. */
+  /**
+   * Finger moved. Returns true if the trace progressed. A quick finger (or a slow phone) reports only
+   * a few places along the way, so the straight line between them is followed too.
+   */
   move(p: Pt): boolean {
+    const from = this.last ?? p;
+    this.last = p;
+    const stroke = this.stroke;
+    const n = Math.max(1, Math.ceil(dist(from, p) / STEP));
+    let moved = false;
+    for (let i = 1; i <= n && this.stroke === stroke; i++) {
+      if (this.step({ x: from.x + ((p.x - from.x) * i) / n, y: from.y + ((p.y - from.y) * i) / n })) moved = true;
+    }
+    return moved;
+  }
+
+  private step(p: Pt): boolean {
     const cur = this.current;
-    if (!cur || !this.active || cur.dot) return false;
+    if (!cur || !this.pressed || cur.dot) return false;
+    if (!this.active) {
+      if (dist(p, this.nextPoint!) > this.tol.near) return false;
+      this.active = true;
+    }
     const idx = this.closestAhead(p);
     if (idx === null || idx < this.reached) return false;
     this.reached = idx;
@@ -153,6 +184,8 @@ export class TraceTracker {
   }
 
   up() {
+    this.pressed = false;
+    this.last = null;
     this.active = false;
   }
 
