@@ -2,14 +2,14 @@ import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'reac
 import { CharacterPicture, PORTRAIT_VIEWBOX } from '../character/Character';
 import type { Anim, Expression } from '../character/types';
 import { PERSONALITIES } from '../character/random';
-import { FURN_CATS, FURNITURE, furn, type FurnCat, type FurnitureDef } from '../home/furniture';
-import { FurnitureDefs } from '../home/furniture';
+import { FURN_CATS, FURNITURE, FurnitureDefs, furn, type FurnCat, type FurnitureDef } from '../home/furniture';
+import { TREAT_BITES } from '../home/playroom';
 import { floorsFor, surface, wallsFor, type Surface } from '../home/surfaces';
 import { useGame } from '../state/context';
 import { MAX_ITEMS_PER_ROOM, ROOM_IDS, type House, type PlacedItem, type Resident, type Room as RoomData, type RoomId } from '../state/types';
 import { houseLabel, moveResident, newId, plotX, residentOf, STAGE, updateRoom } from '../state/world';
 import { Icon, type IconName } from './icons';
-import { PHRASES, pickOne, useReactions, useSize } from './hooks';
+import { PHRASES, pickOne, useAmbient, useDrag, useReactions, useSize, useTimers, useWalks } from './hooks';
 import { Dialog, PillBtn, RoundBtn } from './kit';
 import { PetBar, PetPicker, PetSprite, usePets } from './pets';
 import { Confetti, PhotoFlash, Placed, SvgBubble } from './scene';
@@ -25,7 +25,12 @@ const ROOM_META: Record<RoomId, { name: string; icon: IconName }> = {
   garden: { name: 'Garden', icon: 'tree' },
 };
 const TABLE_TOP: Record<string, number> = { 'dining-table': -112, 'round-table': -104, 'picnic-table': -112, 'coffee-table': -68, desk: -122 };
+const MEAL_SEATS = new Set(['chair', 'stool', 'garden-chair', 'garden-bench', 'sofa', 'loveseat', 'armchair']);
+/** Things that hum, pour or play while on: switching them OFF is just a click. */
+const QUIET_OFF = new Set(['radio', 'water', 'whistle', 'tv', 'pop', 'sparkle']);
 const SEAT_ACTS = new Set(['sit', 'lie', 'bathe', 'swing', 'slide', 'jump']);
+
+const slideEnd = (it: PlacedItem) => ({ x: it.x + (it.flip ? -170 : 170), y: Math.min(STAGE.floorMax, it.y + 10) });
 
 type Event = 'party' | 'photo' | 'meal' | 'birthday' | null;
 
@@ -48,6 +53,28 @@ function clampItem(def: FurnitureDef, x: number, y: number) {
   }
   return { x: cx, y: Math.round(cy) };
 }
+
+/** One layer of an item's art. Kept as is until its colour, switch or bites change, so moving one thing doesn't redraw the room. */
+const ItemArt = memo(function ItemArt({ def, c, on, front, bites = 0, uid }: { def: FurnitureDef; c: string; on: boolean; front?: boolean; bites?: number; uid: string }) {
+  const art = front ? def.front?.(c, on) : def.draw(c, on);
+  if (!bites) return <>{art}</>;
+  const id = `bite-${uid}`;
+  return (
+    <g mask={`url(#${id})`}>
+      <mask id={id} maskUnits="userSpaceOnUse" x={-def.w} y={-def.h - 30} width={def.w * 2} height={def.h + 50}>
+        <rect x={-def.w} y={-def.h - 30} width={def.w * 2} height={def.h + 50} fill="#fff" />
+        {[def.w * 0.32, -def.w * 0.26].slice(0, bites).map((x) => (
+          <g key={x} fill="#000">
+            <circle cx={x} cy={-def.h * 0.78} r={def.h * 0.36} />
+            <circle cx={x - def.h * 0.24} cy={-def.h * 0.6} r={def.h * 0.16} />
+            <circle cx={x + def.h * 0.24} cy={-def.h * 0.56} r={def.h * 0.16} />
+          </g>
+        ))}
+      </mask>
+      {art}
+    </g>
+  );
+});
 
 /** Furniture thumbnail for the catalogue. */
 const FurnThumb = memo(function FurnThumb({ def, v = 0 }: { def: FurnitureDef; v?: number }) {
@@ -167,18 +194,41 @@ export function Room({ houseId, room }: { houseId: string; room: RoomId }) {
   const [fun, setFun] = useState(false);
   const [confetti, setConfetti] = useState(false);
   const [panX, setPanX] = useState<number | null>(null);
-  const panRef = useRef<{ x: number; start: number } | null>(null);
+  const floorTap = useRef<{ id: number; x: number; y: number; pan: number; moved: boolean } | null>(null);
   const { reactions, react } = useReactions();
   const svgRef = useRef<SVGSVGElement>(null);
-  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  const later = (fn: () => void, ms: number) => timers.current.push(setTimeout(fn, ms));
-  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  const { after, cancel } = useTimers();
+  const { walking, walk, halt } = useWalks();
+  /** while someone strolls, the depth they are heading for (so they pass in front of or behind things) */
+  const [depth, setDepth] = useState<Record<string, number>>({});
+  const startDrag = useDrag();
+  const [nudged, setNudged] = useState<string | null>(null);
+  const endEvent = () => {
+    (['event', 'confetti', 'snap'] as const).forEach(cancel);
+    setEvent(null);
+    setConfetti(false);
+  };
   useEffect(() => {
     setSelItem(null);
     setSelChar(null);
     setSelPet(null);
-    setEvent(null);
+    setFun(false);
+    endEvent();
     setUndo([]);
+    // Someone who was half way down a slide when the child looked away has reached the bottom by now.
+    g.update((w) => {
+      const items = w.houses.find((h) => h.id === houseId)?.rooms[room].items ?? [];
+      let changed = false;
+      const residents = w.residents.map((r) => {
+        const on = r.at.place === 'house' && r.at.houseId === houseId && r.at.room === room && r.at.on;
+        const it = on && items.find((i) => i.uid === on);
+        if (!it || furn(it.id)?.act !== 'slide') return r;
+        changed = true;
+        return { ...r, at: { place: 'house' as const, houseId, room, ...slideEnd(it) } };
+      });
+      return changed ? { ...w, residents } : w;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [room]);
 
   const decorItems = useMemo(() => (cat === 'wallpaper' || cat === 'floor' ? [] : FURNITURE.filter((f) => f.cat === cat).sort((a, b) => Number(b.rooms.includes(room)) - Number(a.rooms.includes(room)))), [cat, room]);
@@ -186,6 +236,9 @@ export function Room({ houseId, room }: { houseId: string; room: RoomId }) {
     const score = (c: FurnCat) => (FURNITURE.some((f) => f.cat === c && f.rooms.includes(room)) ? 0 : 1);
     return [...FURN_CATS].sort((a, b) => score(a.id) - score(b.id));
   }, [room]);
+
+  const ambient = useRef(() => {});
+  useAmbient(!g.calm && !g.paused && !g.resting && !decor && !event && !drag && !invite && !petFor, () => ambient.current(), 7500);
 
   if (!house) return null;
   const data = house.rooms[room];
@@ -212,10 +265,10 @@ export function Room({ houseId, room }: { houseId: string; room: RoomId }) {
     g.update((w) => updateRoom(w, houseId, room, fn));
   };
   const setItem = (uid: string, patch: Partial<PlacedItem>, remember = true) => setRoom((r) => ({ ...r, items: r.items.map((i) => (i.uid === uid ? { ...i, ...patch } : i)) }), remember);
-  const moveChar = (r: Resident, patch: Partial<{ x: number; y: number; on?: string; seat?: number }>) =>
+  const moveChar = (r: Resident, patch: Partial<{ x: number; y: number; on?: string; seat?: number }>, onlyIfOn?: string) =>
     g.update((w) => {
-      const cur = w.residents.find((x) => x.id === r.id)!;
-      if (cur.at.place !== 'house') return w;
+      const cur = w.residents.find((x) => x.id === r.id);
+      if (cur?.at.place !== 'house' || (onlyIfOn && cur.at.on !== onlyIfOn)) return w;
       const at = { ...cur.at, ...patch };
       if (!('on' in patch)) {
         /* keep */
@@ -242,13 +295,13 @@ export function Room({ houseId, room }: { houseId: string; room: RoomId }) {
   // ---- seats ----
   const occupied = (uid: string, seat: number) => here.some((r) => r.at.place === 'house' && r.at.on === uid && r.at.seat === seat);
   const seatPos = (it: PlacedItem, def: FurnitureDef, s: number) => ({ x: it.x + (def.seats![s].x * (it.flip ? -1 : 1)), y: it.y + def.seats![s].y });
-  const findSeat = (x: number, y: number, maxD = 110): { it: PlacedItem; def: FurnitureDef; s: number } | null => {
+  const findSeat = (x: number, y: number, forId: string, maxD = 110): { it: PlacedItem; def: FurnitureDef; s: number } | null => {
     let best: { it: PlacedItem; def: FurnitureDef; s: number; d: number } | null = null;
     for (const it of data.items) {
       const def = furn(it.id);
       if (!def?.seats || !def.act || !SEAT_ACTS.has(def.act)) continue;
       def.seats.forEach((_, s) => {
-        if (occupied(it.uid, s)) return;
+        if (here.some((r) => r.id !== forId && r.at.place === 'house' && r.at.on === it.uid && r.at.seat === s)) return;
         const p = seatPos(it, def, s);
         // generous hit: anywhere over the furniture counts
         const over = Math.abs(x - it.x) < def.w / 2 && y > it.y - def.h - 40 && y < it.y + 40;
@@ -260,6 +313,7 @@ export function Room({ houseId, room }: { houseId: string; room: RoomId }) {
   };
 
   const seatOn = (r: Resident, it: PlacedItem, def: FurnitureDef, s: number) => {
+    settle(r.id);
     moveChar(r, { on: it.uid, seat: s });
     const act = def.act!;
     const say = (phrases: readonly string[]) => pickOne(def.say ?? phrases);
@@ -268,7 +322,7 @@ export function Room({ houseId, room }: { houseId: string; room: RoomId }) {
     else if (act === 'bathe') react(r.id, { anim: 'idle', expr: 'laugh', bubble: say(PHRASES.bath) }, 2600);
     else if (act === 'slide') {
       react(r.id, { anim: 'idle', expr: 'surprised', bubble: 'Wheee!' }, 1600);
-      later(() => moveChar(r, { on: undefined, x: it.x + (it.flip ? -170 : 170), y: Math.min(STAGE.floorMax, it.y + 10) }), 1500);
+      after(1500, () => moveChar(r, { on: undefined, ...slideEnd(it) }, it.uid), `ride-${r.id}`);
     } else if (act === 'jump') react(r.id, { anim: 'jump', expr: 'laugh', bubble: pickOne(PHRASES.jump) }, 3000);
     else if (act === 'swing') react(r.id, { anim: 'swing', expr: 'laugh', bubble: 'Higher!' }, 2600);
     else react(r.id, { anim: 'idle', expr: 'happy', bubble: say(PHRASES.sit) }, 2200);
@@ -279,14 +333,17 @@ export function Room({ houseId, room }: { houseId: string; room: RoomId }) {
     if (!o) return;
     g.sfx('hello');
     react(r.id, { anim: 'wave', expr: 'happy', bubble: pickOne(PHRASES.greet(o.name)) }, 2200);
-    later(() => react(o.id, { anim: pickOne(['wave', 'dance', 'clap'] as const), expr: 'love', bubble: pickOne(PHRASES.greet(r.name)) }, 2200), 600);
+    after(600, () => react(o.id, { anim: pickOne(['wave', 'dance', 'clap'] as const), expr: 'love', bubble: pickOne(PHRASES.greet(r.name)) }, 2200));
   };
 
   // ---- interactions ----
   const interact = (it: PlacedItem, def: FurnitureDef) => {
     const act = def.act;
     if (!act) {
+      // nothing to switch on, but a tap should always do something
       g.sfx('tap');
+      setNudged(it.uid);
+      after(420, () => setNudged(null), 'nudge');
       return;
     }
     if (SEAT_ACTS.has(act)) {
@@ -301,24 +358,24 @@ export function Room({ houseId, room }: { houseId: string; room: RoomId }) {
     }
     if (act === 'toggle' || act === 'open') {
       setItem(it.uid, { on: !it.on }, false);
-      g.sfx(def.sfx ?? 'click');
+      g.sfx(it.on && act === 'toggle' && QUIET_OFF.has(def.sfx ?? '') ? 'click' : (def.sfx ?? 'click'));
       return;
     }
     if (act === 'water') {
       setWatering(it.uid);
       g.sfx('water');
-      later(() => {
-        setWatering(null);
+      after(1300, () => {
+        setWatering((cur) => (cur === it.uid ? null : cur));
         setItem(it.uid, { on: true }, false);
         g.sfx('sparkle');
-      }, 1300);
+      }, `water-${it.uid}`);
       return;
     }
     if (act === 'cook') {
       flash(it.uid, 3000);
       g.sfx(def.sfx === 'ding' ? 'sizzle' : def.sfx ?? 'sizzle');
-      if (def.sfx === 'ding') later(() => g.sfx('ding'), 2600);
-      here.slice(0, 2).forEach((r) => later(() => react(r.id, { anim: 'clap', expr: 'love', bubble: pickOne(PHRASES.eat) }, 2000), 2700));
+      if (def.sfx === 'ding') after(2600, () => g.sfx('ding'), `ding-${it.uid}`);
+      here.slice(0, 2).forEach((r) => after(2700, () => react(r.id, { anim: 'clap', expr: 'love', bubble: pickOne(PHRASES.eat) }, 2000), `eat-${r.id}`));
       return;
     }
     if (act === 'paint') {
@@ -326,11 +383,11 @@ export function Room({ houseId, room }: { houseId: string; room: RoomId }) {
       g.sfx('swap');
       const artist = (selChar && here.find((r) => r.id === selChar)) || here.find((r) => r.at.place === 'house' && !r.at.on);
       if (artist) react(artist.id, { anim: 'wave', expr: 'happy', bubble: 'Swish swish!' }, 1000);
-      later(() => {
+      after(1000, () => {
         setItem(it.uid, { on: !it.on }, false);
         g.sfx('sparkle');
         if (artist) react(artist.id, { anim: 'clap', expr: 'proud', bubble: 'Ta-da!' }, 2200);
-      }, 1000);
+      }, `paint-${it.uid}`);
       return;
     }
     if (act === 'dress') {
@@ -340,89 +397,91 @@ export function Room({ houseId, room }: { houseId: string; room: RoomId }) {
       return;
     }
     if (act === 'eat') {
-      flash(it.uid, 1400);
+      const who = here.slice(0, 3);
+      if (!who.length) {
+        setNudged(it.uid);
+        after(420, () => setNudged(null), 'nudge');
+        g.sfx('tap');
+        return;
+      }
       g.sfx('munch');
-      here.slice(0, 3).forEach((r, i) => later(() => react(r.id, { anim: 'idle', expr: 'love', bubble: pickOne(PHRASES.eat) }, 2200), 200 + i * 350));
+      const bites = (it.n ?? 0) + 1;
+      const gone = bites >= TREAT_BITES;
+      setRoom((r) => ({ ...r, items: gone ? r.items.filter((i) => i.uid !== it.uid) : r.items.map((i) => (i.uid === it.uid ? { ...i, n: bites } : i)) }), false);
+      if (gone) after(350, () => g.sfx('sparkle'));
+      who.forEach((r, i) => after(200 + i * 350, () => react(r.id, { anim: 'idle', expr: 'love', bubble: pickOne(gone ? PHRASES.allGone : PHRASES.eat) }, 2200), `eat-${r.id}`));
       return;
     }
     // music, pet, bounce, shake
     flash(it.uid, act === 'music' ? 2600 : 1600);
     g.sfx(def.sfx ?? 'pop');
-    if (act === 'music') here.forEach((r, i) => later(() => react(r.id, { anim: i % 2 ? 'dance' : 'clap', expr: 'sing' }, 2400), i * 150));
+    if (act === 'music') here.forEach((r, i) => after(i * 150, () => react(r.id, { anim: i % 2 ? 'dance' : 'clap', expr: 'sing' }, 2400)));
   };
   const flash = (uid: string, ms: number) => {
     setTemp((t) => ({ ...t, [uid]: true }));
-    later(() => setTemp((t) => ({ ...t, [uid]: false })), ms);
+    after(ms, () => setTemp((t) => ({ ...t, [uid]: false })), `flash-${uid}`);
   };
 
   // ---- pointer: items ----
   const startItemPointer = (it: PlacedItem, def: FurnitureDef) => (e: React.PointerEvent) => {
     e.stopPropagation();
-    if (event) return;
-    const start = { x: e.clientX, y: e.clientY };
+    if (event === 'photo') return;
     const p0 = toStage(e.clientX, e.clientY);
-    const off = { x: it.x - p0.x, y: it.y - p0.y };
     const canDrag = decor || def.place === 'free';
-    let moved = false;
-    let snapshot = false;
-    const move = (ev: PointerEvent) => {
-      if (!canDrag) return;
-      if (!moved && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > 8) {
-        moved = true;
-        if (decor) setSelItem(it.uid);
-      }
-      if (moved) {
-        if (!snapshot) {
-          snapshot = true;
-          setUndo((u) => [...u.slice(-39), data]);
-        }
-        const p = toStage(ev.clientX, ev.clientY);
-        const c = clampItem(def, p.x + off.x, p.y + off.y);
-        setDrag({ kind: 'item', id: it.uid, x: c.x, y: c.y });
-      }
+    const spot = (x: number, y: number) => {
+      const p = toStage(x, y);
+      return clampItem(def, p.x + it.x - p0.x, p.y + it.y - p0.y);
     };
-    const up = (ev: PointerEvent) => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-      window.removeEventListener('pointercancel', up);
-      if (moved) {
-        const p = toStage(ev.clientX, ev.clientY);
-        const c = clampItem(def, p.x + off.x, p.y + off.y);
-        setItem(it.uid, { x: c.x, y: c.y }, false);
+    startDrag(e, {
+      slop: 8,
+      onStart: () => canDrag && decor && setSelItem(it.uid),
+      onMove: (x, y) => canDrag && setDrag({ kind: 'item', id: it.uid, ...spot(x, y) }),
+      onDrop: (x, y) => {
         setDrag(null);
+        if (!canDrag) return;
+        setItem(it.uid, spot(x, y));
         g.sfx('place');
-        // characters sitting on it come along
-      } else if (decor) {
-        g.sfx('tap');
-        setSelItem((s) => (s === it.uid ? null : it.uid));
-      } else interact(it, def);
-    };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
-    window.addEventListener('pointercancel', up);
+      },
+      onCancel: () => setDrag(null),
+      onTap: () => {
+        if (decor) {
+          g.sfx('tap');
+          setSelItem((s) => (s === it.uid ? null : it.uid));
+        } else interact(it, def);
+      },
+    });
   };
 
   // ---- pointer: characters ----
   const startCharPointer = (r: Resident) => (e: React.PointerEvent) => {
     e.stopPropagation();
-    if (decor || event) return;
-    const start = { x: e.clientX, y: e.clientY };
-    let moved = false;
-    const move = (ev: PointerEvent) => {
-      if (!moved && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > 10) {
-        moved = true;
+    if (decor || event === 'photo') return;
+    startDrag(e, {
+      onStart: () => {
+        settle(r.id);
+        setSelPet(null);
         setSelChar(r.id);
-      }
-      if (moved) {
-        const p = toStage(ev.clientX, ev.clientY);
+      },
+      onMove: (cx, cy) => {
+        const p = toStage(cx, cy);
         setDrag({ kind: 'char', id: r.id, x: Math.max(60, Math.min(STAGE.w - 60, p.x)), y: Math.max(STAGE.floorMin - 200, Math.min(STAGE.floorMax, p.y + 60)) });
-      }
-    };
-    const up = (ev: PointerEvent) => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-      window.removeEventListener('pointercancel', up);
-      if (!moved) {
+      },
+      onCancel: () => setDrag(null),
+      onDrop: (cx, cy) => {
+        setDrag(null);
+        const p = toStage(cx, cy);
+        const x = Math.max(60, Math.min(STAGE.w - 60, p.x));
+        const y = Math.max(STAGE.floorMin, Math.min(STAGE.floorMax, p.y + 60));
+        moveChar(r, { x, y, on: undefined });
+        const seat = findSeat(p.x, p.y + 60, r.id);
+        if (seat) {
+          seatOn(r, seat.it, seat.def, seat.s);
+          return;
+        }
+        g.sfx('place');
+        greetNearby(r, x, y);
+      },
+      onTap: () => {
         setSelPet(null);
         setSelChar(r.id);
         const p = PERSONALITIES.find((x) => x.id === r.personality) ?? PERSONALITIES[0];
@@ -435,25 +494,50 @@ export function Room({ houseId, room }: { houseId: string; room: RoomId }) {
         ];
         const [a, ex] = pickOne(opts);
         react(r.id, { anim: r.at.place === 'house' && r.at.on ? 'idle' : a, expr: ex, bubble: pickOne(p.hello) }, 2000);
-        return;
-      }
-      const p = toStage(ev.clientX, ev.clientY);
-      const x = Math.max(60, Math.min(STAGE.w - 60, p.x));
-      const y = Math.max(STAGE.floorMin, Math.min(STAGE.floorMax, p.y + 60));
-      setDrag(null);
-      const seat = findSeat(p.x, p.y + 60);
-      if (seat) {
-        moveChar(r, { x, y, on: undefined });
-        seatOn(r, seat.it, seat.def, seat.s);
-        return;
-      }
-      moveChar(r, { x, y, on: undefined });
-      g.sfx('place');
-      greetNearby(r, x, y);
-    };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
-    window.addEventListener('pointercancel', up);
+      },
+    });
+  };
+
+  // ---- strolling ----
+  /** Stops a stroll at once (picked up, sat down, sent away…). */
+  const settle = (id: string) => {
+    cancel(`step-${id}`);
+    halt(id);
+    setDepth((d) => {
+      if (!(id in d)) return d;
+      const n = { ...d };
+      delete n[id];
+      return n;
+    });
+  };
+  /** Tapping the floor sends the chosen friend there, just like on the street. */
+  const strollTo = (r: Resident, px: number, py: number) => {
+    if (r.at.place !== 'house') return;
+    const x = Math.max(60, Math.min(STAGE.w - 60, px));
+    const y = Math.max(STAGE.floorMin, Math.min(STAGE.floorMax, py));
+    const from = { x: r.at.x, y: r.at.y };
+    const seat = r.at.on ? data.items.find((i) => i.uid === (r.at as { on?: string }).on) : undefined;
+    if (seat) {
+      from.x = seat.x;
+      from.y = Math.min(STAGE.floorMax, seat.y + 10);
+      moveChar(r, { on: undefined, ...from });
+    }
+    const ms = Math.min(2600, Math.max(300, Math.hypot(x - from.x, (y - from.y) * 2) * 2.4));
+    // First take their new place in front of or behind things, then set off: moving an element
+    // and animating it in the same breath would make them jump.
+    setDepth((d) => ({ ...d, [r.id]: y }));
+    react(r.id, { anim: 'walk', expr: 'happy' }, ms + 40);
+    after(
+      40,
+      () => {
+        walk(r.id, from.x, x, ms, () => {
+          settle(r.id);
+          greetNearby(r, x, y);
+        });
+        moveChar(r, { x, y });
+      },
+      `step-${r.id}`,
+    );
   };
 
   // ---- pointer: new item from catalogue ----
@@ -462,54 +546,37 @@ export function Room({ houseId, room }: { houseId: string; room: RoomId }) {
    * and a sideways swipe only scrolls the catalogue (it never adds anything).
    */
   const startNewPointer = (def: FurnitureDef) => (e: React.PointerEvent) => {
-    const start = { x: e.clientX, y: e.clientY };
     let mode: 'pending' | 'drag' | 'scroll' = 'pending';
-    const stop = () => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-      window.removeEventListener('pointercancel', cancel);
-    };
-    const move = (ev: PointerEvent) => {
-      const dx = ev.clientX - start.x;
-      const dy = ev.clientY - start.y;
-      if (mode === 'pending') {
-        if (Math.abs(dx) > 10 && Math.abs(dx) >= Math.abs(dy)) {
-          mode = 'scroll';
-          stop();
-          return;
+    const start = { x: e.clientX, y: e.clientY };
+    startDrag(e, {
+      onMove: (x, y) => {
+        const dx = x - start.x;
+        const dy = y - start.y;
+        if (mode === 'pending') {
+          if (Math.abs(dx) > 10 && Math.abs(dx) >= Math.abs(dy)) mode = 'scroll';
+          else if (dy < -14 && Math.abs(dy) > Math.abs(dx)) mode = 'drag';
         }
-        if (dy < -14 && Math.abs(dy) > Math.abs(dx)) mode = 'drag';
-        else return;
-      }
-      const p = toStage(ev.clientX, ev.clientY);
-      const c = clampItem(def, p.x, p.y + def.h / 3);
-      setDrag({ kind: 'new', id: def.id, x: c.x, y: c.y });
-    };
-    const cancel = () => {
-      stop();
-      setDrag(null);
-    };
-    const up = (ev: PointerEvent) => {
-      stop();
-      setDrag(null);
-      if (mode === 'pending') {
-        if (Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 10) addItem(def);
-        return;
-      }
-      if (mode !== 'drag') return;
-      const rect = svgRef.current!.getBoundingClientRect();
-      if (ev.clientY > rect.bottom || ev.clientY < rect.top) return;
-      const p = toStage(ev.clientX, ev.clientY);
-      addItem(def, p.x, p.y + def.h / 3);
-    };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
-    window.addEventListener('pointercancel', cancel);
+        if (mode !== 'drag') return;
+        const p = toStage(x, y);
+        setDrag({ kind: 'new', id: def.id, ...clampItem(def, p.x, p.y + def.h / 3) });
+      },
+      onCancel: () => setDrag(null),
+      onDrop: (x, y) => {
+        setDrag(null);
+        if (mode !== 'drag') return;
+        const rect = svgRef.current!.getBoundingClientRect();
+        if (y > rect.bottom || y < rect.top) return;
+        const p = toStage(x, y);
+        addItem(def, p.x, p.y + def.h / 3);
+      },
+      onTap: () => addItem(def),
+    });
   };
 
   // ---- events (party, photo, meal, birthday) ----
   const startEvent = (ev: Exclude<Event, null>) => {
     setFun(false);
+    endEvent();
     setEvent(ev);
     setSelChar(null);
     const free = here;
@@ -517,33 +584,32 @@ export function Room({ houseId, room }: { houseId: string; room: RoomId }) {
       g.sfx('cheer');
       setConfetti(true);
       free.forEach((r, i) => react(r.id, { anim: (['dance', 'spin', 'jump', 'clap'] as const)[i % 4], expr: i % 2 ? 'laugh' : 'sing', bubble: i === 0 ? pickOne(PHRASES.dance) : undefined }, 5000));
-      later(() => {
-        setEvent(null);
-        setConfetti(false);
-      }, 5200);
+      after(5200, endEvent, 'event');
     } else if (ev === 'photo') {
       free.forEach((r, i) => react(r.id, { anim: i % 2 ? 'cheer' : 'wave', expr: i % 3 === 0 ? 'wink' : 'happy', bubble: i === 0 ? pickOne(PHRASES.photo) : undefined }, 2600));
-      later(() => g.sfx('camera'), 1000);
-      later(() => setEvent(null), 2800);
+      after(900, () => g.sfx('camera'), 'snap');
+      after(2800, endEvent, 'event');
     } else if (ev === 'meal') {
       g.sfx('ding');
-      // sit everyone on free seats near tables, if any
-      const chairs = data.items.filter((i) => ['chair', 'stool', 'garden-chair', 'garden-bench', 'sofa', 'loveseat', 'armchair'].includes(i.id));
-      let ci = 0;
+      // Everyone standing gets a free seat of their own, nearest the table first.
+      const table = data.items.find((i) => TABLE_TOP[i.id] !== undefined);
+      const near = (i: PlacedItem) => (table ? Math.hypot(i.x - table.x, i.y - table.y) : 0);
+      const seats = data.items
+        .filter((i) => MEAL_SEATS.has(i.id))
+        .sort((a, b) => near(a) - near(b))
+        .flatMap((it) => furn(it.id)!.seats!.map((_, seat) => ({ on: it.uid, seat })))
+        .filter((s) => !occupied(s.on, s.seat));
       free.forEach((r, i) => {
-        while (ci < chairs.length) {
-          const it = chairs[ci];
-          const def = furn(it.id)!;
-          const s = def.seats!.findIndex((_, k) => !occupied(it.uid, k));
-          if (s >= 0) {
-            moveChar(r, { on: it.uid, seat: s });
-            break;
+        if (r.at.place === 'house' && !r.at.on) {
+          const seat = seats.shift();
+          if (seat) {
+            settle(r.id);
+            moveChar(r, seat);
           }
-          ci++;
         }
-        later(() => react(r.id, { anim: 'clap', expr: 'love', bubble: pickOne(PHRASES.eat) }, 2400), 600 + i * 500);
+        after(600 + i * 500, () => react(r.id, { anim: 'clap', expr: 'love', bubble: pickOne(PHRASES.eat) }, 2400), `eat-${r.id}`);
       });
-      later(() => setEvent(null), 6000);
+      after(6000, endEvent, 'event');
     } else if (ev === 'birthday') {
       setCandles(true);
       g.sfx('sparkle');
@@ -555,21 +621,19 @@ export function Room({ houseId, room }: { houseId: string; room: RoomId }) {
     setCandles(false);
     setConfetti(true);
     g.sfx('yay');
-    here.forEach((r, i) => later(() => react(r.id, { anim: i % 2 ? 'jump' : 'clap', expr: 'laugh', bubble: i === 0 ? 'Happy birthday!' : i === 1 ? 'Hooray!' : undefined }, 3000), i * 120));
-    later(() => {
-      setConfetti(false);
-      setEvent(null);
-    }, 3600);
+    here.forEach((r, i) => after(i * 120, () => react(r.id, { anim: i % 2 ? 'jump' : 'clap', expr: 'laugh', bubble: i === 0 ? 'Happy birthday!' : i === 1 ? 'Hooray!' : undefined }, 3000)));
+    after(3600, endEvent, 'event');
   };
 
   // ---- invite ----
   const bringHere = (r: Resident) => {
     g.update((w) => moveResident(w, r.id, { place: 'house', houseId, room, x: 300 + Math.random() * 600, y: 600 + Math.random() * 60 }));
     g.sfx('doorbell');
-    later(() => react(r.id, { anim: 'wave', expr: 'happy', bubble: owner && owner.id !== r.id ? pickOne(PHRASES.visit(owner.name)) : pickOne(PHRASES.home) }, 2200), 50);
+    after(50, () => react(r.id, { anim: 'wave', expr: 'happy', bubble: owner && owner.id !== r.id ? pickOne(PHRASES.visit(owner.name)) : pickOne(PHRASES.home) }, 2200));
     setInvite(false);
   };
   const sendOutside = (r: Resident) => {
+    settle(r.id);
     g.update((w) => moveResident(w, r.id, { place: 'street', x: plotX(house.plot) + 140 + Math.random() * 60 }));
     g.sfx('door');
     setSelChar(null);
@@ -578,6 +642,9 @@ export function Room({ houseId, room }: { houseId: string; room: RoomId }) {
   // ---- decorate helpers ----
   const enterDecor = () => {
     g.sfx('sparkle');
+    endEvent();
+    setFun(false);
+    here.forEach((r) => settle(r.id));
     setDecor(true);
     setSelChar(null);
     setSelPet(null);
@@ -594,6 +661,17 @@ export function Room({ houseId, room }: { houseId: string; room: RoomId }) {
   const selected = selItem ? data.items.find((i) => i.uid === selItem) : undefined;
   const selDef = selected ? furn(selected.id) : undefined;
 
+  // A quiet room still has people humming and chatting in it now and then.
+  ambient.current = () => {
+    const about = here.filter((r) => !reactions[r.id] && walking[r.id] === undefined);
+    if (!about.length) return;
+    const r = pickOne(about);
+    const at = r.at as { on?: string };
+    const def = furn(data.items.find((i) => i.uid === at.on)?.id ?? '');
+    if (def?.act === 'lie') return; // let them sleep
+    react(r.id, { anim: def ? 'idle' : pickOne(['wave', 'idle', 'twirl', 'clap'] as const), expr: pickOne(['happy', 'wink', 'sing'] as const), bubble: pickOne(PHRASES.quiet) }, 2000);
+  };
+
   // ---- render lists ----
   const items = data.items.map((it) => (drag && (drag.kind === 'item') && drag.id === it.uid ? { ...it, x: drag.x, y: drag.y } : it));
   const wallItems = items.filter((i) => furn(i.id)?.place === 'wall').sort((a, b) => a.y - b.y);
@@ -605,7 +683,7 @@ export function Room({ houseId, room }: { houseId: string; room: RoomId }) {
   const freeChars = here.filter((r) => r.at.place === 'house' && (!r.at.on || !data.items.some((i) => i.uid === (r.at as { on?: string }).on)));
   const usersOf = (uid: string) => here.filter((r) => r.at.place === 'house' && r.at.on === uid);
 
-  const charNode = (r: Resident, x: number, y: number, inSeat?: { def: FurnitureDef }) => {
+  const charNode = (r: Resident, x: number, y: number, inSeat?: { def: FurnitureDef; flip: boolean }) => {
     const re = reactions[r.id];
     const isDrag = drag?.kind === 'char' && drag.id === r.id;
     const act = inSeat?.def.act;
@@ -615,15 +693,18 @@ export function Room({ houseId, room }: { houseId: string; room: RoomId }) {
     if (!isDrag && pose === 'sit' && (anim === 'walk' || anim === 'jump')) anim = 'idle';
     const expr: Expression = isDrag ? 'surprised' : re?.expr ?? (lie ? 'sleepy' : 'happy');
     return (
-      <Placed key={r.id} x={x} y={y} s={CS} look={r.look} outfit={r.outfit} anim={anim} expr={expr} pose={pose} lie={lie} selected={selChar === r.id && !decor} onPointerDown={startCharPointer(r)} label={r.name}>
+      <Placed key={r.id} x={x} y={y} s={CS} look={r.look} outfit={r.outfit} anim={anim} expr={expr} pose={pose} lie={lie} selected={selChar === r.id && !decor} onPointerDown={startCharPointer(r)} label={r.name} walkMs={isDrag || inSeat ? undefined : walking[r.id]}>
         {re?.bubble &&
           (lie ? (
             // lying down turns the character on their side; turn the bubble back upright
-            <g transform="translate(0 -220) rotate(90)">
+            <g transform={`translate(0 -220) rotate(90)${inSeat?.flip ? ' scale(-1 1)' : ''}`}>
               <SvgBubble x={0} y={-66} text={re.bubble} size={34} />
             </g>
           ) : (
-            <SvgBubble x={0} y={-330} text={re.bubble} size={34} />
+            // furniture that's turned around mirrors whoever is on it, but never their words
+            <g transform={inSeat?.flip ? 'scale(-1 1)' : undefined}>
+              <SvgBubble x={0} y={-330} text={re.bubble} size={34} />
+            </g>
           ))}
       </Placed>
     );
@@ -651,10 +732,11 @@ export function Room({ houseId, room }: { houseId: string; room: RoomId }) {
         y={p.y}
         s={PS}
         feeling={feelings[r.id]}
-        mood={event === 'party' ? 'happy' : bed ? 'nap' : undefined}
+        mood={walking[r.id] !== undefined ? 'walk' : event === 'party' ? 'happy' : bed ? 'nap' : undefined}
+        walkMs={drag?.id === r.id ? undefined : walking[r.id]}
         selected={selPet === r.id && !decor}
         onTap={
-          decor || event
+          decor || event === 'photo'
             ? undefined
             : () => {
                 setSelChar(null);
@@ -677,17 +759,20 @@ export function Room({ houseId, room }: { houseId: string; room: RoomId }) {
     const seatChars = users.map((r) => {
       const at = r.at as { seat?: number };
       const s = def.seats?.[at.seat ?? 0] ?? def.seats?.[0] ?? { x: 0, y: 0 };
-      return charNode(r, s.x, s.y, { def });
+      return charNode(r, s.x, s.y, { def, flip: it.flip });
     });
     return (
       <g key={it.uid} transform={`translate(${it.x} ${it.y}) scale(${it.flip ? -1 : 1} 1)`} className={`mhs-item${isSel ? ' is-selected' : ''}${decor ? ' is-decor' : ''}`} onPointerDown={startItemPointer(it, def)} role="button" aria-label={def.name}>
-        <rect x={-def.w / 2} y={-def.h} width={def.w} height={def.h} fill="transparent" />
+        {/* small things get a finger-sized touch area */}
+        <rect x={-Math.max(def.w, 90) / 2} y={-Math.max(def.h, 80)} width={Math.max(def.w, 90)} height={Math.max(def.h, 80)} fill="transparent" />
         {(def.place === 'floor' || def.place === 'free') && <ellipse cx={4} cy={1} rx={def.w * 0.5} ry={Math.max(5, def.w * 0.04)} fill="#3a1f5c" opacity={0.15} />}
-        {def.draw(c, on)}
+        <g className={nudged === it.uid ? 'mhs-nudge' : undefined}>
+          <ItemArt def={def} c={c} on={on} bites={it.n} uid={it.uid} />
+        </g>
         {def.act === 'swing' ? (
           <g className={busy ? 'mhs-swing-seat is-swinging' : 'mhs-swing-seat'}>
             {seatChars}
-            {def.front?.(c, on)}
+            <ItemArt def={def} c={c} on={on} uid={it.uid} front />
           </g>
         ) : def.act === 'slide' && busy ? (
           <g className="mhs-sliding">{seatChars}</g>
@@ -704,7 +789,7 @@ export function Room({ houseId, room }: { houseId: string; room: RoomId }) {
             ) : (
               seatChars
             )}
-            {def.front?.(c, on || users.length > 0)}
+            <ItemArt def={def} c={c} on={on || users.length > 0} uid={it.uid} front />
           </>
         )}
         {watering === it.uid && (
@@ -727,9 +812,9 @@ export function Room({ houseId, room }: { houseId: string; room: RoomId }) {
       const at = r.at as { x: number; y: number };
       const x = isDrag ? drag.x : at.x;
       const y = isDrag ? drag.y : at.y;
-      return { y: y + 1, node: charNode(r, x, y) };
+      return { y: (isDrag ? y : (depth[r.id] ?? y)) + 1, node: charNode(r, x, y) };
     }),
-    ...here.filter((r) => r.pet).map((r) => ({ y: petSpot(r).y + 2, node: petNode(r) })),
+    ...here.filter((r) => r.pet).map((r) => ({ y: (depth[r.id] !== undefined ? Math.min(STAGE.floorMax, depth[r.id] + 5) : petSpot(r).y) + 2, node: petNode(r) })),
   ].sort((a, b) => a.y - b.y);
 
   const tableItem = data.items.find((i) => TABLE_TOP[i.id] !== undefined);
@@ -778,17 +863,32 @@ export function Room({ houseId, room }: { houseId: string; room: RoomId }) {
           className="mhs-room__svg"
           viewBox={`${-offX / scale} ${-offY / scale} ${size.w / scale} ${size.h / scale}`}
           onPointerDown={(e) => {
+            if (floorTap.current && !e.isPrimary && floorTap.current.id !== e.pointerId) return;
+            floorTap.current = { id: e.pointerId, x: e.clientX, y: e.clientY, pan, moved: false };
+          }}
+          onPointerMove={(e) => {
+            const t = floorTap.current;
+            if (!t || t.id !== e.pointerId) return;
+            if (Math.hypot(e.clientX - t.x, e.clientY - t.y) > 8) t.moved = true;
+            if (t.moved && maxPan > 0) setPanX(Math.max(0, Math.min(maxPan, t.pan - (e.clientX - t.x) / scale)));
+          }}
+          onPointerUp={(e) => {
+            const t = floorTap.current;
+            if (!t || t.id !== e.pointerId) return;
+            floorTap.current = null;
+            if (t.moved) return;
+            const p = toStage(e.clientX, e.clientY);
+            const chosen = !decor && event !== 'photo' && here.find((r) => r.id === selChar);
+            if (chosen && p.y > STAGE.wall) {
+              strollTo(chosen, p.x, p.y);
+              return;
+            }
             setSelItem(null);
             setSelChar(null);
             setSelPet(null);
-            if (maxPan > 0) panRef.current = { x: e.clientX, start: pan };
+            setFun(false);
           }}
-          onPointerMove={(e) => {
-            const p = panRef.current;
-            if (p) setPanX(Math.max(0, Math.min(maxPan, p.start - (e.clientX - p.x) / scale)));
-          }}
-          onPointerUp={() => (panRef.current = null)}
-          onPointerCancel={() => (panRef.current = null)}
+          onPointerCancel={() => (floorTap.current = null)}
           role="application"
           aria-label={`${roomName} of ${houseLabel(g.world, house)}`}
         >
@@ -918,7 +1018,7 @@ export function Room({ houseId, room }: { houseId: string; room: RoomId }) {
             </div>
             <div className="mhs-actionbar__btns">
               {seated ? (
-                <RoundBtn icon="jump" label="Get up" size="s" onClick={() => { moveChar(r, { on: undefined }); react(r.id, { anim: 'jump', expr: 'happy' }, 900); }} />
+                <RoundBtn icon="jump" label="Get up" size="s" onClick={() => { const it = data.items.find((i) => i.uid === (r.at as { on?: string }).on); moveChar(r, { on: undefined, ...(it && { x: Math.max(60, Math.min(STAGE.w - 60, it.x)), y: Math.min(STAGE.floorMax, it.y + 14) }) }); react(r.id, { anim: 'jump', expr: 'happy' }, 900); }} />
               ) : (
                 (
                   [
@@ -984,7 +1084,7 @@ export function Room({ houseId, room }: { houseId: string; room: RoomId }) {
                 </button>
               ))}
             {decorItems.map((def) => (
-              <button key={def.id} type="button" className="mhs-tile mhs-tile--furn" aria-label={`Add ${def.name}`} title={def.name} onPointerDown={startNewPointer(def)}>
+              <button key={def.id} type="button" className="mhs-tile mhs-tile--furn" aria-label={`Add ${def.name}`} title={def.name} onPointerDown={startNewPointer(def)} onClick={(e) => e.detail === 0 && addItem(def) /* keyboard */}>
                 <FurnThumb def={def} />
               </button>
             ))}

@@ -80,6 +80,7 @@ export class Sound {
   private step = 0;
   private nextTime = 0;
   private disposed = false;
+  private lastPlayed = new Map<string, number>();
 
   unlock(): void {
     if (this.disposed) return;
@@ -110,7 +111,8 @@ export class Sound {
       silent.start();
       this.syncMusic();
     }
-    if (this.ctx.state === 'suspended' && !this.paused) void this.ctx.resume().catch(() => {});
+    // iOS uses a non-standard 'interrupted' state after a call or Siri.
+    if (this.ctx.state !== 'running' && !this.paused) void this.ctx.resume().catch(() => {});
   }
 
   setEnabled(sound: boolean, music: boolean): void {
@@ -155,6 +157,8 @@ export class Sound {
     this.musicTimer = setInterval(() => {
       const c = this.ctx;
       if (!c || !this.musicBus) return;
+      // After a stall, carry on from now instead of playing every missed note at once.
+      if (this.nextTime < c.currentTime) this.nextTime = c.currentTime + 0.05;
       while (this.nextTime < c.currentTime + 0.25) {
         const i = this.step % TUNE.length;
         const n = TUNE[i];
@@ -260,6 +264,9 @@ export class Sound {
     const ctx = this.ctx;
     if (!ctx || !this.master || !this.sfxOn || this.paused || ctx.state !== 'running') return;
     const t = ctx.currentTime + 0.005;
+    // The same sound twice in a blink (a whole party cheering) is just loud, not better.
+    if (t - (this.lastPlayed.get(name) ?? -1) < 0.06) return;
+    this.lastPlayed.set(name, t);
     switch (name) {
       case 'tap':
         this.tone(880, t, 0.08, 0.18, 'triangle');

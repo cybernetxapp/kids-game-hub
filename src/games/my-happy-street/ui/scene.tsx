@@ -64,7 +64,7 @@ export const Placed = memo(function Placed({
       aria-label={label}
     >
       {selected && <ellipse cx={0} cy={2} rx={52} ry={12} fill="none" stroke="#FFFFFF" strokeWidth={5} strokeDasharray="10 8" className="mhs-ring" />}
-      <rect x={-60} y={-300} width={120} height={305} fill="transparent" />
+      <rect x={-76} y={-300} width={152} height={310} fill="transparent" />
       <Character look={look} outfit={outfit} anim={anim} expression={expr} pose={lie ? 'stand' : pose} held={held} className={held ? 'mhs-holding' : undefined} />
       {children}
     </g>

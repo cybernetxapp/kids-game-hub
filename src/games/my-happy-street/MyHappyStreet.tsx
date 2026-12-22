@@ -11,6 +11,9 @@ import { Street } from './ui/Street';
 import { Studio } from './ui/Studio';
 
 const SAVE_DELAY = 400;
+const RETRY_DELAY = 5000;
+/** With nobody touching the screen for this long, little idle animations stop to save battery. */
+const REST_AFTER = 60_000;
 
 /**
  * My Happy Street — root component.
@@ -30,12 +33,18 @@ export function MyHappyStreet({ sdk }: GameProps) {
   const dirty = useRef(false);
   const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
+  const flushRef = useRef(() => {});
   const flush = useCallback(() => {
     clearTimeout(saveTimer.current);
     if (!dirty.current) return;
-    dirty.current = false;
-    if (!sdk.progress.save(worldRef.current)) console.warn('[my-happy-street] could not save');
+    if (sdk.progress.save(worldRef.current)) dirty.current = false;
+    else {
+      // Storage full or blocked: keep the change marked as unsaved and try again.
+      console.warn('[my-happy-street] could not save');
+      saveTimer.current = setTimeout(() => flushRef.current(), RETRY_DELAY);
+    }
   }, [sdk]);
+  flushRef.current = flush;
 
   const update = useCallback((fn: (w: World) => World) => setWorld(fn), []);
 
@@ -86,11 +95,24 @@ export function MyHappyStreet({ sdk }: GameProps) {
   useEffect(() => sound.setEnabled(hub.soundEnabled && world.prefs.sound, hub.musicEnabled && world.prefs.music), [sound, hub.soundEnabled, hub.musicEnabled, world.prefs.sound, world.prefs.music]);
   useEffect(() => sound.setPaused(paused), [sound, paused]);
 
+  // Resting: a phone left on the sofa shouldn't keep animating forever.
+  const [resting, setResting] = useState(false);
+  const restTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const stir = useCallback(() => {
+    clearTimeout(restTimer.current);
+    setResting(false);
+    restTimer.current = setTimeout(() => setResting(true), REST_AFTER);
+  }, []);
+  useEffect(() => {
+    stir();
+    return () => clearTimeout(restTimer.current);
+  }, [stir]);
+
   const go = useCallback((s: Screen) => setScreen(s), []);
 
   const game: Game = useMemo(
-    () => ({ sdk, world, update, sfx: (s) => sound.play(s), go, calm: hub.reducedMotion, paused }),
-    [sdk, world, update, sound, go, hub.reducedMotion, paused],
+    () => ({ sdk, world, update, sfx: (s) => sound.play(s), go, calm: hub.reducedMotion, paused, resting }),
+    [sdk, world, update, sound, go, hub.reducedMotion, paused, resting],
   );
 
   let content;
@@ -117,7 +139,10 @@ export function MyHappyStreet({ sdk }: GameProps) {
 
   return (
     <GameContext.Provider value={game}>
-      <div className={`mhs${paused ? ' mhs-paused' : ''}${hub.reducedMotion ? ' mhs-calm' : ''}`} onPointerDownCapture={() => sound.unlock()}>
+      <div className={`mhs${paused || resting ? ' mhs-paused' : ''}${hub.reducedMotion ? ' mhs-calm' : ''}`} onPointerDownCapture={() => {
+          sound.unlock();
+          stir();
+        }}>
         {content}
       </div>
     </GameContext.Provider>

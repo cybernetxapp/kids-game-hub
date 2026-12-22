@@ -67,6 +67,8 @@ export function wear(outfit: Outfit, item: Garment, variant: number): Outfit {
       delete next.top;
       delete next.bottom;
       delete next.dress;
+      // a costume shows its own hat or hood (another hat can still be put on over it afterwards)
+      if (item.head) delete next.acc.head;
       break;
     case 'shoes':
       next.shoes = w;
@@ -96,6 +98,11 @@ export function isWorn(outfit: Outfit, item: Garment): Worn | undefined {
   if (item.cat === 'acc') return item.slot && outfit.acc[item.slot]?.id === item.id ? outfit.acc[item.slot] : undefined;
   const w = outfit[item.cat as Exclude<ClothCat, 'acc'>];
   return w?.id === item.id ? w : undefined;
+}
+
+const sameWorn = (a?: Worn, b?: Worn) => a?.id === b?.id && a?.v === b?.v;
+export function sameOutfit(a: Outfit, b: Outfit): boolean {
+  return (['top', 'bottom', 'dress', 'special', 'shoes', 'outer'] as const).every((k) => sameWorn(a[k], b[k])) && ACC_SLOTS.every((s) => sameWorn(a.acc[s], b.acc[s]));
 }
 
 /** Drops unknown items and out-of-range colours (e.g. from an old save). */
@@ -149,6 +156,6 @@ export function randomOutfit(rnd: () => number = Math.random): Outfit {
   put(pick(SHOES, rnd));
   if (rnd() < 0.3 && !o.special) put(pick(OUTER, rnd));
   const accs = [...ACCESSORIES].sort(() => rnd() - 0.5).slice(0, 1 + Math.floor(rnd() * 3));
-  for (const a of accs) put(a);
+  for (const a of accs) if (a.slot !== 'head' || !o.special || !garment(o.special.id)?.head) put(a);
   return o;
 }

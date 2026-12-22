@@ -13,13 +13,13 @@ Web Audio, so there are no image or audio files to download and the game works f
 | --- | --- |
 | Character creator | 12 skin tones, 5 face shapes, 8 eye styles × 10 eye colours, 6 brows, lashes on/off, 4 noses, 8 mouths, blush (3 levels), freckles, beauty marks, 7 face paints, **25 hairstyles** × 19 hair colours (incl. rainbow) + ombré tips, name (on-screen letters only) and 8 personalities |
 | Wardrobe | 16 tops, 14 bottoms, 15 dresses, 13 pairs of shoes, 9 coats/jackets, 36 accessories in 7 slots (hats & hair, glasses, earrings, necklaces & scarves, bracelets, bags, belts), 20 costumes (pet doctor, firefighter, bumble bee, butterfly queen, jungle explorer, fairy, bunny, kitty, bear, dino, unicorn, pyjamas, football, super hero, wizard, space explorer, snow suit, elf, pumpkin, chef). Most items have 3–7 colour variants. Mix and match, random outfit, undo, up to 8 saved outfits per character |
-| Street | 10 plots, 4 starter houses, build more, up to 10 residents (each with their own house). Drag to look around, tap/drag residents, tap a spot to walk there, street party and group photo |
+| Street | 10 plots, 4 starter houses, build more, up to 10 residents (each with their own house). Drag to look around, tap/drag residents (carry one to the edge of the screen and the street slides along), tap a spot to walk there, street party and group photo |
 | Pets | Puppy, kitten, bunny and baby dragon, 4 coats × 6 collars. One per resident; it follows them, naps when they sleep, and can be stroked, fed, put to bed or asked for a trick |
 | Shops | Ice cream van (8 flavours, given to friends who then gather to eat) and bakery (6 treats delivered to a friend's kitchen). The shop button glides the camera there |
 | Seasons | One button cycles sunny → autumn → snowy → night time (lit windows, moon and lamps). Saved; never tied to the real date |
 | Houses | 10 house shapes (incl. Cupcake Cottage, Treehouse and Rocket House), 14 wall + 12 roof colours, 6 doors, 6 windows, 5 fences, 6 flower beds, 6 trees, 10 garden decorations (two spots), 5 mailboxes, a house name |
 | Rooms | Living room, bedroom, kitchen, bathroom, playroom, garden. 92 furniture and decoration items in 12 categories, 15 wallpapers, 10 floors, 4 skies and 4 garden grounds |
-| Interaction | Characters wave, dance, jump, laugh, twirl, clap, smile, walk, sit, sleep in beds, bathe, swing, slide and bounce. Friends greet each other when they meet. Party, group photo, meal/picnic and birthday (blow out the candles). Objects: lamps, TV, radio, fireplace, fridge, oven, toaster, tea pot, sinks, shower, wardrobe, drawers, toy box, dollhouse, curtains, plants to water, pets to stroke, piano / xylophone / music box, rocking horse, ball, apple tree, fountain, BBQ… |
+| Interaction | With a friend chosen, tap the floor to send them there. Bakery treats are eaten in three bites. Quiet scenes stay alive: every few seconds someone hums or greets a neighbour. Characters wave, dance, jump, laugh, twirl, clap, smile, walk, sit, sleep in beds, bathe, swing, slide and bounce. Friends greet each other when they meet. Party, group photo, meal/picnic and birthday (blow out the candles). Objects: lamps, TV, radio, fireplace, fridge, oven, toaster, tea pot, sinks, shower, wardrobe, drawers, toy box, dollhouse, curtains, plants to water, pets to stroke, piano / xylophone / music box, rocking horse, ball, apple tree, fountain, BBQ… |
 
 ## Folder map
 
@@ -68,6 +68,7 @@ my-happy-street/
 | Profiles / saving | One `World` per child through `sdk.progress`. Saved 0.4 s after any change, immediately on pause, on `pagehide`/`visibilitychange` and on close. `loadWorld()` repairs anything unexpected instead of crashing. |
 | Pause / back to games | Uses the hub's pause button and return home. On pause the `.mhs-paused` class freezes every CSS animation and the audio context is suspended. The top-left 88 px are kept clear for the pause button. |
 | Sound & music | Plays only if the hub setting **and** the in-game toggle (menu → settings) are on. Silent while paused; the AudioContext is closed when the game closes. Unlocked on the first tap. |
+| Battery | After a minute without a touch the game rests (`.mhs-paused`), so a phone left lying around stops animating. The next touch wakes it. |
 | Calm motion | `settings.reducedMotion` adds `.mhs-calm`: no idle bobbing, confetti, drifting clouds or screen transitions, and the creator skips its little twirl after each change. |
 | Orientation | `orientation: 'landscape'`: the hub locks the screen or shows its "turn your phone" prompt and pauses. Layouts still adapt to any size (and keep a portrait fallback for browsers that can't lock), following `ResizeObserver`. |
 | Offline | No network requests, no remote images or fonts. The JS/CSS chunk and thumbnail are precached by the hub's service worker. |
@@ -106,6 +107,7 @@ Rules that keep every combination valid (`catalog.ts → wear()`):
 
 - A **dress** removes top + bottom; a **costume** removes top, bottom and dress; a top or bottom
   removes a dress/costume. Shoes, outerwear and accessories always stay.
+- Putting on a **costume that has its own hat** takes off the current hat; a hat put on afterwards goes on top. A dress's hat (Strawberry Dress) only shows when no other hat is worn.
 - **One accessory per slot** (`head`, `face`, `ears`, `neck`, `wrist`, `bag`, `waist`).
 - Hats/hoods can hide hair parts with `hides: ['hairTop' | 'hairBack' | 'hairFront']`.
 - A character is never shown undressed: a plain vest/shorts is drawn if nothing covers the body.
@@ -179,6 +181,18 @@ face are new; the body, collar and every mood are shared. Trick animations are i
 `ui/hooks.ts → PHRASES` and `character/random.ts → PERSONALITIES`. Keep phrases short, kind and
 predefined: there is no free text chat anywhere, and names can only be typed with the letter keyboard.
 
+## Timers, drags and walks (`ui/hooks.ts`)
+
+- `useTimers().after(ms, fn, name)`: always name a timer that finishes something (an event, a glow, a ride). Starting
+  the same name again replaces the old one, so an earlier action can't end a newer one.
+- `useDrag()`: the only way to follow a finger. It ignores other fingers, tells taps from drags, puts things back when
+  the phone interrupts (`onCancel`), and cleans up if the game closes mid-drag. Don't add `pointermove` listeners by hand.
+- `useWalks()`: strolls. `halt(id)` calls one off; do that before moving someone any other way.
+- In rooms, change the drawing order (`depth`) *before* starting a stroll: re-ordering SVG cancels CSS transitions.
+
+`play.test.tsx` covers interrupted touches, second fingers and changes of mind; `src/test/myHappyStreet.hub.test.tsx`
+runs the game inside the real hub.
+
 ## Saved data
 
 ```ts
@@ -189,7 +203,7 @@ World {
                 houseId, at: { place: 'street', x } | { place: 'house', houseId, room, x, y, on?, seat? } }],
   houses: [{ id, plot, name, ext: Exterior,
              rooms: { living|bedroom|kitchen|bathroom|playroom|garden: { wallpaper, floor,
-                      items: [{ uid, id, x, y, flip, v, on? }] } } }],
+                      items: [{ uid, id, x, y, flip, v, on?, n? /* bites */ }] } } }],
   prefs: { music, sound }, seenTips, createdAt
 }
 ```

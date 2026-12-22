@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ACC_SLOT_NAMES, BY_CAT, isWorn, randomOutfit, takeOff, wear } from '../character/catalog';
+import { ACC_SLOT_NAMES, BY_CAT, isWorn, randomOutfit, sameOutfit, takeOff, wear } from '../character/catalog';
 import { Character, CharacterPicture } from '../character/Character';
 import { BROWS, EYE_SHAPES, FACE_ART, FACE_SHAPES, MOUTHS, NOSES } from '../character/face';
 import { HAIRSTYLES } from '../character/hair';
@@ -60,13 +60,30 @@ const TILE_VIEW: Record<string, string> = {
 
 // ---- Tile pictures ------------------------------------------------------------------------
 
-const Mini = memo(function Mini({ look, outfit, view, expression }: { look: Appearance; outfit: Outfit; view: string; expression?: Expression }) {
+interface MiniProps {
+  look: Appearance;
+  outfit: Outfit;
+  view: string;
+  expression?: Expression;
+}
+
+const Mini = memo(function Mini({ look, outfit, view, expression }: MiniProps) {
   return (
     <svg className="mhs-tile__pic mhs-static" viewBox={view} aria-hidden="true" preserveAspectRatio="xMidYMid meet">
       <Character look={look} outfit={outfit} anim="none" expression={expression} />
     </svg>
   );
-});
+}, sameMini);
+
+/**
+ * Tiles are given a freshly made look and outfit every time, so compare what's in them. Without
+ * this, all 30 little people were redrawn several times on every tap.
+ */
+function sameMini(a: MiniProps, b: MiniProps) {
+  if (a.view !== b.view || a.expression !== b.expression) return false;
+  if (a.look !== b.look && (Object.keys(a.look) as (keyof Appearance)[]).some((k) => a.look[k] !== b.look[k])) return false;
+  return a.outfit === b.outfit || sameOutfit(a.outfit, b.outfit);
+}
 
 function Tile({ selected, onClick, label, children, className }: { selected?: boolean; onClick: () => void; label: string; children: ReactNode; className?: string }) {
   return (
@@ -127,6 +144,8 @@ export function Studio({ residentId, initialTab, back }: { residentId: string | 
   const [bubble, setBubble] = useState<string | null>(null);
   const [moveIn, setMoveIn] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  /** saved outfit whose ✕ has been tapped once */
+  const [forget, setForget] = useState<string | null>(null);
   const reactTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const bubbleTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => {
@@ -154,6 +173,11 @@ export function Studio({ residentId, initialTab, back }: { residentId: string | 
   const change = (fn: (d: Draft) => Draft, kind: 'look' | 'clothes' | 'name' = 'look') => {
     const d = draftRef.current;
     const next = fn(d);
+    // Tapping what's already chosen isn't a change, so it mustn't use up an Undo.
+    if (next.name === d.name && next.personality === d.personality && JSON.stringify(next.look) === JSON.stringify(d.look) && sameOutfit(next.outfit, d.outfit)) {
+      if (kind !== 'name') g.sfx('tap');
+      return;
+    }
     draftRef.current = next;
     setHistory((h) => [...h.slice(-29), d]);
     setDraft(next);
@@ -351,7 +375,7 @@ export function Studio({ residentId, initialTab, back }: { residentId: string | 
                 disabled={!existing || favorites.length >= MAX_FAVORITES}
                 onClick={() => {
                   if (!existing) return;
-                  g.update((w) => updateResident(w, existing.id, (r) => addFavorite({ ...r, outfit: draft.outfit })));
+                  if (!favorites.some((f) => sameOutfit(f.outfit, draft.outfit))) g.update((w) => updateResident(w, existing.id, (r) => addFavorite({ ...r, outfit: draft.outfit })));
                   doReact('cheer', 'love', 1200);
                 }}
               >
@@ -367,11 +391,21 @@ export function Studio({ residentId, initialTab, back }: { residentId: string | 
                   </Tile>
                   <button
                     type="button"
-                    className="mhs-fav__x"
-                    aria-label="Forget this outfit"
-                    onClick={() => existing && g.update((w) => updateResident(w, existing.id, (r) => ({ ...r, favorites: r.favorites.filter((x) => x.id !== f.id) })))}
+                    className={`mhs-fav__x${forget === f.id ? ' is-sure' : ''}`}
+                    aria-label={forget === f.id ? 'Yes, forget this outfit' : 'Forget this outfit'}
+                    onClick={() => {
+                      // the first tap asks, the second one does it: small fingers slip
+                      if (forget !== f.id) {
+                        g.sfx('tap');
+                        setForget(f.id);
+                        return;
+                      }
+                      setForget(null);
+                      g.sfx('trash');
+                      if (existing) g.update((w) => updateResident(w, existing.id, (r) => ({ ...r, favorites: r.favorites.filter((x) => x.id !== f.id) })));
+                    }}
                   >
-                    <Icon name="close" />
+                    <Icon name={forget === f.id ? 'trash' : 'close'} />
                   </button>
                 </div>
               ))}
@@ -529,6 +563,7 @@ export function Studio({ residentId, initialTab, back }: { residentId: string | 
               className={`mhs-tab mhs-tab--${t.group}${tab === t.id ? ' is-on' : ''}${i > 0 && TABS[i - 1].group !== t.group ? ' is-gap' : ''}`}
               onClick={() => {
                 g.sfx('tap');
+                setForget(null);
                 setTab(t.id);
               }}
             >

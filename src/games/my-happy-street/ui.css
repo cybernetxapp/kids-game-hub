@@ -392,14 +392,15 @@
 .mhs .mhs-row-actions { display: flex; gap: 10px; justify-content: center; margin: 4px 0 14px; }
 .mhs .mhs-fav { position: relative; }
 .mhs .mhs-fav .mhs-tile { width: 100%; aspect-ratio: 3 / 4; }
+.mhs .mhs-fav__x.is-sure { background: var(--red); color: #fff; scale: 1.25; }
 .mhs .mhs-fav__x {
   position: absolute;
-  top: -6px;
-  right: -6px;
+  top: -8px;
+  right: -8px;
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: 42px;
+  height: 42px;
   border: 0;
   border-radius: 50%;
   background: #fff;
@@ -788,7 +789,15 @@
 .mhs .mhs-watering { animation: mhs-fade 0.2s; }
 .mhs .mhs-disco circle { animation: mhs-disco 1s ease-in-out infinite alternate; }
 @keyframes mhs-disco { to { translate: 80px 0; opacity: 0.35; } }
+.mhs .mhs-nudge { transform-box: fill-box; transform-origin: 50% 100%; animation: mhs-nudge 0.4s ease-in-out; }
+@keyframes mhs-nudge { 30% { scale: 1.05 0.94; } 65% { scale: 0.97 1.04; } }
 .mhs .mhs-cake { cursor: pointer; }
+/* On the street, where many friends and pets are out at once, each keeps just a few small idle
+   movements. (Every animated limb costs drawing time on every frame.) Rooms keep them all. */
+.mhs .mhs-street .mhs-a-idle .mhs-arm,
+.mhs .mhs-street .mhs-pet--sit .mhs-pet-all,
+.mhs .mhs-street .mhs-pet--sit .mhs-pet-head,
+.mhs .mhs-street .mhs-pet--sit .mhs-pet-wing { animation: none; }
 .mhs .mhs-tree-swing { transform-box: fill-box; transform-origin: 50% 0; animation: mhs-rock 4s ease-in-out infinite; animation-name: mhs-sway-wide; }
 @keyframes mhs-sway-wide { 0%, 100% { rotate: -4deg; } 50% { rotate: 4deg; } }
 .mhs .mhs-balls { animation: mhs-bubble 0.5s ease-in-out infinite alternate; }

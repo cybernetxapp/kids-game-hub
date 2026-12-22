@@ -78,7 +78,7 @@ export function PetSprite({ r, x, y, s, feeling, mood, walkMs, selected, onTap }
       onClick={onTap}
     >
       {selected && <ellipse cx={0} cy={2} rx={66} ry={13} fill="none" stroke="#FFFFFF" strokeWidth={6} strokeDasharray="12 9" className="mhs-ring" />}
-      <rect x={-72} y={-190} width={150} height={200} fill="transparent" />
+      <rect x={-84} y={-196} width={178} height={214} fill="transparent" />
       <PetArt pet={r.pet} mood={m} />
       <PetFx pet={r.pet} mood={m} />
       {feeling?.bubble && <SvgBubble x={0} y={-212} text={feeling.bubble} size={44} />}

@@ -8,7 +8,7 @@ import { freePlots, houseLabel, moveResident, newHouse, plotX, removeResident, r
 import { Deco, HouseArt, HouseDefs, styleDef, Tree, type Season } from '../world/exterior';
 import { Backdrop, Lawn, Pavement, SEASONS, Weather } from '../world/scenery';
 import { Bakery, Cone, IceCreamVan } from '../world/shops';
-import { PHRASES, pickOne, useReactions, useSize } from './hooks';
+import { PHRASES, pickOne, useAmbient, useDrag, useReactions, useSize, useTimers, useWalks } from './hooks';
 import { Dialog, HoldButton, PillBtn, RoundBtn } from './kit';
 import { PetBar, PetPicker, PetSprite, usePets } from './pets';
 import { Confetti, PhotoFlash, Placed, SvgBubble } from './scene';
@@ -37,7 +37,6 @@ export function Street({ focusX, celebrate }: { focusX?: number; celebrate?: str
   const camC = clampCam(cam);
   const [sel, setSel] = useState<Sel>(null);
   const [drag, setDrag] = useState<{ id: string; x: number; y: number } | null>(null);
-  const [walking, setWalking] = useState<Record<string, number>>({});
   const [doorOpen, setDoorOpen] = useState<string | null>(null);
   const [party, setParty] = useState(false);
   const [photo, setPhoto] = useState(false);
@@ -49,29 +48,35 @@ export function Street({ focusX, celebrate }: { focusX?: number; celebrate?: str
   const { reactions, react } = useReactions();
   const { feelings, act: petAct } = usePets();
   const season = w.season;
-  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  const later = (fn: () => void, ms: number) => timers.current.push(setTimeout(fn, ms));
-  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  const { after } = useTimers();
+  const { walking, walk, halt, nowAt, after: afterWalk } = useWalks();
+  const startDrag = useDrag();
+  const camRef = useRef(camC);
+  camRef.current = camC;
+  /** the child has moved the camera themselves: stop re-centring it when the screen changes size */
+  const steered = useRef(false);
+  /** the house the child asked to see inside, once its owner has walked in */
+  const following = useRef<string | null>(null);
 
   // Centre the camera on a plot when asked (e.g. after moving in).
   useEffect(() => {
-    if (focusX !== undefined) setCam(plotX(focusX) - viewW / 2);
+    if (focusX !== undefined && !steered.current) setCam(plotX(focusX) - viewW / 2);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusX, size.w]);
 
   // Welcome party for a new resident.
   useEffect(() => {
     if (!celebrate) return;
-    const r = w.residents.find((x) => x.name === celebrate && x.at.place === 'street');
+    const r = [...w.residents].reverse().find((x) => x.name === celebrate && x.at.place === 'street');
     if (r) {
-      later(() => {
+      after(400, () => {
         g.sfx('yay');
         react(r.id, { anim: 'cheer', expr: 'love', bubble: pickOne(PHRASES.home) }, 2600);
         const others = w.residents.filter((o) => o.id !== r.id && o.at.place === 'street');
-        others.slice(0, 3).forEach((o, i) => later(() => react(o.id, { anim: 'wave', expr: 'happy', bubble: pickOne(PHRASES.welcome(r.name)) }, 2200), 500 + i * 400));
-      }, 400);
+        others.slice(0, 3).forEach((o, i) => after(500 + i * 400, () => react(o.id, { anim: 'wave', expr: 'happy', bubble: pickOne(PHRASES.welcome(r.name)) }, 2200)));
+      });
     }
-    later(() => setConfetti(false), 3200);
+    after(3200, () => setConfetti(false), 'confetti');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -82,20 +87,22 @@ export function Street({ focusX, celebrate }: { focusX?: number; celebrate?: str
   const svgRef = useRef<SVGSVGElement>(null);
   const toWorld = (cx: number, cy: number) => {
     const rect = svgRef.current!.getBoundingClientRect();
-    return { x: camC + (cx - rect.left) / scale, y: top + (cy - rect.top) / scale };
+    return { x: camRef.current + (cx - rect.left) / scale, y: top + (cy - rect.top) / scale };
   };
-  const pan = useRef<{ startX: number; cam: number; moved: boolean; vx: number; lastX: number; lastT: number; target: Element | null } | null>(null);
+  const pan = useRef<{ id: number; startX: number; cam: number; moved: boolean; vx: number; lastX: number; lastT: number; target: Element | null } | null>(null);
   const inertia = useRef(0);
 
   const onBgDown = (e: React.PointerEvent) => {
+    if (pan.current && !e.isPrimary && pan.current.id !== e.pointerId) return; // a second finger
+    steered.current = true;
     cancelAnimationFrame(inertia.current);
     (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
     const target = (e.target as Element).closest?.('[data-house],[data-plot],[data-shop]') ?? null;
-    pan.current = { startX: e.clientX, cam: camC, moved: false, vx: 0, lastX: e.clientX, lastT: performance.now(), target };
+    pan.current = { id: e.pointerId, startX: e.clientX, cam: camC, moved: false, vx: 0, lastX: e.clientX, lastT: performance.now(), target };
   };
   const onBgMove = (e: React.PointerEvent) => {
     const p = pan.current;
-    if (!p) return;
+    if (!p || p.id !== e.pointerId) return;
     const dx = e.clientX - p.startX;
     if (Math.abs(dx) > 6) p.moved = true;
     const now = performance.now();
@@ -106,8 +113,8 @@ export function Street({ focusX, celebrate }: { focusX?: number; celebrate?: str
   };
   const onBgUp = (e: React.PointerEvent) => {
     const p = pan.current;
+    if (!p || p.id !== e.pointerId) return;
     pan.current = null;
-    if (!p) return;
     if (p.moved) {
       if (!g.calm && Math.abs(p.vx) > 0.2) {
         let v = (-p.vx / scale) * 16;
@@ -144,40 +151,66 @@ export function Street({ focusX, celebrate }: { focusX?: number; celebrate?: str
     else setSel(null);
   };
 
+  const inStreet = (x: number) => Math.max(STREET_MIN + 40, Math.min(STREET_W - 40, x));
   const onResidentDown = (r: Resident) => (e: React.PointerEvent) => {
     e.stopPropagation();
     cancelAnimationFrame(inertia.current);
-    const start = { x: e.clientX, y: e.clientY, t: performance.now() };
-    let dragging = false;
-    const move = (ev: PointerEvent) => {
-      if (!dragging && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > 10) {
-        dragging = true;
+    let last = { x: e.clientX, y: e.clientY };
+    let edge = 0;
+    const carry = () => {
+      const p = toWorld(last.x, last.y);
+      setDrag({ id: r.id, x: inStreet(p.x), y: Math.max(STREET.walkMin - 20, Math.min(STREET.walkMax + 30, p.y)) });
+    };
+    // Carrying someone to the edge of the screen slides the street along, so they can visit far houses.
+    let before = 0;
+    const slide = (now: number) => {
+      const dt = before ? Math.min(50, now - before) : 16; // the same speed on 60 and 120 Hz screens
+      before = now;
+      const rect = svgRef.current?.getBoundingClientRect();
+      if (rect && rect.width > 0) {
+        const near = Math.min(90, rect.width * 0.12);
+        const push = last.x < rect.left + near ? (last.x - rect.left - near) / near : last.x > rect.right - near ? (last.x - rect.right + near) / near : 0;
+        if (push) {
+          camRef.current = clampCam(camRef.current + Math.max(-1, Math.min(1, push)) * dt * 0.8);
+          setCam(camRef.current);
+          carry();
+        }
+      }
+      edge = requestAnimationFrame(slide);
+    };
+    const end = () => {
+      cancelAnimationFrame(edge);
+      setDrag(null);
+    };
+    startDrag(e, {
+      onStart: () => {
+        steered.current = true;
+        // Picked up in the middle of a stroll: they stop where they are.
+        const x = r.at.place === 'street' ? nowAt(r.id, r.at.x) : 0;
+        halt(r.id); // also when they are already at an open door
+        if (walking[r.id] !== undefined && r.at.place === 'street') g.update((wd) => moveResident(wd, r.id, { place: 'street', x }));
         setSel({ kind: 'resident', id: r.id });
-      }
-      if (dragging) {
-        const p = toWorld(ev.clientX, ev.clientY);
-        setDrag({ id: r.id, x: Math.max(STREET_MIN + 40, Math.min(STREET_W - 40, p.x)), y: Math.max(STREET.walkMin - 20, Math.min(STREET.walkMax + 30, p.y)) });
-      }
-    };
-    const up = (ev: PointerEvent) => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-      window.removeEventListener('pointercancel', up);
-      if (dragging) {
-        const p = toWorld(ev.clientX, ev.clientY);
-        dropResident(r.id, p.x, p.y);
-        setDrag(null);
-      } else tapResident(r);
-    };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
-    window.addEventListener('pointercancel', up);
+        inertia.current = edge = requestAnimationFrame(slide);
+      },
+      onMove: (x, y) => {
+        last = { x, y };
+        carry();
+      },
+      onDrop: (x, y) => {
+        const p = toWorld(x, y);
+        end();
+        dropResident(r.id, inStreet(p.x), p.y);
+      },
+      onCancel: end,
+      onTap: () => tapResident(r),
+    });
   };
 
   // ---- Actions ------------------------------------------------------------------------------
   /** Glides the camera so that `x` is in the middle. */
   const glideTo = (x: number) => {
     cancelAnimationFrame(inertia.current);
+    steered.current = true;
     const to = clampCam(x - viewW / 2);
     if (g.calm) {
       setCam(to);
@@ -196,6 +229,7 @@ export function Street({ focusX, celebrate }: { focusX?: number; celebrate?: str
 
   const openShop = (id: 'bakery' | 'van') => {
     g.sfx(id === 'van' ? 'jingle' : 'doorbell');
+    following.current = null;
     setSel(null);
     setShop(id);
   };
@@ -207,22 +241,14 @@ export function Street({ focusX, celebrate }: { focusX?: number; celebrate?: str
     if (!eaters.length) return;
     eaters.forEach((r, i) => {
       const x = SHOP_X.van + 225 + i * 128;
-      const from = r.at.place === 'street' ? r.at.x : x;
+      const from = nowAt(r.id, r.at.place === 'street' ? r.at.x : x);
       const ms = Math.min(2600, Math.max(300, Math.abs(from - x) * 1.6));
-      setWalking((m) => ({ ...m, [r.id]: ms }));
       react(r.id, { anim: 'walk', expr: 'happy' }, ms);
       g.update((wd) => moveResident(wd, r.id, { place: 'street', x }));
-      later(() => {
-        setWalking((m) => {
-          const n = { ...m };
-          delete n[r.id];
-          return n;
-        });
-        react(r.id, { anim: 'idle', expr: 'love', bubble: pickOne(PHRASES.eat) }, 2600);
-      }, ms + i * 120);
+      walk(r.id, from, x, ms, () => react(r.id, { anim: 'idle', expr: 'love', bubble: pickOne(PHRASES.eat) }, 2600));
     });
     glideTo(SHOP_X.van + 120 + eaters.length * 64);
-    later(() => setCones({}), 45000);
+    after(45000, () => setCones({}), 'cones');
   };
 
   const nextSeason = () => {
@@ -250,7 +276,7 @@ export function Street({ focusX, celebrate }: { focusX?: number; celebrate?: str
     const o = near[0];
     g.sfx('hello');
     react(r.id, { anim: 'wave', expr: 'happy', bubble: pickOne(PHRASES.greet(o.name)) }, 2200);
-    later(() => react(o.id, { anim: 'wave', expr: 'love', bubble: pickOne(PHRASES.greet(r.name)) }, 2200), 600);
+    after(600, () => react(o.id, { anim: 'wave', expr: 'love', bubble: pickOne(PHRASES.greet(r.name)) }, 2200));
   };
 
   const houseAt = (x: number) => w.houses.find((h) => Math.abs(plotX(h.plot) - x) < styleDef(h.ext.style).W / 2 - 10);
@@ -269,52 +295,47 @@ export function Street({ focusX, celebrate }: { focusX?: number; celebrate?: str
     greetNearby(r, x);
   };
 
-  const walkTo = (id: string, x: number) => {
+  const walkTo = (id: string, to: number) => {
     const r = w.residents.find((q) => q.id === id);
     if (!r || r.at.place !== 'street') return;
-    const dist = Math.abs(r.at.x - x);
-    const ms = Math.min(4000, Math.max(400, dist * 3.2));
-    setWalking((m) => ({ ...m, [id]: ms }));
+    const x = inStreet(to);
+    const from = nowAt(id, r.at.x);
+    const ms = Math.min(4000, Math.max(400, Math.abs(from - x) * 3.2));
     react(id, { anim: 'walk', expr: 'happy' }, ms);
     g.update((wd) => moveResident(wd, id, { place: 'street', x }));
-    later(() => {
-      setWalking((m) => {
-        const n = { ...m };
-        delete n[id];
-        return n;
-      });
-      greetNearby(r, x);
-    }, ms);
+    walk(id, from, x, ms, () => greetNearby(r, x));
   };
 
+  /** Walks to the door, rings the bell and goes in. Picking them up on the way calls it off. */
   const enterHouse = (r: Resident, h: House, fromX?: number, follow = false) => {
     const owner = residentOf(w, h);
     const visiting = owner && owner.id !== r.id;
-    g.update((wd) => moveResident(wd, r.id, { place: 'street', x: fromX ?? (r.at.place === 'street' ? r.at.x : plotX(h.plot)) }));
     const doorX = plotX(h.plot);
-    const ms = r.at.place === 'street' ? Math.min(2500, Math.max(300, Math.abs(r.at.x - doorX) * 3)) : 300;
-    setWalking((m) => ({ ...m, [r.id]: ms }));
+    const from = fromX ?? nowAt(r.id, r.at.place === 'street' ? r.at.x : doorX);
+    const ms = Math.min(2500, Math.max(300, Math.abs(from - doorX) * 3));
+    following.current = follow ? h.id : null;
     react(r.id, { anim: 'walk', expr: 'happy', bubble: visiting ? pickOne(PHRASES.visit(owner!.name)) : pickOne(PHRASES.home) }, ms + 400);
-    later(() => g.update((wd) => moveResident(wd, r.id, { place: 'street', x: doorX })), 30);
-    later(() => {
+    g.update((wd) => moveResident(wd, r.id, { place: 'street', x: doorX }));
+    walk(r.id, from, doorX, ms, () => {
       setDoorOpen(h.id);
       g.sfx('doorbell');
-    }, ms);
-    later(() => {
-      g.update((wd) => moveResident(wd, r.id, { place: 'house', houseId: h.id, room: 'living', x: 450 + Math.random() * 300, y: 640 }));
-      setWalking((m) => {
-        const n = { ...m };
-        delete n[r.id];
-        return n;
-      });
-      setSel(null);
-      if (follow) g.go({ name: 'house', houseId: h.id, room: 'living' });
-    }, ms + 500);
-    later(() => setDoorOpen(null), ms + 1300);
+      after(1300, () => setDoorOpen(null), 'door');
+      afterWalk(
+        500,
+        () => {
+          g.update((wd) => moveResident(wd, r.id, { place: 'house', houseId: h.id, room: 'living', x: 450 + Math.random() * 300, y: 640 }));
+          setSel((cur) => (cur && ((cur.kind === 'resident' && cur.id === r.id) || (cur.kind === 'house' && cur.id === h.id)) ? null : cur));
+          if (following.current === h.id) g.go({ name: 'house', houseId: h.id, room: 'living' });
+        },
+        r.id,
+      );
+    });
   };
 
   const everyoneOut = () => {
     g.sfx('whoosh');
+    following.current = null;
+    w.residents.forEach((r) => halt(r.id));
     g.update((wd) => ({
       ...wd,
       residents: wd.residents.map((r) => {
@@ -329,33 +350,57 @@ export function Street({ focusX, celebrate }: { focusX?: number; celebrate?: str
     setConfetti(true);
     g.sfx('cheer');
     outside.forEach((r) => petAct(r, 'party'));
-    outside.forEach((r, i) => later(() => react(r.id, { anim: i % 3 === 2 ? 'spin' : 'dance', expr: i % 2 ? 'laugh' : 'happy', bubble: i % 2 ? undefined : pickOne(PHRASES.dance) }, 4200), i * 120));
-    later(() => {
-      setParty(false);
-      setConfetti(false);
-    }, 4400);
+    outside.forEach((r, i) => after(i * 120, () => react(r.id, { anim: i % 3 === 2 ? 'spin' : 'dance', expr: i % 2 ? 'laugh' : 'happy', bubble: i % 2 ? undefined : pickOne(PHRASES.dance) }, 4200)));
+    after(4400, () => setParty(false), 'party');
+    after(4400, () => setConfetti(false), 'confetti');
   };
 
   const doPhoto = () => {
     outside.forEach((r) => react(r.id, { anim: 'cheer', expr: 'happy', bubble: r === outside[0] ? pickOne(PHRASES.photo) : undefined }, 2400));
-    later(() => {
-      setPhoto(true);
-      g.sfx('camera');
-    }, 900);
-    later(() => setPhoto(false), 2600);
+    // PhotoFlash waits for everyone to smile before it flashes
+    setPhoto(true);
+    after(900, () => g.sfx('camera'), 'snap');
+    after(2600, () => setPhoto(false), 'photo');
   };
 
   const buildHouse = (plot: number) => {
     g.update((wd) => ({ ...wd, houses: [...wd.houses, newHouse(plot, plot + wd.houses.length)] }));
     g.sfx('build');
     setConfetti(true);
-    later(() => setConfetti(false), 2400);
+    after(2400, () => setConfetti(false), 'confetti');
     setSel(null);
   };
+
+  // Now and then someone on screen hums, waves or says hello to a neighbour.
+  useAmbient(!g.calm && !g.paused && !g.resting && !party && !photo && !shop && !drag && !bye && !petFor, () => {
+    const about = outside.filter((r) => r.at.place === 'street' && visible(r.at.x, -40) && !reactions[r.id] && walking[r.id] === undefined);
+    if (!about.length) return;
+    const r = pickOne(about);
+    const friend = about.find((o) => o.id !== r.id && o.at.place === 'street' && r.at.place === 'street' && Math.abs(o.at.x - r.at.x) < 170);
+    if (friend) {
+      react(r.id, { anim: 'wave', expr: 'happy', bubble: pickOne(PHRASES.greet(friend.name)) }, 2200);
+      after(700, () => react(friend.id, { anim: pickOne(['wave', 'laugh', 'clap'] as const), expr: 'love' }, 2000));
+    } else react(r.id, { anim: pickOne(['wave', 'idle', 'twirl', 'clap'] as const), expr: pickOne(['happy', 'wink', 'sing'] as const), bubble: pickOne(PHRASES.quiet) }, 2000);
+  });
 
   // ---- Rendering -----------------------------------------------------------------------------
   const visible = (x: number, pad = 400) => x > camC - pad && x < camC + viewW + pad;
   const plotsFree = new Set(freePlots(w));
+  // Kept between renders so houses don't redraw on every step of a drag.
+  const facesOf = useMemo(() => {
+    const m = new Map<string, ReactNode[]>();
+    for (const r of w.residents) {
+      if (r.at.place !== 'house') continue;
+      const list = m.get(r.at.houseId) ?? [];
+      list.push(
+        <g key={r.id} transform="translate(0 96) scale(0.4)" className="mhs-static">
+          <Character look={r.look} outfit={r.outfit} anim="none" />
+        </g>,
+      );
+      m.set(r.at.houseId, list);
+    }
+    return m;
+  }, [w.residents]);
 
   const residentNode = (r: Resident) => {
     const isDrag = drag?.id === r.id;
@@ -440,15 +485,9 @@ export function Street({ focusX, celebrate }: { focusX?: number; celebrate?: str
         {/* houses & plots */}
         {Array.from({ length: PLOTS }, (_, plot) => {
           const cx = plotX(plot);
-          if (!visible(cx, 500)) return null;
+          if (!visible(cx)) return null;
           const h = w.houses.find((x) => x.plot === plot);
           if (!h || plotsFree.has(plot)) return <EmptyPlot key={plot} plot={plot} x={cx} season={season} selected={sel?.kind === 'plot' && sel.plot === plot} />;
-          const inside = insideOf(h);
-          const faces: ReactNode[] = !inside.length ? NO_FACES : inside.slice(0, styleDef(h.ext.style).windows.length).map((r) => (
-            <g key={r.id} transform="translate(0 96) scale(0.4)" className="mhs-static">
-              <Character look={r.look} outfit={r.outfit} anim="none" />
-            </g>
-          ));
           const owner = residentOf(w, h);
           return (
             <g
@@ -459,7 +498,7 @@ export function Street({ focusX, celebrate }: { focusX?: number; celebrate?: str
               role="button"
               aria-label={houseLabel(w, h)}
             >
-              <HouseArt ext={h.ext} name={h.name || (owner ? owner.name : undefined)} doorOpen={doorOpen === h.id} faces={faces} season={season} />
+              <HouseArt ext={h.ext} name={h.name || (owner ? owner.name : undefined)} doorOpen={doorOpen === h.id} faces={facesOf.get(h.id) ?? NO_FACES} season={season} />
             </g>
           );
         })}
@@ -527,13 +566,13 @@ export function Street({ focusX, celebrate }: { focusX?: number; celebrate?: str
       {/* top bar */}
       <div className="mhs-topbar">
         <RoundBtn icon="home" label="Main menu" onClick={() => g.go({ name: 'menu' })} />
-        <RoundBtn icon="shop" label="Go to the shops" onClick={() => { setSel(null); glideTo((SHOP_X.bakery + SHOP_X.van) / 2); }} />
+        <RoundBtn icon="shop" label="Go to the shops" onClick={() => { following.current = null; setSel(null); glideTo((SHOP_X.bakery + SHOP_X.van) / 2); }} />
         <div className="mhs-topbar__spacer" />
         <RoundBtn icon={SEASONS.find((x) => x.id === season)!.icon} label={`Change the weather (${SEASONS.find((x) => x.id === season)!.name})`} tone="green" sfx={null} onClick={nextSeason} />
         <RoundBtn icon="person-plus" label="Make a new friend" tone="pink" disabled={w.residents.length >= MAX_RESIDENTS} onClick={() => g.go({ name: 'studio', residentId: null, back: { name: 'street' } })} />
         <RoundBtn icon="people" label="Everyone come outside" tone="blue" onClick={everyoneOut} />
         <RoundBtn icon="party" label="Street party" tone="yellow" disabled={!outside.length || party} sfx={null} onClick={doParty} />
-        <RoundBtn icon="camera" label="Take a photo" tone="purple" disabled={!outside.length} sfx={null} onClick={doPhoto} />
+        <RoundBtn icon="camera" label="Take a photo" tone="purple" disabled={!outside.length || photo} sfx={null} onClick={doPhoto} />
       </div>
       <div className="mhs-pan">
         <RoundBtn icon="left" label="Look left" size="s" onClick={() => setCam(clampCam(camC - viewW * 0.6))} />
@@ -606,7 +645,7 @@ export function Street({ focusX, celebrate }: { focusX?: number; celebrate?: str
             else {
               g.sfx('doorbell');
               setDoorOpen(selHouse.id);
-              later(() => g.go({ name: 'house', houseId: selHouse.id, room: 'living' }), 450);
+              after(450, () => g.go({ name: 'house', houseId: selHouse.id, room: 'living' }), 'enter');
             }
           }}
         />

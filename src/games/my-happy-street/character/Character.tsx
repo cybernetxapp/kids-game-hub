@@ -331,6 +331,8 @@ function CharacterImpl({ look, outfit, expression = 'happy', anim = 'idle', pose
               {!hides.has('hairFront') && hair.front(h)}
               {acc.face?.g.face?.(acc.face.p)}
               {special?.g.head?.(special.p)}
+              {/* a dress can bring its own little hat; a chosen hat replaces it */}
+              {!acc.head && dress?.g.head?.(dress.p)}
               {acc.head?.g.head?.(acc.head.p)}
             </g>
           </g>

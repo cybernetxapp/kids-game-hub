@@ -52,6 +52,8 @@ export interface PlacedItem {
   v: number;
   /** on/off, open/closed… */
   on?: boolean;
+  /** bakery treats: bites taken so far */
+  n?: number;
 }
 
 export interface Room {

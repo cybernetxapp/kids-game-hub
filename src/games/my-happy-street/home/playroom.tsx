@@ -330,6 +330,9 @@ const Plate = ({ w = 46 }: { w?: number }) => (
   </g>
 );
 
+/** Bites until a treat is all gone. */
+export const TREAT_BITES = 3;
+
 /** What the bakery sells. They arrive on the kitchen table, and are in the Kitchen list too. */
 export const TREATS: FurnitureDef[] = [
   {

@@ -21,6 +21,8 @@ export interface Game {
   go(s: Screen): void;
   calm: boolean;
   paused: boolean;
+  /** nobody has touched the screen for a while */
+  resting: boolean;
 }
 
 export const GameContext = createContext<Game | null>(null);

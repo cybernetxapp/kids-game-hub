@@ -6,6 +6,7 @@ import { EYE_COLORS, HAIR_COLORS, SKIN_TONES } from '../character/palette';
 import { DEFAULT_LOOK, PERSONALITIES } from '../character/random';
 import type { Appearance, Outfit, Personality } from '../character/types';
 import { furn } from '../home/furniture';
+import { TREAT_BITES } from '../home/playroom';
 import { FLOORS, GROUNDS, SKIES, WALLPAPERS } from '../home/surfaces';
 import { DECOS, DOORS, FENCES, FLOWERS, HOUSE_STYLES, MAILBOXES, ROOF_COLORS, TREES, WALL_COLORS, WINDOWS } from '../world/exterior';
 import { COLLARS, PETS, petDef, type Pet, type PetKind } from '../world/pets';
@@ -327,6 +328,7 @@ function sanitizeRoom(raw: unknown, room: RoomId, fallback: Room): Room {
         flip: i.flip === true,
         v: Math.floor(num(i.v, 0, def.colors.length - 1, 0)),
         ...(i.on === true ? { on: true } : {}),
+        ...(def.act === 'eat' && typeof i.n === 'number' && i.n >= 1 ? { n: Math.floor(num(i.n, 1, TREAT_BITES - 1, 1)) } : {}),
       });
     }
   }
