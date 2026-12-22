@@ -1,4 +1,5 @@
 import type { Season } from '../engine/types';
+import { Backdrop } from './backdrop';
 import { type GardenLayout, type PlotView, drawGarden, drawGardenFront, gardenLayout } from './gardenArt';
 import { type Expr, basePose, heartPath, starPath } from './kit';
 import { type PetLook, drawPet } from './petArt';
@@ -43,6 +44,8 @@ export class GardenScene {
   private input: GardenInput | null = null;
   private L: GardenLayout | null = null;
   private raf = 0;
+  private dpr = 1;
+  private backdrop = new Backdrop();
   private last = 0;
   private running = false;
   private t = 0;
@@ -63,7 +66,9 @@ export class GardenScene {
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas not supported');
     this.ctx = ctx;
-    canvas.addEventListener('pointerup', this.onTap);
+    // 'click', not 'pointerup': a tap can open the planting menu, and a touchscreen's late click
+    // must not land on that menu
+    canvas.addEventListener('click', this.onTap);
   }
 
   setInput(input: GardenInput) {
@@ -81,6 +86,7 @@ export class GardenScene {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     this.canvas.width = Math.round(W * dpr);
     this.canvas.height = Math.round(H * dpr);
+    this.dpr = dpr;
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.L = gardenLayout(W, H);
     this.draw();
@@ -97,10 +103,12 @@ export class GardenScene {
     this.last = performance.now();
     const loop = (now: number) => {
       if (!this.running) return;
+      this.raf = requestAnimationFrame(loop);
+      // at most 60 frames a second (30 with calm motion), also on 120 Hz screens
+      if (now >= this.last && now - this.last < (this.input?.calm ? 30 : 14)) return;
       // the first frame's timestamp can be slightly earlier than start(): never step backwards
       this.step(Math.max(0, Math.min(0.1, (now - this.last) / 1000)));
       this.last = now;
-      this.raf = requestAnimationFrame(loop);
     };
     this.raf = requestAnimationFrame(loop);
   }
@@ -112,10 +120,11 @@ export class GardenScene {
 
   dispose() {
     this.stop();
-    this.canvas.removeEventListener('pointerup', this.onTap);
+    this.backdrop.dispose();
+    this.canvas.removeEventListener('click', this.onTap);
   }
 
-  private onTap = (e: PointerEvent) => {
+  private onTap = (e: MouseEvent) => {
     const L = this.L;
     if (!L) return;
     const r = this.canvas.getBoundingClientRect();
@@ -200,7 +209,8 @@ export class GardenScene {
     const splashing = p?.kind === 'splash' && p.there;
     const state = { hour: I.hour, season: I.season, t, plots: I.plots, swing, splash: splashing ? 1 : 0 };
     c.clearRect(0, 0, L.W, L.H);
-    drawGarden(c, L, state);
+    this.backdrop.paint(c, L.W, L.H, this.dpr, this.t, `${I.season} ${I.hour.toFixed(1)}`, (b) => drawGarden(b, L, state, 'far'));
+    drawGarden(c, L, state, 'near');
     if (I.pet) {
       const pose = basePose(this.t);
       pose.calm = I.calm;

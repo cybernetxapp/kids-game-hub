@@ -24,6 +24,7 @@ no network, fully offline. The game only imports `@game-sdk`.
 | `data/` | Species, foods, items (room, toys, cosmetics) and awards |
 | `render/petArt.ts` | The 15 creatures, their forms, eggs and every accessory |
 | `render/roomArt.ts` | The room: wallpaper, floor, day/night window, bed, bowls, rug, lamp, decor, messes |
+| `render/backdrop.ts`, `render/ticker.ts` | Performance: cached scenery, and one shared clock for pet portraits |
 | `render/scenery.ts` | Helpers shared by the room and garden: outlined shapes, light, the sky |
 | `render/gardenArt.ts`, `render/GardenScene.ts` | The garden picture and its animated scene |
 | `render/Scene.ts` | The living room scene: idle behaviours, reactions, taps, calls, particles |
@@ -55,7 +56,8 @@ always follows the wall clock where the child is.
 
 **Odd clocks:** a clock that goes backwards a little is ignored until real time catches up (never
 re-simulating). A jump back of more than 6 hours is treated as a device clock reset and counting
-restarts from the new time. Gaps over 120 days are simulated for 120 days (the state has long
+restarts from the new time. The latest time the pet had really lived to is kept in `clockPeak`, so when a
+wrong clock (a flat battery can start a phone in 1970) is corrected, only the true gap is simulated. Gaps over 120 days are simulated for 120 days (the state has long
 settled) and then only age advances. Broken timestamps (`NaN`) are repaired.
 
 ## The care loop (rates in `engine/tuning.ts`)
@@ -136,6 +138,29 @@ and makes a plant grow at full speed; a dry plant grows at 40% speed. **Nothing 
 dies**, so there is no pressure to come back. Seeds are free and each pick puts 2 free foods in the
 basket, which appear under Feed. The swing and pond count as play. The season comes from the local
 date, and the hemisphere from the device's time zone (no location access).
+
+## Friendship and news
+
+Care earns friendship at full value from a small pool (`TUNING.bond`) that refills over the day, so a
+bond takes days of care, not two minutes of tapping. Extra care still counts a little.
+
+`newsBetween(before, after)` in `engine/save.ts` compares two saves and lists what was just earned
+(awards, gifts, new pets, friendship levels). `commit` queues it and `NewsBanner` shows one card at a
+time, never over a mini-game, the farewell or the memorial.
+
+## Early nights
+
+From 6pm a pet can be tucked in for the whole night, before its own bedtime (`isEvening`). Without this
+a child who goes to bed at 7 could never turn the light off for Luna, who stays up until 10.
+
+## Performance
+
+* `Backdrop` keeps the scenery as a picture redrawn 12 times a second; only the pet, toys, messes and
+  particles are drawn on every frame. If you add something to the room that moves quickly, draw it in
+  the `things` layer.
+* The scenes stop at 60 frames a second (30 with Calm Motion, 20 while the pet is tucked up asleep).
+* Mini-games must use `useLater` (`ui/minigames/timers.ts`) instead of `setTimeout` for anything the
+  child has to see, so it waits while the game is paused.
 
 ## The room
 

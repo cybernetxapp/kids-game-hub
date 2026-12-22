@@ -30,7 +30,7 @@ export interface RoomProps {
   toast: { id: number; text: string } | null;
   sheet: RoomSheet;
   setSheet: (s: RoomSheet) => void;
-  sceneCallbacks: SceneCallbacks;
+  sceneCallbacks: Omit<SceneCallbacks, 'onThing'>;
   onFeed: (food: string) => void;
   onPlay: (kind: PlayKind, toy?: string) => void;
   onGame: (id: GameId) => void;
@@ -83,8 +83,19 @@ export function Room(props: RoomProps) {
   const sceneRef = useRef<PetScene | null>(null);
   const memory = props.sceneMemory;
   const petId = pet.id;
-  const cbRef = useRef(props.sceneCallbacks);
-  cbRef.current = props.sceneCallbacks;
+  const callbacks: SceneCallbacks = {
+    ...props.sceneCallbacks,
+    onThing: (thing) => {
+      if (thing === 'poop') props.onClean();
+      else if (thing === 'lamp') props.onLights();
+      else {
+        props.onSfx('open');
+        setSheet(thing === 'bed' ? 'sleep' : 'food');
+      }
+    },
+  };
+  const cbRef = useRef(callbacks);
+  cbRef.current = callbacks;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -99,6 +110,7 @@ export function Room(props: RoomProps) {
         onEggTap: () => cbRef.current.onEggTap(),
         onCall: (k) => cbRef.current.onCall(k),
         onSfx: (s) => cbRef.current.onSfx(s),
+        onThing: (t) => cbRef.current.onThing(t),
       }, memory);
     } catch {
       return;
@@ -131,6 +143,7 @@ export function Room(props: RoomProps) {
     needs: n,
     call,
     cheeky: !!pet.mischief,
+    messy: pet.mischief?.kind === 'mess',
     personality: speciesById(pet.species).personality,
     bondLevel: bondLevel(pet.bond),
     hour,
@@ -195,7 +208,7 @@ export function Room(props: RoomProps) {
       )}
 
       <div className="tt-stage">
-        <canvas ref={canvasRef} className="tt-canvas" aria-label={`${pet.name}'s room. Tap ${pet.name} to say hello, tap three times to tickle, or stroke to pet.`} role="img" />
+        <canvas ref={canvasRef} className="tt-canvas" aria-label={`${pet.name}'s room. Tap ${pet.name} to say hello, tap three times to tickle, or stroke to pet. Messes, the food bowl, lamp and bed can be tapped too.`} role="img" />
         {props.toast && (
           <div key={props.toast.id} className="tt-toast" role="status" aria-live="polite">
             {props.toast.text}
@@ -281,7 +294,7 @@ export function Room(props: RoomProps) {
         <Sheet title="Bedtime" onClose={close}>
           <p className="tt-hint">
             {sp.name}s go to bed at about {formatClock(sp.sleep.bed)} and wake up at {formatClock(sp.sleep.wake)}.
-            {pet.stage === 'baby' && ' Babies just nap whenever they are tired.'}
+            {pet.stage === 'baby' ? ' Babies just nap whenever they are tired.' : ` From 6 in the evening you can tuck ${pet.name} in for the whole night.`}
           </p>
           <p className="tt-big">{pet.asleep ? (pet.lightsOn ? `${pet.name} is asleep, but the light is on!` : `${pet.name} is fast asleep. Shh!`) : night ? `It's bedtime for ${pet.name}.` : `${pet.name} is awake.`}</p>
           <div className="tt-row">
@@ -360,7 +373,8 @@ function StatusSheet({ pet, save, hour, onClose }: { pet: PetState; save: TinySa
   const sp = speciesById(pet.species);
   const starts = stageStarts(save.pace);
   const order = ['baby', 'child', 'teen', 'adult', 'senior'] as const;
-  const nextStage = order.find((s) => starts[s] > pet.ageMs);
+  // Only stages still ahead: the grown-ups can slow the life pace down part-way through.
+  const nextStage = order.slice(order.indexOf(pet.stage as (typeof order)[number]) + 1).find((s) => starts[s] > pet.ageMs);
   const nextIn = nextStage ? (starts[nextStage] - pet.ageMs) / HOUR : 0;
   const lvl = bondLevel(pet.bond);
   const rows: { label: string; value: number; icon: IconName; tone: string; text: string }[] = [

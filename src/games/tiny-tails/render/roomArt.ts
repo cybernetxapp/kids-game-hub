@@ -8,8 +8,8 @@ import { type C, INK, TAU, drawSky, glow, rr, shape, skyColors, vgrad } from './
  * The pet's room: wallpaper, floor, window (showing the real local time of day), bed, bowls, rug,
  * lamp, wall art, furniture, toys and any little messes. Drawn to fill a W x H canvas.
  *
- * Layers, from the back: `back` (everything against the wall and on the floor, with the bed's
- * headboard), `bed` (quilt and front rail), `light` (evening, lights-off and daylight washes).
+ * Layers, from the back: `back` (`scenery`: everything against the wall and on the floor, with the
+ * bed's headboard; then `things`: toys and messes), `bed` (quilt and front rail), `light` (evening, lights-off and daylight washes).
  * The pet goes in front of `bed` when it is up and behind it when it is tucked in.
  */
 
@@ -70,13 +70,18 @@ export interface RoomState {
   grime: number;
   /** Toy positions overridden by play (ball bounce). */
   toyOffset?: Record<string, { dx: number; dy: number; spin: number }>;
+  /** Toys lie tipped over and rolled away. */
+  messy?: boolean;
   /** 0..1: how far the pet is tucked in. The quilt rises and breathes with it. */
   tucked?: number;
 }
 
-export function drawRoom(c: C, L: RoomLayout, room: RoomSetup, state: RoomState, layer: 'back' | 'bed' | 'light') {
+export function drawRoom(c: C, L: RoomLayout, room: RoomSetup, state: RoomState, layer: 'back' | 'scenery' | 'things' | 'bed' | 'light') {
   const s = state.calm ? { ...state, t: state.t * 0.3 } : state;
   if (layer === 'back') {
+    drawRoom(c, L, room, state, 'scenery');
+    drawRoom(c, L, room, state, 'things');
+  } else if (layer === 'scenery') {
     drawWall(c, L, room, s);
     drawFloor(c, L, room);
     drawWindow(c, L, room, s);
@@ -87,13 +92,21 @@ export function drawRoom(c: C, L: RoomLayout, room: RoomSetup, state: RoomState,
     drawRug(c, L, room);
     drawBedBack(c, L, room);
     drawBowls(c, L);
-    for (const toy of L.toys) {
+  } else if (layer === 'things') {
+    for (const [i, toy] of L.toys.entries()) {
       const off = s.toyOffset?.[toy.id];
       c.fillStyle = 'rgba(70,35,50,0.18)';
       c.beginPath();
       c.ellipse(toy.x, toy.y, 18 * L.u, 4 * L.u, 0, 0, TAU);
       c.fill();
-      drawToy(c, toy.id, toy.x + (off?.dx ?? 0), toy.y + (off?.dy ?? 0), 44 * L.u, s.t, off?.spin ?? 0);
+      if (s.messy) {
+        // tipped over where they were thrown
+        c.save();
+        c.translate(toy.x + (i ? 16 : -16) * L.u, toy.y - 7 * L.u);
+        c.rotate(i ? -1.4 : 1.4);
+        drawToy(c, toy.id, 0, 4 * L.u, 44 * L.u, 0, 0);
+        c.restore();
+      } else drawToy(c, toy.id, toy.x + (off?.dx ?? 0), toy.y + (off?.dy ?? 0), 44 * L.u, s.t, off?.spin ?? 0);
     }
     for (let i = 0; i < Math.min(s.poops, L.poops.length); i++) drawPoop(c, L.poops[i].x, L.poops[i].y, 30 * L.u, s.t + i, s.calm);
   } else if (layer === 'bed') drawBedFront(c, L, room, s);

@@ -4,7 +4,7 @@ import { TinyTails } from './TinyTails';
 import config from './game.config';
 import { SPECIES } from './data/species';
 import { DAY, HOUR, createFakeClock, type FakeClock } from './engine/clock';
-import { defaultSave, startPet } from './engine/save';
+import { defaultSave, rememberPet, startPet } from './engine/save';
 import type { TinySave } from './engine/types';
 
 const folderName = import.meta.url.split('?')[0].split('/').slice(-2, -1)[0];
@@ -207,6 +207,50 @@ describe('Tiny Tails', () => {
     expect(screen.getByText(/loved playing with you/)).toBeInTheDocument();
     expect(saved().coins).toBeGreaterThan(coins);
     expect(saved().played).toContain('stars');
+  });
+
+  it('shows awards and new pets to the child, one at a time, but not over a mini-game', () => {
+    vi.useFakeTimers();
+    const clock = createFakeClock(T0 + 3 * HOUR);
+    const { saved } = setup(petSave(), clock);
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'While you were away' })).getByRole('button', { name: /Hello, Bean/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Hooray/ }));
+    const first = screen.getByRole('button', { name: /New award/ });
+    expect(first).toHaveTextContent(/Hello, Little One/);
+    fireEvent.click(first);
+    expect(screen.getByRole('button', { name: /New award/ })).toHaveTextContent(/Growing Up/);
+    for (let i = 0; i < 25; i++) act(() => void vi.advanceTimersByTime(1000));
+    expect(screen.queryByRole('button', { name: /New award|You earned/ })).toBeNull();
+    expect(saved().achievements).toContain('hatched');
+  });
+
+  it('something bought in the shop is worn straight away', () => {
+    const { saved } = setup(petSave('pip', { coins: 100 }));
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Menu' })).getByRole('button', { name: 'Shop' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Party Hat/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Yes, buy it/ }));
+    expect(saved().pet!.wear.hat).toBe('hat-party');
+    expect(screen.getByText('Bean is wearing it now.')).toBeInTheDocument();
+  });
+
+  it('between pets the memory album, Pet Book and settings can still be opened', () => {
+    const passed = { ...petSave(), pet: { ...petSave().pet!, stage: 'child' as const, passed: { at: T0, cause: 'neglect' as const } } };
+    setup({ ...rememberPet(passed) });
+    for (const name of ['Memories', 'Pet Book', 'Settings']) {
+      fireEvent.click(screen.getByRole('button', { name }));
+      expect(screen.getByRole('heading', { name })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+      expect(screen.getByRole('heading', { name: 'Choose your pet' })).toBeInTheDocument();
+    }
+  });
+
+  it('leaving the game saves the pet up to that very moment', () => {
+    const clock = createFakeClock(T0 + 3 * HOUR);
+    const { saved, view } = setup(petSave(), clock);
+    clock.advance(9000);
+    view.unmount();
+    expect(saved().pet!.lastUpdatedAt).toBe(T0 + 3 * HOUR + 9000);
   });
 
   it('visits the garden: plant, wait, pick, and eat it', () => {

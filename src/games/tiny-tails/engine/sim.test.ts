@@ -3,6 +3,7 @@ import { bed, clean, feed, medicine, newPet, play, teach, toggleLights } from '.
 import { DAY, HOUR, MINUTE, createFakeClock, inWindow, type Clock } from './clock';
 import { advance, isBedtime, type SimEnv } from './sim';
 import { PLANS, careVisit, hatchedPet, runCare } from './scenarios';
+import { sanitize } from './save';
 import { stageStarts } from './tuning';
 import type { CareMode, PetState } from './types';
 
@@ -186,6 +187,21 @@ describe('real-time simulation: exactly once', () => {
     expect(r.pet.needs).toEqual(pet.needs);
   });
 
+  it('a clock that was wrong for a while and is then corrected never costs the pet its life', () => {
+    const { pet, env } = caredUntil('pip', FRI_8AM + 3 * HOUR);
+    // a flat battery starts the phone in 1970; the game runs for ten minutes; then the time is fixed
+    let p = advance(pet, 86_400_000, env).pet;
+    p = advance(p, 86_400_000 + 10 * MINUTE, env).pet;
+    const fixed = advance(p, FRI_8AM + 4 * HOUR, env);
+    expect(fixed.simulatedMs).toBe(HOUR);
+    expect(fixed.pet.passed).toBeNull();
+    expect(fixed.pet.ageMs - pet.ageMs).toBe(HOUR + 10 * MINUTE);
+    expect(fixed.pet.clockPeak).toBeUndefined();
+    // and it survives being saved in between
+    const saved = sanitize(JSON.parse(JSON.stringify({ pet: p }))).pet!;
+    expect(advance(saved, FRI_8AM + 4 * HOUR, env).simulatedMs).toBe(HOUR);
+  });
+
   it('survives broken timestamps', () => {
     const { pet, env } = caredUntil('pip', FRI_8AM + 3 * HOUR);
     expect(advance(pet, Number.NaN, env).simulatedMs).toBe(0);
@@ -274,6 +290,36 @@ describe('sleep and the day/night cycle', () => {
     // ...but not in the middle of the night
     const midnight = advance(bed(pet, FRI_8AM + 14 * HOUR, env).pet, FRI_8AM + 16 * HOUR, env).pet;
     expect(bed(midnight, FRI_8AM + 16 * HOUR, env).reaction).toBe('stay-asleep');
+  });
+});
+
+describe('early nights', () => {
+  it.each(SPECIES.map((s) => s.id))('%s can be tucked in at 7pm and sleeps in the dark until morning', (species) => {
+    const at7pm = FRI_8AM + 11 * HOUR;
+    const { pet, env } = caredUntil(species, at7pm);
+    const awake: PetState = { ...pet, asleep: false, sleepKind: null, lightsOn: true, needs: { ...pet.needs, energy: 85 } };
+    const tucked = bed(awake, at7pm, env);
+    expect(tucked.reaction).toBe('to-bed');
+    for (let h = 1; h <= 10; h++) {
+      const p = advance(tucked.pet, at7pm + h * HOUR, env).pet;
+      expect(p.asleep, `${h}h later`).toBe(true);
+      expect(p.lightsOn).toBe(false);
+      expect(p.care.mistakes).toBe(awake.care.mistakes);
+    }
+    expect(advance(tucked.pet, at7pm + 15 * HOUR, env).pet.asleep).toBe(false);
+  });
+
+  it('can get up again in the evening, but not once it is really bedtime', () => {
+    const at7pm = FRI_8AM + 11 * HOUR;
+    const { pet, env } = caredUntil('luna', at7pm);
+    const tucked = bed({ ...pet, asleep: false, sleepKind: null }, at7pm, env).pet;
+    expect(bed(advance(tucked, at7pm + HOUR, env).pet, at7pm + HOUR, env).reaction).toBe('wake');
+    expect(bed(advance(tucked, at7pm + 5 * HOUR, env).pet, at7pm + 5 * HOUR, env).reaction).toBe('stay-asleep');
+  });
+
+  it('a lively pet still refuses a bed in the middle of the day', () => {
+    const { pet, env } = caredUntil('pip', FRI_8AM + 3 * HOUR);
+    expect(bed({ ...pet, asleep: false, sleepKind: null, needs: { ...pet.needs, energy: 85 } }, FRI_8AM + 3 * HOUR, env).reaction).toBe('not-sleepy');
   });
 });
 
@@ -542,12 +588,30 @@ describe('growth and evolution', () => {
 describe('bond', () => {
   it('grows with care and never drops below a level already reached', () => {
     const { pet, env } = caredUntil('pip', FRI_8AM + 3 * HOUR);
-    let p = pet;
-    for (let i = 0; i < 40; i++) p = play(p, 'pet').pet;
-    expect(p.bondLevel).toBeGreaterThanOrEqual(2);
+    // Friendship is built over days of care.
+    const p = runCare(pet, pet.lastUpdatedAt + 3 * DAY, env, PLANS.perfect()).pet;
+    expect(p.bondLevel).toBeGreaterThanOrEqual(3);
     const lvl = p.bondLevel;
     const later = advance(p, p.lastUpdatedAt + 20 * DAY, { ...env, mode: 'gentle' }).pet;
     expect(later.bond).toBeGreaterThanOrEqual(lvl * 20);
+  });
+
+  it('cannot be maxed out by tapping quickly, but every bit still counts', () => {
+    const { pet } = caredUntil('pip', FRI_8AM + 3 * HOUR);
+    let p: PetState = { ...pet, asleep: false, bond: 0, bondLevel: 0, bondFresh: 12 };
+    for (let i = 0; i < 65; i++) {
+      const next = play(p, 'pet').pet;
+      expect(next.bond).toBeGreaterThan(p.bond);
+      p = next;
+    }
+    expect(p.bondLevel).toBeLessThanOrEqual(1);
+  });
+
+  it('a school-day carer reaches best friends within a fortnight', () => {
+    const clock = createFakeClock(FRI_8AM);
+    const env = envFor(clock);
+    const p = runCare(hatchedPet('sprout', FRI_8AM, env), FRI_8AM + 14 * DAY, env, PLANS.schoolDay()).pet;
+    expect(p.bondLevel).toBe(5);
   });
 });
 

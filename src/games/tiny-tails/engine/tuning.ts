@@ -50,6 +50,10 @@ export const TUNING = {
     attentionLastsMinutes: 30,
     mischiefLastsMinutes: 45,
   },
+  /** Friendship earned at full value: at most `freshMax` at once, refilling every hour. Beyond that each bit of care still counts a little. */
+  bond: { freshMax: 12, freshPerHour: 1.5, extra: 0.1 },
+  /** From this local hour a pet can be tucked in for the whole night, before its own bedtime. */
+  eveningFrom: 18,
   /** Bond drifts down very slowly, never below a level already reached. */
   bondDriftPerHour: 0.02,
   weightDriftPerHour: 0.15,

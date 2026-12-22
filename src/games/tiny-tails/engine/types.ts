@@ -134,6 +134,13 @@ export interface PetState {
   /** Awake hours until the pet next wants attention / gets cheeky. */
   attentionIn: number;
   mischiefIn: number;
+  /**
+   * How much friendship the next few cuddles, meals and games can still earn at full value. It
+   * refills with time, so a bond is built over days rather than by tapping quickly.
+   */
+  bondFresh: number;
+  /** Set when the device clock jumped far back: the latest time this pet had already lived to. */
+  clockPeak?: number;
   /** 0..100. Levels at every 20. Never drops below the level already reached. */
   bond: number;
   /** Gentle Mode only: worn out and resting until cared for. */

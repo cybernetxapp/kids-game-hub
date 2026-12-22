@@ -1,7 +1,7 @@
 import { foodById, isFavourite, type FoodDef } from '../data/foods';
 import { personalityMods, speciesById } from '../data/species';
 import { HOUR } from './clock';
-import { bondLevel, emptyCare, fallAsleep, isBedtime, wake, type SimEnv } from './sim';
+import { bondLevel, emptyCare, fallAsleep, isBedtime, isEvening, wake, type SimEnv } from './sim';
 import { TUNING } from './tuning';
 import type { Look, PetState } from './types';
 
@@ -64,7 +64,10 @@ function blocked(pet: PetState): ActionResult | null {
 
 function addBond(pet: PetState, amount: number) {
   const mods = personalityMods(speciesById(pet.species).personality);
-  pet.bond = Math.min(100, pet.bond + amount * mods.bondRate);
+  const earned = amount * mods.bondRate;
+  const fresh = Math.min(pet.bondFresh, earned);
+  pet.bondFresh -= fresh;
+  pet.bond = Math.min(100, pet.bond + fresh + (earned - fresh) * TUNING.bond.extra);
   pet.bondLevel = Math.max(pet.bondLevel, bondLevel(pet.bond));
 }
 
@@ -103,6 +106,7 @@ export function newPet(opts: { id: string; species: string; name: string; look: 
     attentionIn: 1.5,
     mischiefIn: 3,
     bond: 0,
+    bondFresh: TUNING.bond.freshMax,
     weak: false,
     passed: null,
     care: emptyCare(),
@@ -247,10 +251,11 @@ export function bed(input: PetState, now: number, env: SimEnv): ActionResult {
   const stop = blocked(input);
   if (stop) return stop;
   const name = input.name;
-  const night = isBedtime(input, env.clock.local(now).hour);
+  const hour = env.clock.local(now).hour;
+  const night = isBedtime(input, hour);
+  const evening = isEvening(input, hour);
   if (input.asleep) {
     const sp = speciesById(input.species);
-    const hour = env.clock.local(now).hour;
     const toWake = (sp.sleep.wake - hour + 24) % 24;
     const morning = input.sleepKind === 'night' && toWake > 0 && toWake <= 2;
     if (morning && !input.weak) {
@@ -258,20 +263,20 @@ export function bed(input: PetState, now: number, env: SimEnv): ActionResult {
       wake(pet, now);
       return { pet, reaction: 'wake', message: `Rise and shine, ${input.name}! An early start today.`, changed: true };
     }
-    if (input.sleepKind === 'night' || night) return same(input, 'stay-asleep', `${name} is fast asleep. It wakes up in the morning.`);
+    if (night || (input.sleepKind === 'night' && !evening)) return same(input, 'stay-asleep', `${name} is fast asleep. It wakes up in the morning.`);
     if (input.weak) return same(input, 'stay-asleep', `${name} needs to rest a little longer.`);
     const pet = structuredClone(input);
     wake(pet, now);
     pet.needs.happy = clamp(pet.needs.happy - (pet.needs.energy < 50 ? 4 : 0));
-    return { pet, reaction: 'wake', message: `Good morning, ${name}!`, changed: true };
+    return { pet, reaction: 'wake', message: evening ? `${name} is up again for a little while!` : `Good morning, ${name}!`, changed: true };
   }
-  if (!night && input.needs.energy >= 60) return same(input, 'not-sleepy', `${name} isn't sleepy yet!`);
+  if (!night && !evening && input.needs.energy >= 60) return same(input, 'not-sleepy', `${name} isn't sleepy yet!`);
   const pet = structuredClone(input);
-  fallAsleep(pet, night ? 'night' : 'nap', now);
+  fallAsleep(pet, night || evening ? 'night' : 'nap', now);
   pet.lightsOn = false;
   delete pet.alerts.lights;
   addBond(pet, 0.5);
-  return { pet, reaction: 'to-bed', message: `Night night, ${name}.`, changed: true };
+  return { pet, reaction: 'to-bed', message: evening ? `An early night. Sleep tight, ${name}!` : `Night night, ${name}.`, changed: true };
 }
 
 export function toggleLights(input: PetState, now: number): ActionResult {

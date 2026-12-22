@@ -4,6 +4,7 @@ import type { Expr } from '../../render/kit';
 import { Icon } from '../icons';
 import { PetPortrait } from '../kit';
 import type { GameProps } from './MiniGame';
+import { useLater } from './timers';
 
 /** The two garden games. Like the others they are short, forgiving and can't be lost. */
 
@@ -143,7 +144,7 @@ export function makeRound(n: number, random: () => number = Math.random): Round 
   };
 }
 
-export function FireflyCount({ pet, calm, sfx, cheer, onScore }: GameProps) {
+export function FireflyCount({ pet, calm, paused, sfx, cheer, onScore }: GameProps) {
   const [n, setN] = useState(0);
   const [round, setRound] = useState(() => makeRound(0));
   const [score, setScore] = useState(0);
@@ -151,9 +152,7 @@ export function FireflyCount({ pet, calm, sfx, cheer, onScore }: GameProps) {
   /** While counting together: how many have been counted so far. */
   const [counted, setCounted] = useState<number | null>(null);
   const [right, setRight] = useState(false);
-  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  useEffect(() => () => timers.current.forEach(clearTimeout), []);
-  const later = (fn: () => void, ms: number) => timers.current.push(setTimeout(fn, ms));
+  const later = useLater(paused);
 
   const answer = (v: number) => {
     if (right || counted !== null) return;

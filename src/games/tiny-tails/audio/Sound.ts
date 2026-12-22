@@ -51,7 +51,14 @@ export type Sfx =
 export type Voice = 'call' | 'happy' | 'giggle' | 'yawn' | 'sad' | 'snore' | 'chirp' | 'love';
 
 const DAY_TUNE: (number | null)[] = [0, null, 2, null, 4, null, 2, 4, 5, null, 4, null, 2, null, null, null, 4, null, 5, null, 7, null, 5, 4, 2, null, 0, null, 1, null, null, null];
-const DAY_BASS = [0, 3, 4, 0];
+/** The answering tune, so the music isn't the same two bars all day. */
+const DAY_TUNE_B: (number | null)[] = [
+  7, null, null, 5, null, 4, 5, null, 4, null, 2, null, 4, null, null, null, 5, null, null, 4, null, 2, 4, null, 2, null, 0, null, 2, null, null, null,
+  7, null, null, 5, null, 4, 5, null, 7, null, 9, null, 7, null, null, null, 6, null, null, 5, null, 4, 2, null, 1, null, null, 1, 4, null, null, null,
+];
+const DAY_BASS = [0, 3, 4, 0, 5, 3, 0, 4];
+/** Steps in the whole piece: two verses of 8 bars, the second played softly on bells. */
+const PIECE = 256;
 const LULLABY: (number | null)[] = [4, null, null, 2, null, null, 0, null, null, 2, null, null, 4, null, 4, null, null, null, 5, null, null, 4, null, null, 2, null, null, null, null, null, null, null];
 const MAJOR = [0, 2, 4, 5, 7, 9, 11];
 
@@ -103,7 +110,8 @@ export class Sound {
       silent.connect(ctx.destination);
       silent.start();
     }
-    if (this.ctx.state === 'suspended' && !this.paused) void this.ctx.resume().catch(() => {});
+    // anything but 'running': iPhones also have an 'interrupted' state after a phone call or alarm
+    if (this.ctx.state !== 'running' && !this.paused) void this.ctx.resume().catch(() => {});
     this.ensureMusic();
   }
 
@@ -174,7 +182,7 @@ export class Sound {
     while (this.nextNote < ctx.currentTime + 0.3) {
       this.playStep(this.step, this.nextNote, six);
       this.nextNote += six;
-      this.step = (this.step + 1) % 64;
+      this.step = (this.step + 1) % PIECE;
     }
   }
 
@@ -188,15 +196,20 @@ export class Sound {
     const bus = this.musicBus!;
     if (this.mode === 'night') {
       const root = 72;
-      const deg = LULLABY[step % 32];
+      // the melody rests every other time round, so the night stays calm
+      const deg = step % 64 < 32 ? LULLABY[step % 32] : null;
       if (deg !== null) this.tone(midiHz(this.note(root, deg)), time, six * 5, 'sine', 0.16, bus, 0.005, 'bell');
       if (step % 16 === 0) this.tone(midiHz(this.note(48, [0, 3, 4, 0][(step / 16) % 4])), time, six * 15, 'sine', 0.12, bus, 0.4);
       return;
     }
     const root = 67;
-    const bar = Math.floor(step / 16) % 4;
-    const deg = DAY_TUNE[step % 32];
-    if (deg !== null) this.tone(midiHz(this.note(root, deg + (bar === 3 ? 2 : 0))), time, six * 1.6, 'triangle', 0.13, bus, 0.005, 'pluck');
+    const bar = Math.floor(step / 16) % 8;
+    const deg = bar < 4 ? DAY_TUNE[step % 32] : DAY_TUNE_B[step % 64];
+    if (deg !== null) {
+      const f = midiHz(this.note(root, deg + (bar === 3 ? 2 : 0)));
+      if (step < PIECE / 2) this.tone(f, time, six * 1.6, 'triangle', 0.13, bus, 0.005, 'pluck');
+      else this.tone(f, time, six * 3, 'sine', 0.09, bus, 0.005, 'bell');
+    }
     if (step % 4 === 0) this.tone(midiHz(this.note(43, DAY_BASS[bar])), time, six * 3, 'sine', 0.18, bus, 0.01);
     if (step % 8 === 4) this.noiseHit(time, 0.04, 6000, 0.04, bus);
     if (step % 16 === 8) this.tone(midiHz(this.note(root + 12, 4)), time, six * 2, 'sine', 0.05, bus, 0.01, 'bell');

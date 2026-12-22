@@ -1984,3 +1984,55 @@
   top: 62px;
   z-index: 2;
 }
+
+/* Awards, new pets and gifts: a card over the header that never covers the hub's pause button. */
+.tiny-tails .tt-news {
+  position: absolute;
+  z-index: 25;
+  top: var(--pad-top);
+  left: var(--hub-clear);
+  right: var(--pad-right);
+  max-width: 440px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 8px 14px 8px 8px;
+  border: 0;
+  border-radius: 20px;
+  background: #fffdf4;
+  text-align: left;
+  box-shadow: 0 0 0 3px #ffd970, 0 8px 24px rgba(62, 47, 79, 0.28);
+  animation: tt-news-in 0.35s ease-out;
+}
+.tiny-tails[data-calm='true'] .tt-news {
+  animation: none;
+}
+@keyframes tt-news-in {
+  from {
+    transform: translateY(-80px);
+  }
+}
+.tiny-tails .tt-news > span:last-child {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+.tiny-tails .tt-news small {
+  color: var(--ink2);
+  font-size: 0.88rem;
+}
+.tiny-tails .tt-news__icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 15px;
+  background: #fff1c2;
+  color: #d99700;
+}
+.tiny-tails .tt-sheet__body .tt-row {
+  margin-bottom: 12px;
+}

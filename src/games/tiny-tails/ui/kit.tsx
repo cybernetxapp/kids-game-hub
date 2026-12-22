@@ -3,6 +3,7 @@ import type { Stage } from '../engine/types';
 import { basePose, type Expr } from '../render/kit';
 import { drawEgg, drawPet, type PetLook } from '../render/petArt';
 import { drawFood, drawToy } from '../render/itemArt';
+import { animate } from '../render/ticker';
 import { Icon, type IconName } from './icons';
 
 /** Small shared UI pieces. */
@@ -46,6 +47,13 @@ export function Coins({ n }: { n: number }) {
 
 /** A bottom sheet / dialog that slides up over the room. */
 export function Sheet({ title, onClose, children, className = '', wide }: { title: string; onClose: () => void; children: ReactNode; className?: string; wide?: boolean }) {
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close.current();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   return (
     <div className="tt-sheet-back" onClick={onClose}>
       <div className={`tt-sheet ${wide ? 'tt-sheet--wide' : ''} ${className}`} role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
@@ -80,6 +88,27 @@ export function Screen({ title, subtitle, onBack, children, className = '', righ
   );
 }
 
+/** A small card that slides in to celebrate something. It goes away by itself, or with a tap. */
+export function NewsBanner({ icon, title, text, onClose }: { icon: IconName; title: string; text: string; onClose: () => void }) {
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const t = setTimeout(() => close.current(), 4200);
+    return () => clearTimeout(t);
+  }, []);
+  return (
+    <button type="button" className="tt-news" onClick={onClose}>
+      <span className="tt-news__icon">
+        <Icon name={icon} size={26} />
+      </span>
+      <span aria-live="polite">
+        <b>{title}</b>
+        <small>{text}</small>
+      </span>
+    </button>
+  );
+}
+
 export function Meter({ label, value, icon, tone }: { label: string; value: number; icon: IconName; tone: string }) {
   const v = Math.max(0, Math.min(100, Math.round(value)));
   const level = v < 25 ? 'low' : v < 50 ? 'mid' : 'ok';
@@ -109,7 +138,6 @@ export function PetPortrait({ pet, size = 120, expr = 'normal', still = false, s
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     canvas.width = size * dpr;
     canvas.height = size * dpr;
-    let raf = 0;
     let blinkAt = 1 + Math.random() * 2;
     const start = performance.now();
     const draw = (now: number) => {
@@ -137,11 +165,9 @@ export function PetPortrait({ pet, size = 120, expr = 'normal', still = false, s
         ctx.fillRect(0, 0, size, size);
         ctx.globalCompositeOperation = 'source-over';
       }
-      if (!still && !silhouette) raf = requestAnimationFrame(draw);
     };
-    raf = requestAnimationFrame(draw);
-    draw(performance.now());
-    return () => cancelAnimationFrame(raf);
+    draw(start);
+    if (!still && !silhouette) return animate(canvas, draw);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, size, still, calm]);
   return <canvas ref={ref} className={`tt-portrait ${className}`} style={{ width: size, height: size }} aria-hidden="true" />;

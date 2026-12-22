@@ -3,11 +3,13 @@ import type { GameProps } from '@game-sdk';
 import { Sound, type Sfx } from './audio/Sound';
 import { bed, clean, medicine, teach, toggleLights, type ActionResult, type PlayKind, type Reaction } from './engine/actions';
 import { createOffsetClock, systemClock, type Clock } from './engine/clock';
-import { applyAction, applyRoomSet, buyItem, envFor, feedPet, finishGame, pickPlot, plantCrop, playWith, rememberPet, retirePet, sanitize, setMode, setPace, setRoom, setWear, startPet, syncPet, waterPlot, type AwayReport } from './engine/save';
+import { applyAction, applyRoomSet, buyItem, envFor, feedPet, finishGame, newsBetween, pickPlot, plantCrop, playWith, rememberPet, retirePet, sanitize, setMode, setPace, setRoom, setWear, startPet, syncPet, putToUse, waterPlot, type AwayReport, type News } from './engine/save';
 import { CROPS, isSouthern, seasonOf } from './engine/garden';
 import type { SimEvent } from './engine/sim';
 import type { CallKind, Look, PetState, RoomSetup, Stage, TinySave, WearSlot } from './engine/types';
 import { speciesById } from './data/species';
+import { itemById } from './data/items';
+import { NewsBanner } from './ui/kit';
 import { foodById } from './data/foods';
 import { GardenScreen } from './ui/Garden';
 import { MiniGame } from './ui/minigames/MiniGame';
@@ -17,6 +19,7 @@ import { AwardsScreen, AwayCard, BookScreen, Farewell, GrowCard, GrownUpGate, Gr
 import { DecorateScreen, ShopScreen, WardrobeScreen } from './ui/Shop';
 import { ChooseScreen, CustomiseScreen, IntroScreen } from './ui/Start';
 import { newSceneMemory, type SceneSfx } from './render/Scene';
+import { pausePortraits } from './render/ticker';
 
 /**
  * Tiny Tails: Virtual Pet Life.
@@ -43,7 +46,7 @@ export function TinyTails({ sdk, clock: clockProp }: GameProps & { clock?: Clock
     const s = sanitize(sdk.progress.load());
     const now = clock.now();
     const r = syncPet(s, now, envFor(s, clock));
-    return { save: r.save, report: r.report, events: r.events, now };
+    return { save: r.save, report: r.report, events: r.events, now, news: newsBetween(s, r.save) };
   });
   const [save, setSave] = useState<TinySave>(boot.save);
   const saveRef = useRef(save);
@@ -58,6 +61,8 @@ export function TinyTails({ sdk, clock: clockProp }: GameProps & { clock?: Clock
   const [toast, setToast] = useState<{ id: number; text: string } | null>(null);
   const [reaction, setReaction] = useState<SceneReaction | null>(null);
   const [sceneMemory] = useState(newSceneMemory);
+  /** Awards, new pets and gifts waiting to be celebrated, one at a time. */
+  const [news, setNews] = useState<(News & { id: number })[]>(() => boot.news.map((n, i) => ({ ...n, id: -i - 1 })));
   const [game, setGame] = useState<GameId | null>(null);
   const gameFrom = useRef<'room' | 'garden'>('room');
   const [gate, setGate] = useState<'off' | 'gate' | 'panel'>('off');
@@ -80,6 +85,8 @@ export function TinyTails({ sdk, clock: clockProp }: GameProps & { clock?: Clock
   );
   const commit = useCallback(
     (next: TinySave, persist = true) => {
+      const fresh = newsBetween(saveRef.current, next);
+      if (fresh.length) setNews((q) => [...q, ...fresh.map((n) => ({ ...n, id: ++seq.current }))]);
       saveRef.current = next;
       setSave(next);
       if (persist) write(next);
@@ -186,7 +193,8 @@ export function TinyTails({ sdk, clock: clockProp }: GameProps & { clock?: Clock
       const important = r.events.some((e) => e.type !== 'call');
       const persist = important || Date.now() - lastWrite.current > 20_000 || showReport;
       commit(r.save, persist);
-      if (showReport && r.report) {
+      // A long gap gets a summary, also when the device slept without telling us.
+      if (r.report) {
         setReport(r.report);
         setGrows((g) => [...g, ...growNotes(r.events)]);
         if (r.save.pet?.passed) setFarewell(true);
@@ -195,6 +203,11 @@ export function TinyTails({ sdk, clock: clockProp }: GameProps & { clock?: Clock
     },
     [clock, commit, handleLive],
   );
+
+  useEffect(() => {
+    pausePortraits(paused);
+    return () => pausePortraits(false);
+  }, [paused]);
 
   useEffect(() => {
     if (paused) return;
@@ -435,6 +448,15 @@ export function TinyTails({ sdk, clock: clockProp }: GameProps & { clock?: Clock
     go(t);
   };
 
+  // Growing up and awards wait until a mini-game is over, so nothing covers it half-way.
+  const playing = screen === 'game';
+  const overlayGrow = !playing && !report && !farewell && grows.length > 0 && pet && !pet.passed ? grows[0] : null;
+  const overlayNews = !playing && !report && !farewell && !overlayGrow && !retire && gate === 'off' && screen !== 'memorial' ? news[0] : undefined;
+  const newsId = overlayNews?.id;
+  useEffect(() => {
+    if (newsId !== undefined) sfx('coin');
+  }, [newsId, sfx]);
+
   // ---- Starting a new pet --------------------------------------------------------------------
 
   const begin = (look: Look, name: string) => {
@@ -468,10 +490,9 @@ export function TinyTails({ sdk, clock: clockProp }: GameProps & { clock?: Clock
   const hour = clock.local(now).hour;
   const s = save;
   const petLook = pet ? { species: pet.species, stage: pet.stage === 'egg' ? ('baby' as const) : pet.stage, form: pet.form, look: pet.look, wear: pet.wear } : null;
-  const overlayGrow = !report && !farewell && grows.length > 0 && pet && !pet.passed ? grows[0] : null;
 
   return (
-    <div className="tiny-tails" data-screen={screen} data-calm={calm ? 'true' : undefined} onPointerDownCapture={() => sound.unlock()} onContextMenu={(e) => e.preventDefault()}>
+    <div className="tiny-tails" data-screen={screen} data-calm={calm ? 'true' : undefined} onPointerDownCapture={() => sound.unlock()} onPointerUpCapture={() => sound.unlock()} onContextMenu={(e) => e.preventDefault()}>
       {screen === 'intro' && (
         <IntroScreen
           mode={s.mode}
@@ -487,6 +508,7 @@ export function TinyTails({ sdk, clock: clockProp }: GameProps & { clock?: Clock
           save={s}
           calm={calm}
           onBack={pet && !pet.passed ? () => go('room') : null}
+          onOpen={go}
           onPick={(id) => {
             setSpecies(id);
             sound.setSpecies(id);
@@ -529,7 +551,7 @@ export function TinyTails({ sdk, clock: clockProp }: GameProps & { clock?: Clock
           pet={petLook}
           petName={pet.name}
           calm={calm}
-          paused={paused}
+          paused={paused || !!report || farewell}
           sfx={sfx}
           cheer={() => sound.voice('happy')}
           onFinish={(score, max) => {
@@ -581,7 +603,11 @@ export function TinyTails({ sdk, clock: clockProp }: GameProps & { clock?: Clock
           onBuy={(id) => {
             const r = buyItem(saveRef.current, id);
             if (r.ok) {
-              commit(r.save);
+              // Straight into use: a new hat goes on, a new bed goes in the room.
+              const item = itemById(id)!;
+              const worn = !['toy', 'wall', 'floor', 'bed', 'rug', 'lamp', 'art', 'furniture', 'window'].includes(item.cat);
+              commit(putToUse(r.save, id));
+              setNews((q) => [...q, { id: ++seq.current, icon: 'hat', title: `${item.name}!`, text: !worn ? 'It is in your room now.' : item.cat === 'sleep' ? `${pet?.name ?? 'Your pet'} will wear it at bedtime.` : `${pet?.name ?? 'Your pet'} is wearing it now.` }]);
               sfx('buy');
             } else sfx('nope');
             return r.ok;
@@ -590,7 +616,7 @@ export function TinyTails({ sdk, clock: clockProp }: GameProps & { clock?: Clock
       )}
       {screen === 'wardrobe' && <WardrobeScreen save={s} calm={calm} onBack={() => go('room')} onWear={(slot: WearSlot, id) => commit(setWear(saveRef.current, slot, id))} onShop={() => go('shop')} />}
       {screen === 'decorate' && <DecorateScreen save={s} onBack={() => go('room')} onSet={(slot: keyof RoomSetup, id) => commit(setRoom(saveRef.current, slot, id))} onShop={() => go('shop')} />}
-      {screen === 'book' && <BookScreen save={s} calm={calm} onBack={() => go('room')} />}
+      {screen === 'book' && <BookScreen save={s} calm={calm} onBack={() => go(pet ? 'room' : 'choose')} />}
       {screen === 'memories' && <MemoriesScreen save={s} calm={calm} onBack={() => go(pet ? 'room' : 'choose')} />}
       {screen === 'awards' && <AwardsScreen save={s} onBack={() => go('room')} />}
       {screen === 'settings' && (
@@ -663,6 +689,7 @@ export function TinyTails({ sdk, clock: clockProp }: GameProps & { clock?: Clock
           }}
         />
       )}
+      {overlayNews && <NewsBanner key={overlayNews.id} {...overlayNews} onClose={() => setNews((q) => q.filter((n) => n.id !== overlayNews.id))} />}
       {gate === 'gate' && <GrownUpGate onPass={() => setGate('panel')} onCancel={() => setGate('off')} />}
       {gate === 'panel' && (
         <GrownUpsPanel

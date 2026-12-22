@@ -6,6 +6,7 @@ import { Icon } from '../icons';
 import { Btn, Coins, FoodPic, PetPortrait } from '../kit';
 import { ButterflyCatch, FireflyCount } from './GardenGames';
 import { GAMES, type GameId } from './games';
+import { useLater } from './timers';
 
 /**
  * The mini-games. All are short, forgiving and have no failure state: every game ends
@@ -70,7 +71,7 @@ export function MiniGame({ id, pet, calm, paused, sfx, cheer, onFinish, onQuit, 
               {petName} loved playing with you. You got {result.score} out of {result.max}.
             </p>
             <p className="tt-big">
-              + <Coins n={result.coins} />
+              {result.coins > 0 && <>+ <Coins n={result.coins} /></>}
             </p>
             <Btn kind="go" icon="check" onClick={onQuit}>
               Back to {petName}
@@ -161,7 +162,7 @@ function CatchStars({ pet, calm, paused, sfx, cheer, onScore }: GameProps) {
 
 // ---- Find the Treat ---------------------------------------------------------------------------
 
-function FindTreat({ pet, calm, sfx, cheer, onScore }: GameProps) {
+function FindTreat({ pet, calm, paused, sfx, cheer, onScore }: GameProps) {
   const ROUNDS = 3;
   const [round, setRound] = useState(0);
   const [score, setScore] = useState(0);
@@ -170,9 +171,7 @@ function FindTreat({ pet, calm, sfx, cheer, onScore }: GameProps) {
   const [phase, setPhase] = useState<'show' | 'shuffle' | 'pick' | 'reveal'>('show');
   const [picked, setPicked] = useState<number | null>(null);
   const [expr, setExpr] = useState<Expr>('normal');
-  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  const later = (fn: () => void, ms: number) => timers.current.push(setTimeout(fn, ms));
-  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  const later = useLater(paused);
 
   useEffect(() => {
     if (phase !== 'show') return;
@@ -184,11 +183,11 @@ function FindTreat({ pet, calm, sfx, cheer, onScore }: GameProps) {
     const swaps = calm ? 1 : 2 + round;
     const gap = calm ? 900 : 650;
     for (let i = 0; i < swaps; i++) {
+      const a = Math.floor(Math.random() * 3);
+      const b = (a + 1 + Math.floor(Math.random() * 2)) % 3;
       later(() => {
         setOrder((o) => {
           const n = [...o];
-          const a = Math.floor(Math.random() * 3);
-          const b = (a + 1 + Math.floor(Math.random() * 2)) % 3;
           [n[a], n[b]] = [n[b], n[a]];
           return n;
         });
@@ -255,7 +254,6 @@ function FollowBeat({ pet, calm, paused, sfx, cheer, onScore }: GameProps) {
   const [hits, setHits] = useState(0);
   const [beat, setBeat] = useState(-2);
   const [flash, setFlash] = useState<'good' | 'miss' | null>(null);
-  const start = useRef(0);
   const elapsed = useRef(0);
   const lastHitBeat = useRef(-5);
   const [phase, setPhaseVal] = useState(0);
@@ -283,7 +281,6 @@ function FollowBeat({ pet, calm, paused, sfx, cheer, onScore }: GameProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paused]);
   const hitsRef = useRef(0);
-  void start;
   const tap = () => {
     const t = elapsed.current;
     const nearest = Math.round(t / period);
@@ -309,7 +306,7 @@ function FollowBeat({ pet, calm, paused, sfx, cheer, onScore }: GameProps) {
         <Icon name="music" size={18} /> {hits} · {Math.max(0, Math.min(BEATS, beat + 1))}/{BEATS}
       </div>
       <p className="tt-mini__say">{beat < 0 ? 'Get ready…' : 'Tap when the ring reaches the drum!'}</p>
-      <button type="button" className={`tt-drum${flash ? ` is-${flash}` : ''}`} onPointerDown={tap} aria-label="Drum">
+      <button type="button" className={`tt-drum${flash ? ` is-${flash}` : ''}`} onPointerDown={tap} onClick={(e) => e.detail === 0 && tap()} aria-label="Drum">
         {beat >= 0 && beat < BEATS && <span className="tt-drum__ring" style={{ transform: `scale(${ring})`, opacity: 0.25 + phase * 0.75 }} />}
         <Icon name="music" size={44} />
       </button>
@@ -401,19 +398,17 @@ function BallChase({ pet, calm, paused, sfx, cheer, onScore }: GameProps) {
 
 const PADS = ['#FF6F91', '#FFC83D', '#5CCB7A', '#4FC3F7'];
 
-function Pattern({ pet, calm, sfx, cheer, onScore }: GameProps) {
+function Pattern({ pet, calm, paused, sfx, cheer, onScore }: GameProps) {
   const LENGTHS = [2, 3, 4, 5];
   const [round, setRound] = useState(0);
-  const [seq, setSeq] = useState<number[]>(() => Array.from({ length: 5 }, () => Math.floor(Math.random() * 4)));
+  const [seq] = useState<number[]>(() => Array.from({ length: 5 }, () => Math.floor(Math.random() * 4)));
   const [lit, setLit] = useState<number | null>(null);
   const [phase, setPhase] = useState<'watch' | 'copy' | 'yay' | 'again'>('watch');
   const [pos, setPos] = useState(0);
   const [score, setScore] = useState(0);
   const [tries, setTries] = useState(0);
   const [expr, setExpr] = useState<Expr>('normal');
-  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  const later = (fn: () => void, ms: number) => timers.current.push(setTimeout(fn, ms));
-  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  const later = useLater(paused);
   const len = LENGTHS[round];
   useEffect(() => {
     if (phase !== 'watch') return;
@@ -471,11 +466,9 @@ function Pattern({ pet, calm, sfx, cheer, onScore }: GameProps) {
     if (round + 1 >= LENGTHS.length) onScore(s, LENGTHS.length);
     else {
       setRound((r) => r + 1);
-      setSeq((q) => q);
       setPhase('watch');
     }
   };
-  void setSeq;
   return (
     <div className="tt-mini__field tt-mini__field--soft">
       <div className="tt-mini__score">

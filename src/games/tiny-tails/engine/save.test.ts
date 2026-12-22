@@ -3,7 +3,7 @@ import { FOODS } from '../data/foods';
 import { ITEMS } from '../data/items';
 import { DAY, HOUR, MINUTE, createFakeClock } from './clock';
 import { PLANS, careVisit, runCare } from './scenarios';
-import { buyItem, defaultSave, envFor, feedPet, finishGame, rememberPet, retirePet, sanitize, setRoom, setWear, settle, startPet, syncPet } from './save';
+import { buyItem, defaultSave, envFor, feedPet, finishGame, newsBetween, rememberPet, retirePet, sanitize, setMode, setRoom, setWear, settle, startPet, syncPet, putToUse } from './save';
 import type { TinySave } from './types';
 
 const T0 = Date.UTC(2026, 11, 4, 8, 0);
@@ -98,7 +98,90 @@ describe('save data', () => {
   });
 });
 
+describe('damaged saves', () => {
+  const clock = createFakeClock(T0);
+  const good = syncPet(withPet(), T0 + 5 * HOUR, envFor(withPet(), clock)).save;
+  const p = good.pet!;
+  const broken: [string, unknown][] = [
+    ['unknown stage', { ...good, pet: { ...p, stage: 'zzz' } }],
+    ['holes in the history', { ...good, pet: { ...p, history: [null, 4, { stage: 'baby' }] } }],
+    ['needs that are not numbers', { ...good, pet: { ...p, needs: { fullness: null, happy: 'x', health: 1e9 } } }],
+    ['no look', { ...good, pet: { ...p, look: 5, wear: { hat: 'body-cape', neck: 7 } } }],
+    ['nonsense health', { ...good, pet: { ...p, sick: 'yes', poops: null, bond: null, bondLevel: 99, alerts: { hungry: 1 }, mischief: 'mess', passed: true } }],
+    ['missing records', { ...good, pet: { species: 'pip' } }],
+    ['half a memory', { ...good, memorial: [{ species: 'pip', name: 'Old' }, null, 'x'] }],
+  ];
+  it.each(broken)('%s: the pet and the game survive', (_name, raw) => {
+    const s = sanitize(JSON.parse(JSON.stringify(raw)));
+    expect(s.pet!.species).toBe('pip');
+    s.pet!.lastUpdatedAt = T0 + 5 * HOUR;
+    const later = syncPet(s, T0 + 6 * HOUR, envFor(s, clock)).save.pet!;
+    for (const [k, v] of Object.entries({ ...later.needs, bond: later.bond, age: later.ageMs, poops: later.poops })) expect(Number.isFinite(v), k).toBe(true);
+    expect(later.passed).toBeNull();
+    expect(later.needs.health).toBeLessThanOrEqual(100);
+    expect(later.bondLevel).toBeLessThanOrEqual(5);
+  });
+
+  it('a healthy save from before this version loads without losing anything', () => {
+    const old = JSON.parse(JSON.stringify({ ...good, pet: { ...p, bond: 47, bondLevel: 2 } }));
+    delete old.pet.bondFresh;
+    const s = sanitize(old);
+    expect(s.pet).toEqual({ ...p, bond: 47, bondLevel: 2, bondFresh: 12 });
+    expect({ ...s, pet: null }).toEqual({ ...good, pet: null });
+  });
+});
+
+describe('news', () => {
+  it('celebrates awards, gifts, new pets and friendship once, and nothing else', () => {
+    const before = withPet();
+    expect(newsBetween(before, before)).toEqual([]);
+    expect(newsBetween(before, { ...before, coins: 99 })).toEqual([]);
+    const pet = { ...before.pet!, stage: 'teen' as const, bond: 61, bondLevel: 3, history: [...before.pet!.history, { stage: 'child' as const, form: null, at: T0, ageMs: 1 }, { stage: 'teen' as const, form: null, at: T0, ageMs: 2 }] };
+    const after = settle({ ...before, pet }).save;
+    const titles = newsBetween(before, after).map((n) => n.title);
+    expect(titles).toEqual(expect.arrayContaining(['Friendship level 3!', 'Growing Up', 'New pet: Luna!', 'New pet: Ember!', 'You earned the Heart Collar!']));
+    expect(new Set(titles).size).toBe(titles.length);
+    expect(newsBetween(after, settle(after).save)).toEqual([]);
+  });
+
+  it('a new pet starting at level 0 is not news', () => {
+    const a = { ...withPet(), pet: { ...withPet().pet!, bondLevel: 4 } };
+    const b = startPet({ ...a, pet: null }, { species: 'mochi', name: 'M', look, now: T0 + 1, seed: 2 });
+    expect(newsBetween(a, b).filter((n) => n.icon === 'heart')).toEqual([]);
+  });
+});
+
+describe('care mode', () => {
+  it('switching a worn-out Gentle Mode pet to Classic gives time to care for it', () => {
+    const clock = createFakeClock(T0);
+    let s = { ...withPet(), mode: 'gentle' as const } as TinySave;
+    s = syncPet(s, T0 + 8 * DAY, envFor(s, clock)).save;
+    expect(s.pet!.weak).toBe(true);
+    s = setMode(s, 'classic');
+    expect(s.pet!.weak).toBe(false);
+    const next = syncPet(s, T0 + 8 * DAY + 12 * HOUR, envFor(s, clock)).save;
+    expect(next.pet!.passed).toBeNull();
+  });
+});
+
 describe('economy', () => {
+  it('a mini-game that was played always pays, even if the pet dozed off before the end', () => {
+    const s = withPet();
+    const pet = { ...syncPet(s, T0 + 3 * HOUR, envFor(s, createFakeClock(T0))).save.pet!, asleep: true };
+    const r = finishGame({ ...s, pet }, 'stars', 12, 12);
+    expect(r.coins).toBe(10);
+    expect(r.save.pet!.asleep).toBe(true);
+    expect(r.save.played).toContain('stars');
+  });
+
+  it('something just bought goes straight on or into the room', () => {
+    let s: TinySave = { ...withPet(), coins: 500 };
+    for (const id of ['hat-party', 'sleep-nightcap', 'bed-cloud', 'toy-duck']) s = putToUse(buyItem(s, id).save, id);
+    expect(s.pet!.wear).toMatchObject({ hat: 'hat-party', sleep: 'sleep-nightcap' });
+    expect(s.room).toMatchObject({ bed: 'bed-cloud', toy1: 'toy-ball', toy2: 'toy-duck' });
+    expect(putToUse(s, 'hat-top')).toBe(s); // not owned
+  });
+
   it('basic meals, a snack and medicine are always free', () => {
     expect(FOODS.filter((f) => f.kind === 'meal' && f.price === 0).length).toBeGreaterThanOrEqual(2);
     expect(FOODS.some((f) => f.kind === 'snack' && f.price === 0)).toBe(true);

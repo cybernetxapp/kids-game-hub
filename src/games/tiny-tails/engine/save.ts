@@ -1,12 +1,12 @@
 import { ACHIEVEMENTS } from '../data/achievements';
 import { foodById } from '../data/foods';
-import { DEFAULT_ROOM, FREE_ITEMS, ITEMS, ROOM_SET_BY_ID, itemById } from '../data/items';
+import { DEFAULT_ROOM, WEAR_SLOTS, FREE_ITEMS, ITEMS, ROOM_SET_BY_ID, itemById } from '../data/items';
 import { SPECIES, SPECIES_BY_ID, STARTERS } from '../data/species';
 import { feed, newPet, play, type ActionResult, type PlayKind } from './actions';
 import { HOUR, MINUTE } from './clock';
 import { CROPS, newGarden, pick, plant, rebaseGarden, sanitizeGarden, water } from './garden';
 import { advance, bondLevel, type SimEnv, type SimEvent } from './sim';
-import type { CareMode, Crop, LifePace, Look, MemorialEntry, PetState, RoomSetup, Stage, TinySave, WearSlot } from './types';
+import { STAGES, type CareMode, type Crop, type LifePace, type FormId, FORMS, type HistoryEntry, type Look, type MemorialEntry, type PetState, type RoomSetup, type Stage, type TinySave, type WearSlot } from './types';
 
 /**
  * Tiny Tails save data, stored through `sdk.progress`, which the hub keeps separately for every
@@ -49,6 +49,109 @@ export function defaultSave(): TinySave {
 const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 const arr = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
 
+const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+
+/** Copies the numbers that are really numbers from `raw`; everything else keeps its default. */
+function numbers<T extends object>(defaults: T, raw: unknown, max = Infinity): T {
+  const out = { ...defaults } as Record<string, unknown>;
+  const r = obj(raw);
+  for (const k of Object.keys(out)) if (typeof out[k] === 'number') out[k] = Math.max(0, Math.min(max, num(r[k], out[k] as number)));
+  return out as T;
+}
+
+const isForm = (v: unknown): v is FormId => FORMS.includes(v as FormId);
+const isStage = (v: unknown): v is Stage => STAGES.includes(v as Stage);
+
+function readLook(raw: unknown): Look {
+  const r = obj(raw);
+  const palette = num(r.palette, 0);
+  return {
+    palette: palette >= 0 && palette <= 2 ? Math.floor(palette) : 0,
+    pattern: (['none', 'spots', 'stripes', 'hearts', 'stars'] as const).find((x) => x === r.pattern) ?? 'none',
+    eyes: (['round', 'sparkle', 'lashes', 'button'] as const).find((x) => x === r.eyes) ?? 'round',
+  };
+}
+
+function readWear(raw: unknown): PetState['wear'] {
+  const r = obj(raw);
+  const wear: PetState['wear'] = {};
+  for (const { slot } of WEAR_SLOTS) if (itemById(r[slot] as string)?.cat === slot) wear[slot] = r[slot] as string;
+  return wear;
+}
+
+function readHistory(raw: unknown): HistoryEntry[] {
+  return (Array.isArray(raw) ? raw : []).filter((h) => isStage(obj(h).stage)).map((h) => ({ ...h, form: isForm(h.form) ? h.form : null, at: num(h.at, 0), ageMs: num(h.ageMs, 0) }));
+}
+
+/** Repairs a saved pet field by field, so one bad value never costs the child their pet. */
+function readPet(raw: unknown): PetState | null {
+  const r = obj(raw);
+  if (!SPECIES_BY_ID.has(r.species as string)) return null;
+  const p = r as unknown as PetState;
+  const now = Date.now();
+  const bornAt = num(p.bornAt, now);
+  const fresh = newPet({ id: String(p.id ?? `${p.species}-${bornAt.toString(36)}`), species: p.species, name: String(p.name ?? SPECIES_BY_ID.get(p.species)!.name), look: readLook(p.look), now: bornAt, seed: num(p.rng, 1) });
+  const history = readHistory(p.history);
+  const stage = isStage(p.stage) ? p.stage : (history.at(-1)?.stage ?? fresh.stage);
+  const passed = obj(p.passed);
+  const mischief = obj(p.mischief);
+  const alerts: PetState['alerts'] = {};
+  for (const k of ['hungry', 'sad', 'poop', 'sick', 'tired', 'lights', 'attention', 'cheeky'] as const) {
+    const a = obj(obj(p.alerts)[k]);
+    if (typeof a.since === 'number') alerts[k] = { since: a.since, counted: !!a.counted };
+  }
+  const pet: PetState = {
+    ...numbers(fresh, p),
+    rng: num(p.rng, 1) | 0,
+    bond: Math.min(100, num(p.bond, 0)),
+    bondLevel: Math.min(5, Math.floor(Math.max(num(p.bondLevel, 0), bondLevel(num(p.bond, 0))))),
+    needs: numbers(fresh.needs, p.needs, 100),
+    care: numbers(fresh.care, p.care),
+    totals: numbers(fresh.totals, p.totals),
+    stage,
+    form: isForm(p.form) ? p.form : stage === 'adult' || stage === 'senior' ? 'star' : null,
+    history: history.length ? history : fresh.history,
+    wear: readWear(p.wear),
+    alerts,
+    asleep: !!p.asleep,
+    sleepKind: p.asleep ? (p.sleepKind === 'night' ? 'night' : 'nap') : null,
+    lightsOn: p.lightsOn !== false,
+    weak: !!p.weak,
+    sick: p.sick === 1 || p.sick === 2 ? p.sick : 0,
+    mischief: typeof mischief.since === 'number' && ['fake-call', 'fussy', 'mess'].includes(mischief.kind as string) ? p.mischief : null,
+    passed: typeof passed.at === 'number' ? { at: passed.at, cause: passed.cause === 'illness' ? 'illness' : 'neglect' } : null,
+    lightsNight: typeof p.lightsNight === 'string' ? p.lightsNight : null,
+    darkNight: typeof p.darkNight === 'string' ? p.darkNight : null,
+    lastUpdatedAt: num(p.lastUpdatedAt, now),
+  };
+  if (pet.sick && !pet.medsNeeded) pet.medsNeeded = pet.sick;
+  if (typeof p.clockPeak === 'number' && Number.isFinite(p.clockPeak)) pet.clockPeak = p.clockPeak;
+  return pet;
+}
+
+function readMemorial(raw: unknown): MemorialEntry | null {
+  const m = obj(raw);
+  if (!SPECIES_BY_ID.has(m.species as string)) return null;
+  const at = num(m.endedAt, num(m.bornAt, 0));
+  const blank = newPet({ id: '', species: m.species as string, name: '', look: readLook(m.look), now: 0, seed: 1 });
+  return {
+    id: String(m.id ?? `${m.species}-${at}`),
+    name: String(m.name ?? SPECIES_BY_ID.get(m.species as string)!.name),
+    species: m.species as string,
+    look: blank.look,
+    wear: readWear(m.wear),
+    stage: isStage(m.stage) ? m.stage : 'child',
+    form: isForm(m.form) ? m.form : null,
+    bornAt: num(m.bornAt, at),
+    endedAt: at,
+    ageMs: Math.max(0, num(m.ageMs, 0)),
+    ending: m.ending === 'retired' ? 'retired' : 'passed',
+    bondLevel: Math.max(0, Math.min(5, num(m.bondLevel, 0))),
+    totals: numbers(blank.totals, m.totals),
+    history: readHistory(m.history),
+  };
+}
+
 /** Reads whatever was saved and repairs anything missing or odd. Never throws. */
 export function sanitize(raw: unknown): TinySave {
   const d = defaultSave();
@@ -70,23 +173,7 @@ export function sanitize(raw: unknown): TinySave {
     if (room.art === 'art-sun') room.art = 'art-shelf';
     for (const id of ['win-arch', 'art-shelf']) if (owned.includes(id)) coins += 20;
   }
-  let pet: PetState | null = null;
-  if (r.pet && typeof r.pet === 'object' && SPECIES_BY_ID.has((r.pet as PetState).species)) {
-    const p = r.pet as PetState;
-    const fresh = newPet({ id: String(p.id ?? 'pet'), species: p.species, name: String(p.name ?? 'Pet'), look: p.look ?? { palette: 0, pattern: 'none', eyes: 'round' }, now: num(p.bornAt, Date.now()), seed: num(p.rng, 1) });
-    pet = {
-      ...fresh,
-      ...p,
-      needs: { ...fresh.needs, ...(p.needs ?? {}) },
-      care: { ...fresh.care, ...(p.care ?? {}) },
-      totals: { ...fresh.totals, ...(p.totals ?? {}) },
-      alerts: p.alerts && typeof p.alerts === 'object' ? p.alerts : {},
-      wear: p.wear && typeof p.wear === 'object' ? p.wear : {},
-      history: Array.isArray(p.history) ? p.history : fresh.history,
-      lastUpdatedAt: num(p.lastUpdatedAt, Date.now()),
-      ageMs: Math.max(0, num(p.ageMs, 0)),
-    };
-  }
+  const pet = readPet(r.pet);
   return {
     ...d,
     mode: r.mode === 'gentle' ? 'gentle' : 'classic',
@@ -101,7 +188,7 @@ export function sanitize(raw: unknown): TinySave {
     room,
     garden: sanitizeGarden(r.garden),
     roomEdition: ROOM_EDITION,
-    memorial: Array.isArray(r.memorial) ? (r.memorial as MemorialEntry[]).filter((m) => m && SPECIES_BY_ID.has(m.species)) : [],
+    memorial: (Array.isArray(r.memorial) ? r.memorial : []).map(readMemorial).filter((m) => m !== null),
     achievements: arr(r.achievements),
     played: arr(r.played),
     settings: { musicOn: r.settings?.musicOn !== false, soundOn: r.settings?.soundOn !== false },
@@ -282,8 +369,10 @@ export function playWith(input: TinySave, kind: PlayKind, quality = 1): ActionRe
 /** Mini-game reward: coins for playing, a little more for doing well. */
 export function finishGame(input: TinySave, game: string, score: number, maxScore: number): { save: TinySave; coins: number; result: ActionResult } {
   const quality = maxScore > 0 ? Math.max(0, Math.min(1, score / maxScore)) : 1;
-  const r = play(input.pet!, 'game', quality);
-  if (!r.changed) return { save: input, coins: 0, result: r };
+  // A game that was started is always rewarded, even if the pet dozed off before the end.
+  const pet = input.pet!;
+  if (pet.passed) return { save: input, coins: 0, result: play(pet, 'game', quality) };
+  const r = play(pet, 'game', quality);
   const coins = 3 + Math.round(quality * 7);
   let s: TinySave = { ...input, pet: r.pet, coins: input.coins + coins, coinsEarned: input.coinsEarned + coins };
   if (!s.played.includes(game)) s = { ...s, played: [...s.played, game] };
@@ -328,6 +417,35 @@ export function pickPlot(input: TinySave, plot: number, now: number): { save: Ti
   const garden = pick(input.garden, plot, now);
   if (!crop || garden === input.garden) return { save: input, food: null };
   return { save: settle({ ...input, garden }).save, food: CROPS[crop].food };
+}
+
+/** Puts something just bought straight to use: worn, or placed in the room. */
+export function putToUse(input: TinySave, id: string): TinySave {
+  const cat = itemById(id)?.cat;
+  if (!cat || !input.owned.includes(id)) return input;
+  if (cat === 'toy') return setRoom(input, input.room.toy1 ? 'toy2' : 'toy1', id);
+  if (cat in input.room) return setRoom(input, cat as keyof RoomSetup, id);
+  return setWear(input, cat as WearSlot, id);
+}
+
+// ---- News -------------------------------------------------------------------------------------
+
+export interface News {
+  icon: 'award' | 'egg' | 'heart' | 'hat';
+  title: string;
+  text: string;
+}
+
+/** What the child has just earned, so awards, new pets, gifts and friendship are celebrated. */
+export function newsBetween(before: TinySave, after: TinySave): News[] {
+  const news: News[] = [];
+  if (before === after) return news;
+  const p = after.pet;
+  if (p && before.pet?.id === p.id && p.bondLevel > before.pet.bondLevel) news.push({ icon: 'heart', title: `Friendship level ${p.bondLevel}!`, text: p.bondLevel >= 5 ? `You and ${p.name} are best friends forever.` : `${p.name} trusts you more and more.` });
+  for (const a of ACHIEVEMENTS) if (after.achievements.includes(a.id) && !before.achievements.includes(a.id)) news.push({ icon: 'award', title: a.name, text: `New award! +${a.coins} Pet Coins` });
+  for (const i of ITEMS) if (i.earn && after.owned.includes(i.id) && !before.owned.includes(i.id)) news.push({ icon: 'hat', title: `You earned the ${i.name}!`, text: i.cat === 'art' ? 'Find it under Decorate.' : 'Find it under Dress up.' });
+  for (const sp of SPECIES) if (after.unlocked.includes(sp.id) && !before.unlocked.includes(sp.id)) news.push({ icon: 'egg', title: `New pet: ${sp.name}!`, text: `${sp.name} can hatch from your next egg.` });
+  return news;
 }
 
 export function setRoom(input: TinySave, slot: keyof RoomSetup, id: string): TinySave {
@@ -384,6 +502,12 @@ export function retirePet(input: TinySave, now: number): TinySave {
 }
 
 export function setMode(input: TinySave, mode: CareMode): TinySave {
+  const p = input.pet;
+  if (mode === 'classic' && p && !p.passed && p.needs.health < 60) {
+    // Classic Mode starts fair: a pet that was worn out in Gentle Mode gets the
+    // rest of the day and the night to be cared for.
+    return { ...input, mode, pet: { ...p, weak: false, needs: { ...p.needs, health: 60 } } };
+  }
   return { ...input, mode };
 }
 

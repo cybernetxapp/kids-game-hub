@@ -54,7 +54,7 @@ export function IntroScreen({ mode, onContinue, onGrownUps }: { mode: CareMode; 
   );
 }
 
-export function ChooseScreen({ save, calm, onBack, onPick }: { save: TinySave; calm: boolean; onBack: (() => void) | null; onPick: (species: string) => void }) {
+export function ChooseScreen({ save, calm, onBack, onPick, onOpen }: { save: TinySave; calm: boolean; onBack: (() => void) | null; onPick: (species: string) => void; onOpen: (screen: 'memories' | 'book' | 'settings') => void }) {
   const [focus, setFocus] = useState(save.unlocked[0] ?? 'pip');
   const sp = speciesById(focus);
   const locked = !save.unlocked.includes(focus);
@@ -100,6 +100,18 @@ export function ChooseScreen({ save, calm, onBack, onPick }: { save: TinySave; c
             <h1>Choose your pet</h1>
             <p>Every pet is different. Tap one to meet it!</p>
           </div>
+          {/* between pets there is no room menu, so the album and settings live here */}
+          {save.memorial.length > 0 && (
+            <button type="button" className="tt-iconbtn tt-iconbtn--big" onClick={() => onOpen('memories')} aria-label="Memories">
+              <Icon name="album" size={24} />
+            </button>
+          )}
+          <button type="button" className="tt-iconbtn tt-iconbtn--big" onClick={() => onOpen('book')} aria-label="Pet Book">
+            <Icon name="book" size={24} />
+          </button>
+          <button type="button" className="tt-iconbtn tt-iconbtn--big" onClick={() => onOpen('settings')} aria-label="Settings">
+            <Icon name="gear" size={24} />
+          </button>
         </header>
         <div className="tt-screen__body">{content}</div>
       </div>

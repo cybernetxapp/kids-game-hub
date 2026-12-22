@@ -3,7 +3,9 @@ import type { Reaction } from '../engine/actions';
 import { drawFood, drawMedicine, drawMedicineIcon, drawPoop, drawBall } from './itemArt';
 import { type Expr, type Pose, basePose, heartPath, starPath } from './kit';
 import { drawEgg, drawPet, type PetLook } from './petArt';
+import { Backdrop } from './backdrop';
 import { drawRoom, layoutRoom, type RoomLayout } from './roomArt';
+import { skyColors } from './scenery';
 
 /**
  * The living room scene. Runs its own animation loop and makes the pet feel alive: it blinks,
@@ -28,6 +30,8 @@ export interface SceneInput {
   needs: Needs;
   call: CallKind | null;
   cheeky: boolean;
+  /** The pet has thrown its toys about and needs gentle teaching. */
+  messy: boolean;
   personality: Personality;
   bondLevel: number;
   hour: number;
@@ -36,7 +40,11 @@ export interface SceneInput {
   paused: boolean;
 }
 
+/** Things in the room that do something when tapped. */
+export type RoomThing = 'poop' | 'bowl' | 'lamp' | 'bed';
+
 export interface SceneCallbacks {
+  onThing(thing: RoomThing): void;
   onPetTap(kind: 'tap' | 'tickle' | 'stroke'): void;
   onToyTap(id: string): void;
   onEggTap(): void;
@@ -98,6 +106,7 @@ export class PetScene {
   private L: RoomLayout | null = null;
   private dpr = 1;
   private raf = 0;
+  private backdrop = new Backdrop();
   private last = 0;
   private t = 0;
   private x = 0;
@@ -120,6 +129,7 @@ export class PetScene {
   private taps: number[] = [];
   private down: { x: number; y: number; moved: number; onPet: boolean; stroked: boolean } | null = null;
   private lastStroke = 0;
+  private tapped: RoomThing | null = null;
   private running = false;
   private disposed = false;
   private cb: SceneCallbacks;
@@ -138,6 +148,7 @@ export class PetScene {
     canvas.addEventListener('pointerdown', this.onDown);
     canvas.addEventListener('pointermove', this.onMove);
     canvas.addEventListener('pointerup', this.onUp);
+    canvas.addEventListener('click', this.onClick);
     canvas.addEventListener('pointercancel', this.onCancel);
     canvas.addEventListener('pointerleave', this.onCancel);
   }
@@ -186,13 +197,23 @@ export class PetScene {
     this.last = performance.now();
     const loop = (now: number) => {
       if (!this.running) return;
+      this.raf = requestAnimationFrame(loop);
+      if (now >= this.last && now - this.last < this.frameGap()) return;
       // The first frame's timestamp can be slightly earlier than start(): never step backwards.
       const dt = Math.max(0, Math.min(0.1, (now - this.last) / 1000));
       this.last = now;
       this.step(dt);
-      this.raf = requestAnimationFrame(loop);
     };
     this.raf = requestAnimationFrame(loop);
+  }
+
+  /**
+   * Shortest time between frames in ms: 60 a second at most (also on 120 Hz screens), 30 with calm
+   * motion, and 20 while the pet is tucked up asleep, when hardly anything moves.
+   */
+  private frameGap(): number {
+    if (this.input?.asleep && this.tucked === 1 && this.act.kind === 'idle' && this.cleanSweep < 0) return 47;
+    return this.input?.calm ? 30 : 14;
   }
 
   stop() {
@@ -203,6 +224,7 @@ export class PetScene {
   dispose() {
     this.disposed = true;
     this.stop();
+    this.backdrop.dispose();
     if (this.L) {
       this.memory.x = this.x / this.L.W;
       this.memory.facing = this.facing;
@@ -211,6 +233,7 @@ export class PetScene {
     this.canvas.removeEventListener('pointerdown', this.onDown);
     this.canvas.removeEventListener('pointermove', this.onMove);
     this.canvas.removeEventListener('pointerup', this.onUp);
+    this.canvas.removeEventListener('click', this.onClick);
     this.canvas.removeEventListener('pointercancel', this.onCancel);
     this.canvas.removeEventListener('pointerleave', this.onCancel);
   }
@@ -364,7 +387,30 @@ export class PetScene {
         return;
       }
     }
+    if (!this.input.passed) this.tapped = this.thingAt(p.x, p.y);
   };
+
+  /**
+   * Things that open a menu wait for the click that follows the tap. Acting on pointerup would let
+   * a touchscreen's late click land on the menu that has just opened.
+   */
+  private onClick = () => {
+    const thing = this.tapped;
+    this.tapped = null;
+    if (thing) this.cb.onThing(thing);
+  };
+
+  private thingAt(x: number, y: number): RoomThing | null {
+    const { L, input: I } = this;
+    if (!L || !I) return null;
+    const { u } = L;
+    const near = (cx: number, cy: number, rx: number, ry: number) => Math.abs(x - cx) < Math.max(22, rx * u) && Math.abs(y - cy) < Math.max(22, ry * u);
+    if (L.poops.slice(0, I.poops).some((p) => near(p.x, p.y - 8 * u, 22, 22))) return 'poop';
+    if (near(L.bowl.x + 22 * u, L.bowl.y + 5 * u, 46, 18)) return 'bowl';
+    if (I.room.lamp !== 'lamp-fairy' && near(L.W * 0.07, L.floorTop - 30 * u, 26, 58)) return 'lamp';
+    if (near(L.bed.x, L.bed.y - 24 * u, 80, 50)) return 'bed';
+    return null;
+  }
 
   private onCancel = () => {
     this.down = null;
@@ -806,14 +852,21 @@ export class PetScene {
     c.clearRect(0, 0, L.W, L.H);
     const u = L.u;
     const grime = Math.max(0, 1 - I.needs.hygiene / 60);
-    const roomState = { hour: I.hour, lightsOn: I.lightsOn, poops: I.poops, t: this.t, calm: I.calm, grime, toyOffset: this.toyJiggle };
-    drawRoom(c, L, I.room, roomState, 'back');
-    const size = Math.min(L.H * 0.48, L.W * 0.42);
-
+    const roomState = { hour: I.hour, lightsOn: I.lightsOn, poops: I.poops, t: this.t, calm: I.calm, grime, toyOffset: this.toyJiggle, messy: I.messy };
     const tucked = this.tucked;
     const state = { ...roomState, tucked: tucked > 0.5 ? (tucked - 0.5) * 2 : 0 };
-    // The quilt goes over a sleeping pet, but behind one that is up and about.
-    if (tucked <= 0.5) drawRoom(c, L, I.room, state, 'bed');
+    // By day with the light on, the lighting never touches the pet, so it is part of the scenery.
+    const plainLight = I.lightsOn && skyColors(I.hour).night <= 0.5;
+    const key = `${Object.values(I.room).join()} ${I.lightsOn} ${I.hour.toFixed(1)} ${grime.toFixed(1)} ${tucked > 0.5} ${I.calm}`;
+    this.backdrop.paint(c, L.W, L.H, this.dpr, this.t, key, (b) => {
+      drawRoom(b, L, I.room, state, 'scenery');
+      // The quilt goes over a sleeping pet, but behind one that is up and about.
+      if (tucked <= 0.5) drawRoom(b, L, I.room, state, 'bed');
+      if (plainLight) drawRoom(b, L, I.room, state, 'light');
+    });
+    drawRoom(c, L, I.room, state, 'things');
+    const size = Math.min(L.H * 0.48, L.W * 0.42);
+
     if (I.egg && I.pet) {
       const crack = I.hatchIn < 20 ? 1 - I.hatchIn / 20 : 0;
       drawEgg(c, I.pet.species, I.pet.look, L.W / 2, L.ground, size * 0.75, this.t + this.eggWobble * 6, Math.max(crack, this.eggWobble * 0.3), I.calm);
@@ -849,7 +902,7 @@ export class PetScene {
       if (a.kind === 'call' && I.call) this.drawBubble(I.call);
     }
     if (tucked > 0.5) drawRoom(c, L, I.room, state, 'bed');
-    drawRoom(c, L, I.room, state, 'light');
+    if (!plainLight) drawRoom(c, L, I.room, state, 'light');
     if (this.cleanSweep >= 0) {
       const x = this.cleanSweep * (L.W + 80) - 40;
       c.fillStyle = 'rgba(190,235,255,0.55)';

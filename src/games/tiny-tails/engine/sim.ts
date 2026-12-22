@@ -76,6 +76,14 @@ export function isBedtime(pet: PetState, hour: number): boolean {
   return inWindow(hour, bed, sp.sleep.wake);
 }
 
+/**
+ * The evening before the pet's own bedtime. It can be tucked in for the night from now on, so a
+ * young child who goes to bed first can still turn the light off for a late-night pet.
+ */
+export function isEvening(pet: PetState, hour: number): boolean {
+  return pet.stage !== 'egg' && pet.stage !== 'baby' && hour >= T.eveningFrom && !isBedtime(pet, hour);
+}
+
 /** Woken up in the last 2 hours before its wake time: it stays up (it is morning). */
 function morningAwake(pet: PetState, hour: number): boolean {
   const wakeAt = speciesById(pet.species).sleep.wake;
@@ -109,11 +117,22 @@ export function advance(input: PetState, now: number, env: SimEnv): AdvanceResul
   if (!Number.isFinite(now)) return { pet, events, simulatedMs: 0 };
   if (!Number.isFinite(pet.lastUpdatedAt)) pet.lastUpdatedAt = now;
 
+  if (pet.clockPeak !== undefined && now >= pet.clockPeak) {
+    // The clock was wrong (a flat battery can start a phone in 1970) and is right again. Only the
+    // time since the pet was last really seen counts, never the years in between.
+    pet.lastUpdatedAt = Math.max(pet.lastUpdatedAt, pet.clockPeak);
+    delete pet.clockPeak;
+  }
+
   let elapsed = now - pet.lastUpdatedAt;
   if (elapsed <= 0) {
     // The clock went backwards. A small jump: wait until real time catches up (never re-run an
     // interval). A big jump means the device clock was reset: start counting from here.
-    if (-elapsed > T.clockResetMs) pet.lastUpdatedAt = now;
+    // Remember how far the pet had already lived, in case the clock is corrected again.
+    if (-elapsed > T.clockResetMs) {
+      pet.clockPeak = Math.max(pet.clockPeak ?? 0, pet.lastUpdatedAt);
+      pet.lastUpdatedAt = now;
+    }
     return { pet, events, simulatedMs: 0 };
   }
   if (pet.passed) {
@@ -194,6 +213,7 @@ function step(pet: PetState, t: number, dtMs: number, env: SimEnv, push: (e: Sim
   const n = pet.needs;
   const local = env.clock.local(mid);
   const bedtime = isBedtime(pet, local.hour);
+  const evening = isEvening(pet, local.hour);
 
   // ---- Sleep and waking ----------------------------------------------------------------------
   if (!pet.asleep) {
@@ -210,10 +230,11 @@ function step(pet: PetState, t: number, dtMs: number, env: SimEnv, push: (e: Sim
         }
       }
     }
-  } else if (pet.sleepKind === 'night' && !bedtime) {
+  } else if (pet.sleepKind === 'night' && !bedtime && !evening) {
     wake(pet, t, push);
   } else if (pet.sleepKind === 'nap') {
-    if (bedtime) pet.sleepKind = 'night';
+    // An evening nap with the light off simply carries on into the night.
+    if (bedtime || (evening && !pet.lightsOn)) pet.sleepKind = 'night';
     else if (n.energy >= 90 && !pet.weak) wake(pet, t, push);
   }
   const asleep = pet.asleep;
@@ -310,7 +331,7 @@ function step(pet: PetState, t: number, dtMs: number, env: SimEnv, push: (e: Sim
         pet.weak = true;
         push({ t, type: 'weak' });
       }
-    } else if (pet.weak && n.health >= T.health.gentleWakeAt) pet.weak = false;
+    }
   } else if (n.health <= 0) {
     pet.passed = { at: t + dtMs, cause: pet.sick ? 'illness' : 'neglect' };
     pet.asleep = true;
@@ -319,6 +340,8 @@ function step(pet: PetState, t: number, dtMs: number, env: SimEnv, push: (e: Sim
     push({ t: t + dtMs, type: 'passed', cause: pet.passed.cause });
     return;
   }
+
+  if (pet.weak && n.health >= T.health.gentleWakeAt) pet.weak = false;
 
   // ---- Calls, attention and mischief ---------------------------------------------------------
   const C = T.calls;
@@ -391,6 +414,7 @@ function step(pet: PetState, t: number, dtMs: number, env: SimEnv, push: (e: Sim
   }
 
   // ---- Bond and growth records ---------------------------------------------------------------
+  pet.bondFresh = Math.min(T.bond.freshMax, pet.bondFresh + T.bond.freshPerHour * h);
   const floor = pet.bondLevel * 20;
   pet.bond = Math.max(floor, pet.bond - T.bondDriftPerHour * h);
   if (!asleep) {

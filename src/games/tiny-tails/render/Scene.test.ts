@@ -1,4 +1,6 @@
 import { DEFAULT_ROOM } from '../data/items';
+import * as roomArt from './roomArt';
+import type { RoomLayout } from './roomArt';
 import { PetScene, newSceneMemory, type SceneInput, type SceneMemory } from './Scene';
 
 /** The room scene is rebuilt whenever the child comes back from another screen. */
@@ -32,7 +34,7 @@ function input(patch: Partial<SceneInput> = {}): SceneInput {
     pet: { species: 'pip', stage: 'child', form: null, look: { palette: 0, pattern: 'none', eyes: 'round' }, wear: {} },
     egg: false, hatchIn: 0, passed: false, asleep: false, lightsOn: true, weak: false, sick: 0, poops: 0,
     needs: { fullness: 80, happy: 80, energy: 80, hygiene: 100, health: 100, discipline: 0, weight: 50 },
-    call: null, cheeky: false, personality: 'affectionate', bondLevel: 0, hour: 12, room: DEFAULT_ROOM, calm: false,
+    call: null, cheeky: false, messy: false, personality: 'affectionate', bondLevel: 0, hour: 12, room: DEFAULT_ROOM, calm: false,
     paused: true, // the tests step time themselves
     ...patch,
   };
@@ -42,7 +44,7 @@ function open(memory: SceneMemory, i: SceneInput, width = W) {
   const canvas = document.createElement('canvas');
   const size = { width };
   canvas.getBoundingClientRect = () => ({ width: size.width, height: 400, left: 0, top: 0 }) as DOMRect;
-  const scene = new PetScene(canvas, { onPetTap() {}, onToyTap() {}, onEggTap() {}, onCall() {}, onSfx() {} }, memory);
+  const scene = new PetScene(canvas, { onThing() {}, onPetTap() {}, onToyTap() {}, onEggTap() {}, onCall() {}, onSfx() {} }, memory);
   scene.setInput(i);
   return { scene, size };
 }
@@ -100,6 +102,39 @@ describe('room scene', () => {
     run(scene, 12);
     expect(inside(scene).act.kind).toBe('idle');
     expect(inside(scene).parts.some((p) => p.kind === 'note')).toBe(false);
+  });
+
+  it('messes, the bowl, the lamp and the bed can be tapped, and only act on the click', () => {
+    const onThing = vi.fn();
+    const canvas = document.createElement('canvas');
+    canvas.getBoundingClientRect = () => ({ width: W, height: 400, left: 0, top: 0 }) as DOMRect;
+    const scene = new PetScene(canvas, { onThing, onPetTap() {}, onToyTap() {}, onEggTap() {}, onCall() {}, onSfx() {} });
+    scene.setInput(input({ poops: 1 }));
+    const L = (scene as unknown as { L: RoomLayout }).L;
+    const tap = (x: number, y: number) => {
+      const at = { clientX: x, clientY: y, bubbles: true };
+      canvas.dispatchEvent(new MouseEvent('pointerdown', at));
+      canvas.dispatchEvent(new MouseEvent('pointerup', at));
+      const early = onThing.mock.calls.length;
+      canvas.dispatchEvent(new MouseEvent('click', at));
+      return [early, onThing.mock.calls.length, onThing.mock.lastCall?.[0]];
+    };
+    expect(tap(L.poops[0].x, L.poops[0].y - 8)).toEqual([0, 1, 'poop']);
+    expect(tap(L.bowl.x, L.bowl.y)).toEqual([1, 2, 'bowl']);
+    expect(tap(W * 0.07, L.floorTop - 20)).toEqual([2, 3, 'lamp']);
+    expect(tap(L.bed.x, L.bed.y - 30)).toEqual([3, 4, 'bed']);
+    expect(tap(W * 0.5, 20)[1]).toBe(4); // bare wall
+    expect(tap(L.poops[3].x, L.poops[3].y)[1]).toBe(4); // a mess that isn't there
+  });
+
+  it('draws the slow scenery a few times a second, not on every frame', () => {
+    const { scene } = open(newSceneMemory(), input());
+    const spy = vi.spyOn(roomArt, 'drawRoom');
+    run(scene, 2);
+    const layers = spy.mock.calls.map((c) => c[4]);
+    expect(layers.filter((l) => l === 'things')).toHaveLength(60);
+    expect(layers.filter((l) => l === 'scenery').length).toBeLessThanOrEqual(26);
+    expect(layers.filter((l) => l === 'scenery').length).toBeGreaterThan(10);
   });
 
   it('turning the phone keeps a sleeping pet in its bed', () => {

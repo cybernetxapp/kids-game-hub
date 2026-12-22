@@ -111,7 +111,13 @@ export function drawCrop(c: C, crop: Crop, growth: number, x: number, y: number,
   }
 }
 
-export function drawGarden(c: C, L: GardenLayout, s: GardenState) {
+/** `far` is the sky, hills, fence, lawn and path; `near` is everything that moves or changes. */
+export function drawGarden(c: C, L: GardenLayout, s: GardenState, part: 'all' | 'far' | 'near' = 'all') {
+  if (part !== 'near') drawFar(c, L, s);
+  if (part !== 'far') drawNear(c, L, s);
+}
+
+function drawFar(c: C, L: GardenLayout, s: GardenState) {
   const { W, H, u, horizon: hz } = L;
   const look = LOOK[s.season];
   const winter = s.season === 'winter';
@@ -155,6 +161,13 @@ export function drawGarden(c: C, L: GardenLayout, s: GardenState) {
   }
   for (const [px, py, r] of [[0.47, 0.97, 30], [0.43, 0.87, 25], [0.47, 0.78, 20], [0.43, 0.7, 16], [0.46, 0.63, 12]]) shape(c, winter ? '#DDE5F0' : '#EBD6B2', () => c.ellipse(W * px, H * py, r * 1.5 * u, r * 0.5 * u, 0, 0, TAU), 'rgba(130,95,70,0.35)', 1.6);
 
+}
+
+function drawNear(c: C, L: GardenLayout, s: GardenState) {
+  const { W, H, u } = L;
+  const look = LOOK[s.season];
+  const winter = s.season === 'winter';
+  const { t } = s;
   drawTree(c, L, s);
 
   // vegetable bed

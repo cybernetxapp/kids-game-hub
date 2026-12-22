@@ -90,7 +90,7 @@ describe('artwork draws cleanly on a strict canvas', () => {
       [0, 6.2, 12, 18.3, 23.9].forEach((hour, i) => {
         const [W, H] = [[360, 620], [700, 300], [200, 200], [1200, 700], [192, 192]][i];
         const L = layoutRoom(W, H, room);
-        for (const layer of ['back', 'bed', 'light'] as const) drawRoom(ctx, L, room, { hour, lightsOn: i % 2 === 0, poops: i * 2, t: TIMES[i % 4], calm: i === 1, grime: i / 4, tucked: i / 4 }, layer);
+        for (const layer of ['back', 'bed', 'light'] as const) drawRoom(ctx, L, room, { messy: i % 2 === 1, hour, lightsOn: i % 2 === 0, poops: i * 2, t: TIMES[i % 4], calm: i === 1, grime: i / 4, tucked: i / 4 }, layer);
       });
     }
     done();
