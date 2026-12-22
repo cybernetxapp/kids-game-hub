@@ -1,5 +1,5 @@
 import type { ThemeEnv } from './themes';
-import { circle, mix, rng, vGradient, withAlpha, type Ctx } from './draw';
+import { addRoundRect, circle, mix, rng, vGradient, withAlpha, type Ctx } from './draw';
 
 /** Shared building blocks for the painted worlds in ./worlds. */
 export const TAU = Math.PI * 2;
@@ -82,7 +82,7 @@ export function cloud(c: Ctx, x: number, y: number, s: number, light: string, sh
     c.moveTo(x + (dx + r) * s, y + dy * s);
     c.arc(x + dx * s, y + dy * s, r * s, 0, TAU);
   }
-  c.roundRect(x - 1.25 * s, y + 0.02 * s, 2.58 * s, 0.44 * s, 0.22 * s);
+  addRoundRect(c, x - 1.25 * s, y + 0.02 * s, 2.58 * s, 0.44 * s, 0.22 * s);
   c.clip();
   c.fillStyle = shade;
   c.fillRect(x - 3 * s, y - 2 * s, 6 * s, 4 * s);

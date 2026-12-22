@@ -103,14 +103,34 @@ export function isUnlocked(save: HopDashSave, levels: readonly LevelDef[], index
   return !!prev && record(save, prev.id).completed;
 }
 
-/** The level a child should play next: the first unlocked one not yet completed. */
+/**
+ * The level a child should play next: the first unlocked one not yet completed, then the first
+ * with stars still to find, then level 1.
+ */
 export function nextLevelIndex(save: HopDashSave, levels: readonly LevelDef[]): number {
   const i = levels.findIndex((l, idx) => isUnlocked(save, levels, idx) && !record(save, l.id).completed);
-  return i === -1 ? 0 : i;
+  if (i !== -1) return i;
+  return Math.max(
+    0,
+    levels.findIndex((l) => starCount(record(save, l.id).stars) < 3),
+  );
+}
+
+/** Every level finished with every star. */
+export function isPerfect(save: HopDashSave, levels: readonly LevelDef[]): boolean {
+  return totalStars(save, levels) === levels.length * 3;
 }
 
 export function totalStars(save: HopDashSave, levels: readonly LevelDef[]): number {
   return levels.reduce((n, l) => n + starCount(record(save, l.id).stars), 0);
+}
+
+/** A run was left part-way: keep how far it got, without counting it as a try. */
+export function recordProgress(save: HopDashSave, levelId: string, percent: number): HopDashSave {
+  const prev = record(save, levelId);
+  const best = Math.floor(percent);
+  if (best <= prev.bestPercent) return save;
+  return { ...save, levels: { ...save.levels, [levelId]: { ...prev, bestPercent: best } } };
 }
 
 /** A run ended without finishing. */

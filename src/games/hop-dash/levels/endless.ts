@@ -60,7 +60,7 @@ export const PIECES: readonly Piece[] = [
         .gap(at + 2, 3)
         .gap(at + 4, 3),
   },
-  { name: 'toadstool', beats: 5, level: 2, add: (b, at) => b.padAt(b.x(at)).gapAt(b.x(at) + 1.5, 5) },
+  { name: 'toadstool', beats: 5, level: 2, add: (b, at) => b.padOver(at) },
   { name: 'steps', beats: 8, level: 3, add: (b, at) => b.step(at, 4, 1).blockAt(b.x(at) + 0.6 + b.jumpLength * 0.35 + 4, 0, 7, 2) },
   { name: 'ring', beats: 6, level: 3, add: (b, at) => b.gapAt(b.x(at) + 1.5, 7).orbAt(b.x(at) + 4.6, 1.8) },
   { name: 'spikes and creature', beats: 6, level: 3, add: (b, at) => b.spikes(at, 2).mover(b.apex(at + 2.5), 0.9, 0.35, 2, 'low') },

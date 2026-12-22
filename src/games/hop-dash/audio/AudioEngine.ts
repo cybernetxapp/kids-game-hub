@@ -12,6 +12,8 @@ interface MusicSession {
   stepDur: number;
   nextStep: number;
   timeScale: number;
+  /** Echo loop, unhooked when the song stops so it can't keep running. */
+  echo: AudioNode[];
 }
 
 type AudioCtor = typeof AudioContext;
@@ -66,7 +68,8 @@ export class AudioEngine {
       silent.connect(ctx.destination);
       silent.start();
     }
-    if (this.ctx.state === 'suspended' && !this.paused) void this.ctx.resume().catch(() => {});
+    // iOS also has an 'interrupted' state after a phone call or Siri.
+    if (this.ctx.state !== 'running' && this.ctx.state !== 'closed' && !this.paused) void this.ctx.resume().catch(() => {});
   }
 
   get ready(): boolean {
@@ -114,6 +117,7 @@ export class AudioEngine {
     const leadIn = ctx.createGain();
     leadIn.connect(bus);
     const stepDur = 60 / bpm / 4;
+    const echo: AudioNode[] = [leadIn];
     if (song.echo > 0) {
       const delay = ctx.createDelay(2);
       delay.delayTime.value = (stepDur * 3) / timeScale;
@@ -127,8 +131,9 @@ export class AudioEngine {
       leadIn.connect(delay);
       delay.connect(lp).connect(fb).connect(delay);
       lp.connect(wet).connect(bus);
+      echo.push(delay, lp, fb, wet);
     }
-    this.music = { song, bus, leadIn, stepDur, nextStep: Math.ceil(songTime / stepDur - 1e-6), timeScale };
+    this.music = { song, bus, leadIn, stepDur, nextStep: Math.ceil(songTime / stepDur - 1e-6), timeScale, echo };
   }
 
   stopMusic(fade = 0.15): void {
@@ -139,7 +144,7 @@ export class AudioEngine {
     m.bus.gain.cancelScheduledValues(now);
     m.bus.gain.setValueAtTime(m.bus.gain.value, now);
     m.bus.gain.linearRampToValueAtTime(0, now + Math.max(0.01, fade));
-    setTimeout(() => m.bus.disconnect(), (fade + 0.6) * 1000);
+    setTimeout(() => [m.bus, ...m.echo].forEach((n) => n.disconnect()), (fade + 0.6) * 1000);
   }
 
   /** Schedules notes up to just ahead of `songTime`. Call every frame while playing. */
@@ -407,6 +412,12 @@ export class AudioEngine {
     if (!this.sfxOk()) return;
     const base = [784, 987.8, 1174.7][i] ?? 1174.7;
     this.chime([base, base * 1.5], 0.06, 0.35, 0.13);
+  }
+
+  /** Counting back in after a pause. The last count is higher. */
+  count(last: boolean): void {
+    if (!this.sfxOk()) return;
+    this.sweep('triangle', last ? 1046.5 : 698.5, last ? 1050 : 700, last ? 0.22 : 0.1, 0.13);
   }
 
   tap(): void {

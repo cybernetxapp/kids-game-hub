@@ -24,8 +24,16 @@ export function hash01(n: number): number {
 }
 
 export function roundRect(ctx: Ctx, x: number, y: number, w: number, h: number, r: number): void {
-  const rr = Math.max(0, Math.min(r, w / 2, h / 2));
   ctx.beginPath();
+  addRoundRect(ctx, x, y, w, h, r);
+}
+
+/**
+ * Adds a rounded rectangle to the current path. Used instead of `ctx.roundRect`, which older
+ * phones and tablets (iOS 15 and earlier) don't have.
+ */
+export function addRoundRect(ctx: Ctx, x: number, y: number, w: number, h: number, r: number): void {
+  const rr = Math.max(0, Math.min(r, w / 2, h / 2));
   ctx.moveTo(x + rr, y);
   ctx.arcTo(x + w, y, x + w, y + h, rr);
   ctx.arcTo(x + w, y + h, x, y + h, rr);

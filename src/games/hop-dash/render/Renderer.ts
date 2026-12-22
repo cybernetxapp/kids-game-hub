@@ -5,7 +5,7 @@ import { drawCreature } from './creatures';
 import { circle, createCanvas, drawGlow, ellipse, FONT, hash01, mix, roundRect, starPath, vGradient, withAlpha, type Ctx } from './draw';
 import type { Particles } from './particles';
 import type { BuriedStyle, Theme, ThemeEnv } from './themes';
-import { drawBubble, drawParasol, drawRideCloud, drawSpark } from './extras';
+import { drawBubble, drawHand, drawParasol, drawRideCloud, drawSpark } from './extras';
 
 export interface SafeArea {
   top: number;
@@ -28,6 +28,14 @@ export interface HudState {
   /** Endless Hop: show the distance instead of the progress bar and stars. */
   distance?: number;
   best?: number;
+  /** Big text while the run is held: counting back in after a pause. */
+  countdown?: string;
+}
+
+/** `now` is true while touching the screen is the right thing to do. */
+export interface Coach {
+  kind: 'tap' | 'hold';
+  now: boolean;
 }
 
 export interface Frame {
@@ -63,6 +71,8 @@ export interface Frame {
   parasol: number;
   /** 0..1 white flash (star collected, level complete). */
   flash: number;
+  /** A hand showing what to do, for children who can't read the signs yet. */
+  coach?: Coach | null;
   /** Draw Pip bigger (menus). */
   pipScale?: number;
 }
@@ -111,15 +121,33 @@ export class Renderer {
     this.ctx = ctx;
   }
 
-  resize(w: number, h: number, dpr: number): void {
+  /** Below 1 draws fewer pixels, for devices that can't keep up. */
+  private quality = 1;
+  private size: [number, number, number] = [0, 0, 0];
+
+  /** Returns false when nothing changed (repainting all the scenery is slow, so don't). */
+  resize(w: number, h: number, dpr: number): boolean {
+    const [oldW, oldH, oldDpr] = this.size;
+    if (w === oldW && h === oldH && dpr === oldDpr) return false;
+    this.size = [w, h, dpr];
     // Cap the backing store on very dense screens: sharper than needed costs battery.
-    this.dpr = Math.min(dpr, w * dpr > 2200 ? 2200 / w : dpr, 2.5);
+    this.dpr = Math.min(dpr, w * dpr > 2200 ? 2200 / w : dpr, 2.5) * this.quality;
     this.w = Math.max(1, w);
     this.h = Math.max(1, h);
     this.canvas.width = Math.round(this.w * this.dpr);
     this.canvas.height = Math.round(this.h * this.dpr);
     this.unit = unitFor(this.w, this.h);
     this.invalidate();
+    return true;
+  }
+
+  /** One step less sharp. Stops at 70%, where it still looks fine on a phone. */
+  lowerQuality(): void {
+    if (this.quality <= 0.7) return;
+    this.quality = Math.max(0.7, this.quality - 0.15);
+    const [w, h, dpr] = this.size;
+    this.size = [0, 0, 0];
+    this.resize(w, h, dpr);
   }
 
   private invalidate() {
@@ -242,6 +270,7 @@ export class Renderer {
 
     f.particles.draw(c, sx, sy, u);
     this.drawPlayer(c, f, sx(f.playerX + 0.5), sy(f.playerY));
+    if (f.coach) drawHand(c, sx(f.playerX + 1.75), sy(f.playerY + 1.9), u, f.coach.kind, f.coach.now, f.time);
     c.restore();
 
     if (f.flash > 0) {
@@ -1339,6 +1368,7 @@ export class Renderer {
     const s = this.safe;
     const top = s.top + 14;
     const scale = Math.max(0.8, Math.min(1.3, this.h / 420));
+    if (hud.countdown) this.drawCountdown(ctx, hud.countdown, scale);
     if (hud.distance !== undefined) {
       this.drawDistance(ctx, hud, scale, top);
       this.drawTitle(ctx, f, scale);
@@ -1415,11 +1445,23 @@ export class Renderer {
     ctx.fillText(note, x, top + 38 * scale);
   }
 
+  private drawCountdown(ctx: Ctx, text: string, scale: number) {
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.font = `700 ${Math.round((text.length > 1 ? 46 : 84) * scale)}px ${FONT}`;
+    ctx.strokeStyle = '#2B1E5C';
+    ctx.lineWidth = 12 * scale;
+    ctx.strokeText(text, this.w / 2, this.h * 0.42);
+    ctx.fillStyle = '#FFD23F';
+    ctx.fillText(text, this.w / 2, this.h * 0.42);
+  }
+
   /** World name banner for the first moments of a run (and of each world in Endless Hop). */
   private drawTitle(ctx: Ctx, f: Frame, scale: number) {
     const hud = f.hud!;
     const t = hud.runTime;
-    if (t >= 0 && t < 2.4 && (hud.attempt <= 1 || hud.distance !== undefined)) {
+    if (!hud.countdown && t >= 0 && t < 2.4 && (hud.attempt <= 1 || hud.distance !== undefined)) {
       const a = Math.min(1, t * 4) * Math.min(1, (2.4 - t) * 2);
       ctx.globalAlpha = a;
       ctx.font = `700 ${Math.round(34 * scale)}px ${FONT}`;

@@ -12,12 +12,11 @@ b.padAt(b.x(7));
 b.blockAt(b.x(7) + 2.6, 0, 9, 3);
 b.spikes(13);
 // Mushroom over a wide gap
-b.padAt(b.x(16));
-b.gapAt(b.x(16) + 1.5, 5);
+b.padOver(16);
 b.spikes(20, 2);
 // Mushroom over a row of thorns, with a star at the top of the bounce
 b.padAt(b.x(24));
-for (let i = 0; i < 4; i++) b.spikeAt(b.x(24) + 1.6 + i);
+for (let i = 0; i < 3; i++) b.spikeAt(b.x(24) + 1.6 + i);
 b.starAt(b.x(24) + 3.2, 4.3); // ⭐ 1
 b.checkpoint(27.5);
 
@@ -52,7 +51,7 @@ b.padAt(b.x(73));
 b.blockAt(b.x(73) + 2.6, 0, 10, 3);
 b.mover(b.x(73) + 8, 5.6, 0.6, 2, 'high');
 b.spikes(76.5, 1, 3);
-b.checkpoint(80.5);
+b.checkpoint(79.5);
 b.spikes(82, 2);
 b.gap(85, 4).starOver(85, 0, 0.4); // ⭐ 3: a long leap
 b.spikes(88);
@@ -60,8 +59,7 @@ b.mover(b.apex(90), 0.9, 0.35, 2, 'low');
 b.spikes(92, 2);
 b.checkpoint(94.5);
 
-b.padAt(b.x(96));
-b.gapAt(b.x(96) + 1.5, 5);
+b.padOver(96);
 b.step(100, 8);
 b.spikes(102, 1, 1);
 b.gap(105.5, 3);

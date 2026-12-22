@@ -156,4 +156,27 @@ describe('artwork draws cleanly on a strict canvas', () => {
     for (const id of Object.keys(THEMES) as ThemeId[]) r.draw(frame(id));
     expect((r as unknown as { scenery: Map<string, unknown> }).scenery.size).toBeLessThanOrEqual(2);
   });
+
+  it('hand hints and the count back in', () => {
+    const r = new Renderer(document.createElement('canvas'));
+    r.resize(800, 360, 2);
+    for (const kind of ['tap', 'hold'] as const)
+      for (const now of [true, false])
+        for (const countdown of ['3', 'Ready?', undefined]) r.draw(frame('dino', { coach: { kind, now }, hud: { ...frame('dino').hud!, countdown } }));
+  });
+
+  it('avoids canvas features that iOS 15 does not have', () => {
+    const files = import.meta.glob<string>('./**/*.ts', { query: '?raw', import: 'default', eager: true });
+    for (const [name, code] of Object.entries(files)) if (!name.includes('.test.')) expect(`${name} ${/\.roundRect\(/.test(code)}`).toBe(`${name} false`);
+  });
+
+  it('Pip settles calmly after a bounce at any frame rate', () => {
+    for (const fps of [10, 20, 60, 120]) {
+      const a = new PipAnimator();
+      a.bounce();
+      for (let i = 0; i < fps * 2; i++) a.update(1 / fps, 0, 5, false);
+      expect(Math.abs(a.scaleY - 1)).toBeLessThan(0.02);
+      expect(Math.abs(a.leafAngle)).toBeLessThan(0.1);
+    }
+  });
 });

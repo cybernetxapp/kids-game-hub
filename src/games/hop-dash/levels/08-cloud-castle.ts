@@ -9,7 +9,7 @@ const wave = (n: number, low = 0.15, high = 0.85) => (t: number) => low + (high 
 
 b.spikes(5);
 b.gap(8, 3).sparkArc(8);
-b.sign(10.8, 'Hold to fly up!');
+b.sign(10.8, '☁️ Hold to fly up!');
 // First ride: nothing in the way, just follow the sparkles
 b.ride(13, 12, wave(1.5));
 b.starAt(b.x(17), b.rideY(wave(1.5)(4 / 12))); // ⭐ 1

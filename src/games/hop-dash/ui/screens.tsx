@@ -5,6 +5,7 @@ import {
   isCharacterUnlocked,
   isEndlessUnlocked,
   isHatUnlocked,
+  isPerfect,
   isUnlocked,
   nextLevelIndex,
   record,
@@ -22,6 +23,21 @@ export const DIFFICULTY: Record<Difficulty, { label: string; color: string }> = 
   4: { label: 'Tricky', color: '#FF7A3D' },
   5: { label: 'Super', color: '#FF4F7E' },
 };
+
+function Picture({ src }: { src: string | null }) {
+  return src ? <img src={src} alt="" draggable={false} /> : null;
+}
+
+/**
+ * Children often tap fast right up to the finish line. This ignores those leftover taps, so the
+ * result isn't skipped before it can be seen.
+ */
+function useSettledTap(ms = 600) {
+  const shownAt = useRef(performance.now());
+  return (action: () => void) => () => {
+    if (performance.now() - shownAt.current > ms) action();
+  };
+}
 
 function DifficultyPips({ level }: { level: Difficulty }) {
   const d = DIFFICULTY[level];
@@ -72,7 +88,7 @@ export function MainMenu(props: {
           <PlayIcon size={34} />
           <span>
             {anyPlayed ? 'Play' : 'Start'}
-            <small>{next.name}</small>
+            <small>{isPerfect(save, levels) ? 'Endless Hop' : next.name}</small>
           </span>
         </button>
         <div className="hd-menu__row">
@@ -209,11 +225,10 @@ export function FriendsScreen(props: {
   save: HopDashSave;
   characters: readonly Skin[];
   levels: readonly LevelDef[];
-  portraits: Record<string, string | null>;
+  /** A picture of a friend, optionally in a hat. */
+  portraitOf(skin: Skin, hatId?: string): string | null;
   activeId: string;
   hats: readonly Hat[];
-  /** Pictures of the active friend wearing each hat, by hat id. */
-  hatPortraits: Record<string, string | null>;
   hatId: string;
   onPick(id: string): void;
   onPickHat(id: string): void;
@@ -222,7 +237,8 @@ export function FriendsScreen(props: {
   const [tab, setTab] = useState<'friends' | 'hats'>('friends');
   const stars = totalStars(props.save, props.levels);
   const hatCount = props.hats.filter((h) => isHatUnlocked(stars, h)).length;
-  const { save, characters, levels } = props;
+  const { save, characters, levels, portraitOf } = props;
+  const wearer = characters.find((c) => c.id === props.activeId) ?? characters[0];
   const [nudge, setNudge] = useState<string | null>(null);
   const unlockedCount = characters.filter((c) => isCharacterUnlocked(save, c)).length;
   const shake = (id: string) => {
@@ -279,7 +295,7 @@ export function FriendsScreen(props: {
                     onClick={() => (unlocked ? props.onPickHat(id) : shake(id))}
                   >
                     <span className="hd-friend__art">
-                      {props.hatPortraits[id] ? <img src={props.hatPortraits[id]!} alt="" draggable={false} /> : null}
+                      <Picture src={portraitOf(wearer, id)} />
                       {!unlocked && (
                         <span className="hd-friend__lock">
                           <LockIcon size={26} />
@@ -322,7 +338,7 @@ export function FriendsScreen(props: {
                     }}
                   >
                     <span className="hd-friend__art">
-                      {props.portraits[c.id] ? <img src={props.portraits[c.id]!} alt="" draggable={false} /> : null}
+                      <Picture src={portraitOf(c)} />
                       {!unlocked && (
                         <span className="hd-friend__lock">
                           <LockIcon size={26} />
@@ -360,6 +376,8 @@ export function FailOverlay(props: {
   best: number;
   canCheckpoint: boolean;
   onRetry(fromCheckpoint: boolean): void;
+  /** Offered after a few crashes in a row: turn on Easy Mode and start again. */
+  onEasier: (() => void) | null;
   onLevels(): void;
 }) {
   const [title, cheer] = useMemo(() => {
@@ -384,7 +402,7 @@ export function FailOverlay(props: {
         <h2 id="hd-fail-title" className="hd-panel__title">
           {title} <span>{cheer}</span>
         </h2>
-        <div className="hd-progress" aria-label={`You got ${props.percent}% of the way`}>
+        <div className="hd-progress" role="img" aria-label={`You got ${props.percent}% of the way`}>
           <div className="hd-progress__fill" style={{ width: `${Math.max(4, props.percent)}%` }} />
           {props.best > 0 && <div className="hd-progress__best" style={{ left: `${Math.max(props.best, props.percent)}%` }} />}
           <span className="hd-progress__label">{props.percent}%</span>
@@ -395,6 +413,11 @@ export function FailOverlay(props: {
           <button type="button" className="hd-btn hd-btn--go hd-btn--big" autoFocus onClick={() => props.onRetry(props.canCheckpoint)}>
             <RetryIcon size={30} /> {props.canCheckpoint ? 'Try again from the flag' : 'Try again'}
           </button>
+          {props.onEasier && (
+            <button type="button" className="hd-btn hd-btn--easier" onClick={props.onEasier}>
+              🐢 Make it easier
+            </button>
+          )}
           {props.canCheckpoint && (
             <button type="button" className="hd-btn hd-btn--light" onClick={() => props.onRetry(false)}>
               Start over
@@ -440,6 +463,7 @@ export function CompleteOverlay(props: {
   onLevels(): void;
   onExit(): void;
 }) {
+  const settled = useSettledTap();
   const earned = [0, 1, 2].filter((i) => props.runStars & (1 << i));
   const [shown, setShown] = useState(props.reducedMotion ? 3 : 0);
   const onStarShown = useRef(props.onStarShown);
@@ -491,7 +515,7 @@ export function CompleteOverlay(props: {
         {props.rewards.length > 0 && (
           <div className="hd-rewards">
             {props.rewards.map((r) => (
-              <button key={r.id} type="button" className={`hd-reward${r.active ? ' is-active' : ''}`} aria-pressed={r.active} onClick={r.onUse}>
+              <button key={r.id} type="button" className={`hd-reward${r.active ? ' is-active' : ''}`} aria-pressed={r.active} onClick={settled(r.onUse)}>
                 {r.portrait ? <img src={r.portrait} alt="" draggable={false} /> : null}
                 <span>
                   <strong>{r.kind === 'friend' ? 'New friend!' : 'New hat!'}</strong>
@@ -506,24 +530,24 @@ export function CompleteOverlay(props: {
         <div className="hd-panel__actions">
           {props.hasNext ? (
             // eslint-disable-next-line jsx-a11y/no-autofocus
-            <button type="button" className="hd-btn hd-btn--go hd-btn--big" autoFocus onClick={props.onNext}>
+            <button type="button" className="hd-btn hd-btn--go hd-btn--big" autoFocus onClick={settled(props.onNext)}>
               Next level <NextIcon size={28} />
             </button>
           ) : (
             // eslint-disable-next-line jsx-a11y/no-autofocus
-            <button type="button" className="hd-btn hd-btn--go hd-btn--big" autoFocus onClick={props.onLevels}>
+            <button type="button" className="hd-btn hd-btn--go hd-btn--big" autoFocus onClick={settled(props.onLevels)}>
               <GridIcon size={26} /> All levels
             </button>
           )}
-          <button type="button" className="hd-btn hd-btn--light" onClick={props.onReplay}>
+          <button type="button" className="hd-btn hd-btn--light" onClick={settled(props.onReplay)}>
             <RetryIcon size={24} /> Play again
           </button>
           {props.hasNext ? (
-            <button type="button" className="hd-btn hd-btn--light hd-btn--small" onClick={props.onLevels}>
+            <button type="button" className="hd-btn hd-btn--light hd-btn--small" onClick={settled(props.onLevels)}>
               <GridIcon size={20} /> Levels
             </button>
           ) : (
-            <button type="button" className="hd-btn hd-btn--light hd-btn--small" onClick={props.onExit}>
+            <button type="button" className="hd-btn hd-btn--light hd-btn--small" onClick={settled(props.onExit)}>
               Back to games
             </button>
           )}
@@ -596,7 +620,13 @@ export function SettingsSheet(props: {
   onClose(): void;
 }) {
   return (
-    <div className="hd-overlay" onPointerDown={(e) => e.target === e.currentTarget && props.onClose()}>
+    // Closes on click, not pointerdown: on phones the click arrives after the finger lifts, and
+    // would press whatever button is behind the sheet.
+    <div
+      className="hd-overlay"
+      onClick={(e) => e.target === e.currentTarget && props.onClose()}
+      onKeyDown={(e) => e.key === 'Escape' && props.onClose()}
+    >
       <div className="hd-panel hd-panel--pop hd-settings" role="dialog" aria-modal="true" aria-labelledby="hd-settings-title">
         <h2 id="hd-settings-title" className="hd-panel__title">
           Settings

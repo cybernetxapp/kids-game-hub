@@ -1,4 +1,4 @@
-import { circle, drawGlow, ellipse, roundRect, type Ctx } from './draw';
+import { addRoundRect, circle, drawGlow, ellipse, roundRect, type Ctx } from './draw';
 import type { BobberStyle } from './themes';
 
 const TAU = Math.PI * 2;
@@ -336,7 +336,7 @@ export function drawCreature(c: Ctx, kind: BobberStyle, r: number, t: number, be
           c.moveTo(X * r + q * r + g, Y * r);
           c.arc(X * r, Y * r, q * r + g, 0, TAU);
         }
-        c.roundRect(-r * 1.16 - g, r * 0.06 - g, r * 2.36 + g * 2, r * 0.55 + g * 2, r * 0.28);
+        addRoundRect(c, -r * 1.16 - g, r * 0.06 - g, r * 2.36 + g * 2, r * 0.55 + g * 2, r * 0.28);
         c.fill();
       };
     c.fillStyle = ink;

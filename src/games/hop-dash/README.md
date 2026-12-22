@@ -53,10 +53,10 @@ hop-dash/
 
 | Hub feature | How Hop Dash uses it |
 | --- | --- |
-| Player profiles / saving | `sdk.progress` (one save per child). See `progress/progress.ts`. Saved after every attempt, completion and settings change. |
-| Pause / back to games | The hub's pause button only. `sdk.lifecycle.onPause` freezes the loop, physics, animation and audio; `onResume` continues on the same frame. |
+| Player profiles / saving | `sdk.progress` (one save per child). See `progress/progress.ts`. Saved the moment a run ends (before its animation), on every settings change, and how far an unfinished run got is saved on pause and on leaving. |
+| Pause / back to games | The hub's pause button only. `sdk.lifecycle.onPause` freezes the loop, physics, animation and audio; `onResume` counts 3, 2, 1 and continues on the same frame. |
 | Sound & music settings | `sdk.settings`. Music plays only if the hub's Music is on **and** the in-game Music toggle is on; same for Sounds. The in-game toggles can only turn things off. |
-| Calm animations | `settings.reducedMotion` → no screen shake or flashes, fewer particles. |
+| Calm animations | `settings.reducedMotion` → no screen shake or flashes, fewer particles, still menus. |
 | Orientation | `orientation: 'landscape'` in the config; the hub locks or shows "turn your phone". |
 | Offline | No network requests. The game's JS/CSS chunk is precached by the hub's service worker. |
 
@@ -73,7 +73,16 @@ fresh jump in mid-air. The simulation runs at a fixed 120 steps per second whate
 frame rate, so it plays the same on every device. A tap is remembered for 0.13 s before landing
 (*jump buffer*), a jump still works 0.08 s after running off an edge (*coyote time*), holding keeps
 hopping, and hitboxes are smaller than the drawings. Easy Mode runs time at 80 %, widens all of
-those windows, and adds checkpoint flags.
+those windows, and adds checkpoint flags. A restart from a flag always begins at the flag itself, after a
+short "Ready?". Easy Mode is offered on the "Oops!" panel after three crashes in a row.
+
+## Slow devices
+
+Scenery and repeated sprites are painted once and copied. If a run averages under about 26 frames per
+second, the picture is drawn a little less sharply from the next run on (`checkSpeed`, down to 70 %).
+Level cards and portraits are only painted when their screen first opens. Avoid creating gradients in
+loops in `backdrop()` and `ambient()`: paint a strip once and stretch it, as `worlds/frost.ts` does. Use
+`addRoundRect` from `draw.ts`, not `ctx.roundRect`, which iOS 15 lacks.
 
 ## Moves beyond the hop
 
@@ -83,6 +92,9 @@ those windows, and adds checkpoint flags.
 | `parasol` | Works from where it is picked up until its `until` position. Holding while falling drifts down slowly. |
 | `ride` | From `x` to `until` Pip sits on a cloud: hold to rise, let go to sink. It can't fall or crash, only bump into creatures. |
 | `spark` | A sparkle that shows a good path. Just for fun: not saved, counted or needed. |
+
+A hand by Pip shows when to tap (first level, until it is finished) or hold (until the child has done it),
+for children who can't read the signs. See `coach()` in `GameEngine.ts`.
 
 After a glide or a ride, a finger that is still down does not hop again until it is lifted.
 
@@ -106,7 +118,8 @@ After a glide or a ride, a finger that is still down does not hop again until it
    b.checkpoint(24);                // Easy Mode flag (put it on flat, safe ground)
    b.mover(b.apex(28), 0.9, 0.35, 2, 'low');   // jellyfish/bee, low as Pip arrives: jump it
    b.mover(b.apex(31), 2.3, 0.9, 2, 'high');   // high as Pip arrives: run underneath
-   b.padAt(b.x(34));                // bounce pad
+   b.padOver(34);                   // bounce pad over a gap it always clears, even with no tap
+   b.padAt(b.x(36));                // bounce pad on its own
    b.gapAt(b.x(38) + 1.5, 8);       // raw tile positions for anything custom…
    b.orbAt(b.x(38) + 5, 1.7);       // …like a ring over a wide gap
    b.lift(b.x(44) + 6, 0.9, 4, 0.5, 4, 'rising'); // moving platform

@@ -1,6 +1,26 @@
 import type { Theme } from '../themes';
-import { circle, drawGlow, roundRect, vGradient, withAlpha } from '../draw';
+import { circle, createCanvas, drawGlow, roundRect, vGradient, withAlpha } from '../draw';
 import { wrap, spread, ridge, haze, puffs, pine, drift } from '../scenery';
+
+const strips = new Map<string, HTMLCanvasElement>();
+/** One ribbon of light, painted once per colour and stretched, instead of hundreds of gradients a frame. */
+function auroraStrip(color: string): HTMLCanvasElement {
+  let strip = strips.get(color);
+  if (!strip) {
+    strip = createCanvas(8, 64);
+    const g = strip.getContext('2d');
+    if (g) {
+      g.fillStyle = vGradient(g, 0, 64, [
+        [0, withAlpha(color, 0)],
+        [0.75, withAlpha(color, 0.26)],
+        [1, withAlpha(color, 0)],
+      ]);
+      g.fillRect(0, 0, 8, 64);
+    }
+    strips.set(color, strip);
+  }
+  return strip;
+}
 
 /** Frosty Slide */
 export const frost: Theme = {
@@ -151,18 +171,14 @@ export const frost: Theme = {
         ['#E58CFF', 0.33],
       ] as Array<[string, number]>
     ).forEach(([q, fy], j) => {
-      const N = Math.ceil(e.w / 8);
+      const N = Math.ceil(e.w / 8),
+        strip = auroraStrip(q);
       for (let n = 0; n < N; n++) {
         const x = n * 8,
           i = (n / N) * 34,
           y = e.horizon * fy + Math.sin(i * 0.28 + e.time * 0.4 + j * 2) * e.unit * 0.6,
           h = e.unit * (2 + Math.sin(i * 0.6 + e.time * 0.7 + j) * 0.7);
-        c.fillStyle = vGradient(c, y - h, y + e.unit * 0.3, [
-          [0, withAlpha(q, 0)],
-          [0.75, withAlpha(q, 0.26)],
-          [1, withAlpha(q, 0)],
-        ]);
-        c.fillRect(x, y - h, 8, h + e.unit * 0.3);
+        c.drawImage(strip, x, y - h, 8, h + e.unit * 0.3);
       }
     });
     c.restore();

@@ -1,4 +1,4 @@
-import { circle, drawGlow, starPath, type Ctx } from './draw';
+import { circle, drawGlow, ellipse, starPath, type Ctx } from './draw';
 
 /** Pick-ups and gadgets: the bubble shield, parasol, ride cloud and sparkles. */
 const INK = '#2B1E5C';
@@ -107,4 +107,50 @@ export function drawSpark(c: Ctx, x: number, y: number, r: number, time: number)
   c.stroke();
   c.fillStyle = '#FFF3A8';
   c.fill();
+}
+
+/** A pointing hand by Pip: bobs while waiting, presses down (with a ring) when it is time. */
+export function drawHand(c: Ctx, x: number, y: number, u: number, kind: 'tap' | 'hold', now: boolean, time: number): void {
+  const beat = (time * 2.2) % 1;
+  const press = now ? (kind === 'hold' ? 1 : 1 - Math.min(1, beat * 2)) : 0;
+  c.save();
+  c.translate(x, y + (now ? 0 : Math.sin(time * 5) * u * 0.08));
+  c.lineJoin = 'round';
+  c.lineCap = 'round';
+  if (now) {
+    c.strokeStyle = '#FFFFFF';
+    c.lineWidth = u * 0.09;
+    c.globalAlpha = kind === 'hold' ? 0.95 : 1 - beat;
+    ellipse(c, 0, 0, u * (0.35 + (kind === 'hold' ? 0.1 : beat * 0.4)), u * (0.35 + (kind === 'hold' ? 0.1 : beat * 0.4)));
+    c.stroke();
+    c.globalAlpha = 1;
+  }
+  c.scale(1 - press * 0.12, 1 - press * 0.12);
+  // One finger pointing up at the ring, a thumb, and a round fist.
+  const hand = (grow: number, color: string) => {
+    c.strokeStyle = color;
+    c.fillStyle = color;
+    const line = (width: number, x0: number, y0: number, x1: number, y1: number) => {
+      c.lineWidth = u * (width + grow);
+      c.beginPath();
+      c.moveTo(x0 * u, y0 * u);
+      c.lineTo(x1 * u, y1 * u);
+      c.stroke();
+    };
+    line(0.2, 0, 0.12, 0, 0.6);
+    line(0.17, -0.2, 0.62, -0.06, 0.82);
+    line(0.36, 0.08, 0.68, 0.2, 0.68);
+    line(0.4, 0.08, 0.84, 0.16, 0.84);
+  };
+  hand(0.14, INK);
+  hand(0, '#FFE2C4');
+  c.strokeStyle = 'rgba(43,30,92,0.45)';
+  c.lineWidth = u * 0.035;
+  for (const kx of [0.13, 0.26]) {
+    c.beginPath();
+    c.moveTo(kx * u, u * 0.54);
+    c.lineTo(kx * u, u * 0.68);
+    c.stroke();
+  }
+  c.restore();
 }

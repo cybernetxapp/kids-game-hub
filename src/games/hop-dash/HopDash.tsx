@@ -1,14 +1,15 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import type { GameProps } from '@game-sdk';
 import { GameEngine, type CompleteInfo, type DeathInfo } from './engine/GameEngine';
 import { LEVELS } from './levels';
 import { buildEndless } from './levels/endless';
-import { CHARACTERS, HATS, characterById, characterPortrait } from './render/character';
+import { CHARACTERS, HATS, characterById, characterPortrait, type Skin } from './render/character';
 import {
   activeCharacter,
   activeHat,
   characterForLevel,
   isHatUnlocked,
+  isPerfect,
   isUnlocked,
   loadSave,
   nextLevelIndex,
@@ -16,11 +17,15 @@ import {
   recordAttempt,
   recordCompletion,
   recordEndless,
+  recordProgress,
   totalStars,
   writeSave,
   type HopDashSave,
 } from './progress/progress';
 import { CompleteOverlay, EndlessOverlay, FailOverlay, FriendsScreen, LevelSelect, MainMenu, SettingsSheet, type Reward } from './ui/screens';
+
+/** Crashes in a row on one level before Easy Mode is offered. */
+const OFFER_EASY_AFTER = 3;
 
 type Screen = 'menu' | 'levels' | 'friends' | 'play';
 
@@ -42,7 +47,7 @@ async function installDevTools(engine: GameEngine) {
 }
 
 type Overlay =
-  | { kind: 'fail'; percent: number; best: number; canCheckpoint: boolean }
+  | { kind: 'fail'; percent: number; best: number; canCheckpoint: boolean; offerEasy: boolean }
   | {
       kind: 'complete';
       runStars: number;
@@ -78,14 +83,20 @@ export function HopDash({ sdk }: GameProps) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [hub, setHub] = useState(sdk.settings.get);
   const [thumbnails, setThumbnails] = useState<Array<string | null>>([]);
-  // Standing pictures of every character for the menus (drawn once).
-  const portraits = useMemo(() => Object.fromEntries(CHARACTERS.map((c) => [c.id, characterPortrait(c, 120)])), []);
   const character = activeCharacter(save, CHARACTERS);
   const hat = activeHat(save, LEVELS, HATS);
-  const hatPortraits = useMemo(
-    () => Object.fromEntries(['', ...HATS.map((h) => h.id)].map((id) => [id, characterPortrait(character, 120, id)])),
-    [character],
-  );
+  // Pictures for the menus, drawn the first time each one is needed.
+  const pictures = useRef(new Map<string, string | null>());
+  const portrait = (skin: Skin, hatId = '') => {
+    const key = `${skin.id}:${hatId}`;
+    if (!pictures.current.has(key)) pictures.current.set(key, characterPortrait(skin, 120, hatId));
+    return pictures.current.get(key) ?? null;
+  };
+  /** The result to show once the crash or finish animation is over. */
+  const pendingOverlay = useRef<Overlay | null>(null);
+  /** The records to beat when this run started. (Pausing saves progress, which can move them.) */
+  const runBest = useRef({ percent: 0, distance: 0 });
+  const failsInARow = useRef(0);
 
   useEffect(() => sdk.settings.subscribe(setHub), [sdk]);
 
@@ -99,9 +110,10 @@ export function HopDash({ sdk }: GameProps) {
   );
 
   // ---- Engine callbacks (read the latest state through refs) -------------------------
+  // Results are saved the moment a run ends; the panel follows after the animation.
   const endEndless = useCallback(
     (distance: number) => {
-      setOverlay({ kind: 'endless', distance, best: saveRef.current.endlessBest });
+      pendingOverlay.current = { kind: 'endless', distance, best: runBest.current.distance };
       commit(recordEndless(saveRef.current, distance));
     },
     [commit],
@@ -111,10 +123,17 @@ export function HopDash({ sdk }: GameProps) {
     (info: DeathInfo) => {
       if (endlessRef.current) return endEndless(info.distance);
       const level = LEVELS[levelIndexRef.current];
-      const before = record(saveRef.current, level.id).bestPercent;
       const percent = Math.floor(info.progress * 100);
       commit(recordAttempt(saveRef.current, level.id, percent));
-      setOverlay({ kind: 'fail', percent, best: before, canCheckpoint: info.hasCheckpoint });
+      failsInARow.current++;
+      pendingOverlay.current = {
+        kind: 'fail',
+        percent,
+        best: runBest.current.percent,
+        canCheckpoint: info.hasCheckpoint,
+        offerEasy: !saveRef.current.easyMode && failsInARow.current >= OFFER_EASY_AFTER,
+      };
+      runBest.current.percent = Math.max(runBest.current.percent, percent);
     },
     [commit, endEndless],
   );
@@ -129,7 +148,8 @@ export function HopDash({ sdk }: GameProps) {
       const result = recordCompletion(saveRef.current, level.id, stars);
       commit(result.save);
       const allDone = LEVELS.every((l) => record(result.save, l.id).completed) && result.firstClear;
-      setOverlay({
+      failsInARow.current = 0;
+      pendingOverlay.current = {
         kind: 'complete',
         runStars: stars,
         previousBest: result.previous.bestRunStars,
@@ -138,14 +158,27 @@ export function HopDash({ sdk }: GameProps) {
         allDone,
         newFriendId: result.firstClear ? (characterForLevel(CHARACTERS, level.id)?.id ?? null) : null,
         // The fanciest hat this run unlocked, if any.
-        newHatId: HATS.filter((h) => !isHatUnlocked(starsBefore, h) && isHatUnlocked(totalStars(result.save, LEVELS), h)).at(-1)?.id ?? null,
-      });
+        newHatId: HATS.filter((h) => !isHatUnlocked(starsBefore, h) && isHatUnlocked(totalStars(result.save, LEVELS), h)).pop()?.id ?? null,
+      };
     },
     [commit, endEndless],
   );
 
-  const callbacksRef = useRef({ onDeath, onComplete });
-  callbacksRef.current = { onDeath, onComplete };
+  const onSettled = useCallback(() => setOverlay(pendingOverlay.current), []);
+
+  /** Keep how far an unfinished run got. Called on pause and on leaving, as the app may close next. */
+  const bankRun = useCallback(() => {
+    const run = engineRef.current?.runProgress;
+    if (!run) return;
+    const save = saveRef.current;
+    const next = endlessRef.current
+      ? recordEndless(save, run.distance)
+      : recordProgress(save, LEVELS[levelIndexRef.current].id, run.progress * 100);
+    if (next !== save) commit(next);
+  }, [commit]);
+
+  const callbacksRef = useRef({ onDeath, onComplete, onSettled });
+  callbacksRef.current = { onDeath, onComplete, onSettled };
 
   // ---- Create the engine once -----------------------------------------------------------
   useLayoutEffect(() => {
@@ -157,6 +190,7 @@ export function HopDash({ sdk }: GameProps) {
       engine = new GameEngine(canvas, {
         onDeath: (i) => callbacksRef.current.onDeath(i),
         onComplete: (i) => callbacksRef.current.onComplete(i),
+        onSettled: () => callbacksRef.current.onSettled(),
       });
     } catch (error) {
       sdk.reportError(error);
@@ -175,13 +209,14 @@ export function HopDash({ sdk }: GameProps) {
     engine.setHat(activeHat(saveRef.current, LEVELS, HATS));
     engine.showMenu('sunny');
     if (sdk.lifecycle.isPaused()) engine.setPaused(true);
-    const offPause = sdk.lifecycle.onPause(() => engine.setPaused(true));
+    const offPause = sdk.lifecycle.onPause(() => {
+      engine.setPaused(true);
+      bankRun();
+    });
     const offResume = sdk.lifecycle.onResume(() => engine.setPaused(false));
     if (import.meta.env.DEV) void installDevTools(engine);
-    // Level card pictures, drawn by the same renderer as the game.
-    const thumbs = LEVELS.map((l) => engine.thumbnail(l, 360, 210));
-    setThumbnails(thumbs);
     return () => {
+      bankRun();
       offPause();
       offResume();
       ro?.disconnect();
@@ -189,7 +224,26 @@ export function HopDash({ sdk }: GameProps) {
       engine.destroy();
       engineRef.current = null;
     };
-  }, [sdk]);
+  }, [sdk, bankRun]);
+
+  // Level card pictures, drawn by the game's own renderer: one per frame, the first time the level
+  // screen opens, so neither starting the game nor opening the screen has to wait for all of them.
+  const thumbsStarted = useRef(false);
+  useEffect(() => {
+    if (screen !== 'levels' || thumbsStarted.current) return;
+    thumbsStarted.current = true;
+    const first = nextLevelIndex(saveRef.current, LEVELS);
+    const order = LEVELS.map((_, i) => i).sort((a, b) => Math.abs(a - first) - Math.abs(b - first));
+    const paint = () => {
+      const engine = engineRef.current;
+      const i = order.shift();
+      if (i === undefined || !engine) return;
+      const picture = engine.thumbnail(LEVELS[i], 360, 210);
+      setThumbnails((all) => LEVELS.map((_, k) => (k === i ? picture : (all[k] ?? null))));
+      requestAnimationFrame(paint);
+    };
+    requestAnimationFrame(paint);
+  }, [screen]);
 
   // ---- Settings → engine ------------------------------------------------------------------
   useEffect(() => {
@@ -215,21 +269,25 @@ export function HopDash({ sdk }: GameProps) {
     const level = LEVELS[index];
     const engine = engineRef.current;
     endlessRef.current = false;
+    if (index !== levelIndexRef.current) failsInARow.current = 0;
     levelIndexRef.current = index;
+    const before = record(saveRef.current, level.id);
+    runBest.current = { percent: before.bestPercent, distance: 0 };
     setLevelIndex(index);
     setOverlay(null);
     setSettingsOpen(false);
     setScreen('play');
-    engine?.audio.unlock();
-    engine?.startLevel(level, { easy: saveRef.current.easyMode, ghostStars: record(saveRef.current, level.id).stars });
+    engine?.unlockAudio();
+    engine?.startLevel(level, { easy: saveRef.current.easyMode, ghostStars: before.stars, teachTap: index === 0 && !before.completed });
   };
 
   const startEndless = () => {
     const engine = engineRef.current;
     endlessRef.current = true;
+    runBest.current = { percent: 0, distance: saveRef.current.endlessBest };
     setOverlay(null);
     setScreen('play');
-    engine?.audio.unlock();
+    engine?.unlockAudio();
     engine?.startLevel(buildEndless(Math.floor(Math.random() * 1e9) + 1), {
       easy: saveRef.current.easyMode,
       ghostStars: 0,
@@ -268,9 +326,18 @@ export function HopDash({ sdk }: GameProps) {
 
   const retry = (fromCheckpoint: boolean) => {
     setOverlay(null);
-    engineRef.current?.audio.unlock();
+    engineRef.current?.unlockAudio();
     engineRef.current?.retry(fromCheckpoint);
   };
+
+  const makeEasier = () => {
+    commit({ ...saveRef.current, easyMode: true });
+    startLevel(levelIndexRef.current);
+  };
+
+  /** The big Play button: the next level, or Endless Hop once there is nothing left to earn. */
+  const perfect = isPerfect(save, LEVELS);
+  const playNext = () => (perfect ? startEndless() : startLevel(nextLevelIndex(saveRef.current, LEVELS)));
 
   // ---- Play-area input ------------------------------------------------------------------------
   const onPointerDown = (e: ReactPointerEvent) => {
@@ -291,7 +358,7 @@ export function HopDash({ sdk }: GameProps) {
         id: friend.id,
         kind: 'friend',
         name: `${friend.name} ${friend.species}`,
-        portrait: portraits[friend.id],
+        portrait: portrait(friend),
         active: character.id === friend.id,
         onUse: () => pickCharacter(friend.id),
       });
@@ -302,7 +369,7 @@ export function HopDash({ sdk }: GameProps) {
         id: newHat.id,
         kind: 'hat',
         name: newHat.name,
-        portrait: hatPortraits[newHat.id],
+        portrait: portrait(character, newHat.id),
         active: hat === newHat.id,
         onUse: () => pickHat(newHat.id),
       });
@@ -313,7 +380,8 @@ export function HopDash({ sdk }: GameProps) {
       ref={rootRef}
       className="hop-dash"
       data-screen={screen}
-      onPointerDownCapture={() => engineRef.current?.audio.unlock()}
+      data-calm={hub.reducedMotion || undefined}
+      onPointerDownCapture={() => engineRef.current?.unlockAudio()}
       onContextMenu={(e) => e.preventDefault()}
     >
       <canvas ref={canvasRef} className="hd-canvas" aria-hidden="true" />
@@ -337,9 +405,9 @@ export function HopDash({ sdk }: GameProps) {
           levels={LEVELS}
           nickname={sdk.player.nickname}
           emoji={sdk.player.avatar.emoji}
-          onPlay={() => startLevel(nextLevelIndex(saveRef.current, LEVELS))}
+          onPlay={playNext}
           character={character}
-          characterPortrait={hatPortraits[hat]}
+          characterPortrait={portrait(character, hat)}
           onLevels={goLevels}
           onFriends={goFriends}
           onSettings={() => {
@@ -366,10 +434,9 @@ export function HopDash({ sdk }: GameProps) {
           save={save}
           characters={CHARACTERS}
           levels={LEVELS}
-          portraits={portraits}
+          portraitOf={portrait}
           activeId={character.id}
           hats={HATS}
-          hatPortraits={hatPortraits}
           hatId={hat}
           onPick={pickCharacter}
           onPickHat={pickHat}
@@ -378,7 +445,14 @@ export function HopDash({ sdk }: GameProps) {
       )}
 
       {screen === 'play' && overlay?.kind === 'fail' && (
-        <FailOverlay percent={overlay.percent} best={overlay.best} canCheckpoint={overlay.canCheckpoint} onRetry={retry} onLevels={goLevels} />
+        <FailOverlay
+          percent={overlay.percent}
+          best={overlay.best}
+          canCheckpoint={overlay.canCheckpoint}
+          onRetry={retry}
+          onEasier={overlay.offerEasy ? makeEasier : null}
+          onLevels={goLevels}
+        />
       )}
 
       {screen === 'play' && overlay?.kind === 'endless' && (

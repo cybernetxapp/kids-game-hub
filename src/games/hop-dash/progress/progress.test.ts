@@ -11,6 +11,7 @@ import {
   defaultSave,
   isCharacterUnlocked,
   isEndlessUnlocked,
+  isPerfect,
   isUnlocked,
   loadSave,
   nextLevelIndex,
@@ -18,6 +19,7 @@ import {
   recordAttempt,
   recordCompletion,
   recordEndless,
+  recordProgress,
   totalStars,
   writeSave,
 } from './progress';
@@ -135,5 +137,22 @@ describe('Hop Dash progress', () => {
     expect(recordEndless(save, 80)).toBe(save);
     expect(normalizeSave({ endlessBest: 'far' }).endlessBest).toBe(0);
     expect(normalizeSave(save).endlessBest).toBe(120);
+  });
+
+  it('Play goes to unfinished levels first, then to missing stars', () => {
+    let save = defaultSave();
+    for (const l of LEVELS) save = recordCompletion(save, l.id, l === LEVELS[3] ? 0b011 : 0b111).save;
+    expect(nextLevelIndex(save, LEVELS)).toBe(3);
+    expect(isPerfect(save, LEVELS)).toBe(false);
+    save = recordCompletion(save, LEVELS[3].id, 0b100).save;
+    expect(isPerfect(save, LEVELS)).toBe(true);
+  });
+
+  it('leaving part-way keeps the furthest point without counting a try or losing anything', () => {
+    const done = recordCompletion(defaultSave(), LEVELS[0].id, 7).save;
+    expect(recordProgress(done, LEVELS[0].id, 60)).toBe(done);
+    const part = recordProgress(defaultSave(), LEVELS[0].id, 41.7);
+    expect(part.levels[LEVELS[0].id]).toMatchObject({ bestPercent: 41, attempts: 0, completed: false });
+    expect(normalizeSave(part)).toEqual(part);
   });
 });

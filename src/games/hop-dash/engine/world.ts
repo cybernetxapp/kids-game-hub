@@ -95,7 +95,6 @@ export interface WorldState {
 
 export interface CheckpointState {
   time: number;
-  y: number;
   stars: number;
   index: number;
   shield: boolean;
@@ -215,16 +214,20 @@ export class World {
       this.reset();
       return false;
     }
+    const x = cp.time * this.level.speed;
+    const lastParasol = lowerBound(this.parasols, x) - 1;
     this.state = {
       ...World.initialState(),
       time: cp.time,
-      y: cp.y,
+      // A parasol picked up before the flag still works after it.
+      lastParasol,
+      parasolUntil: lastParasol >= 0 ? this.parasols[lastParasol].until : -Infinity,
       stars: cp.stars,
       checkpoint: cp,
       nextCheckpoint: cp.index + 1,
       shield: cp.shield,
       lastBubble: cp.lastBubble,
-      nextSpark: lowerBound(this.sparks, cp.time * this.level.speed + 0.5),
+      nextSpark: lowerBound(this.sparks, x + 0.5),
     };
     this.events.length = 0;
     return true;
@@ -421,7 +424,9 @@ export class World {
       const cpx = this.checkpoints[s.nextCheckpoint];
       if (x >= cpx) {
         if (x < cpx + 8) {
-          s.checkpoint = { time: s.time, y: s.y, stars: s.stars, index: s.nextCheckpoint, shield: s.shield, lastBubble: s.lastBubble };
+          // Restart at the flag itself, which is always safe ground, not wherever Pip happened to
+          // land after it: that could be right in front of a spike.
+          s.checkpoint = { time: cpx / this.level.speed, stars: s.stars, index: s.nextCheckpoint, shield: s.shield, lastBubble: s.lastBubble };
           this.events.push({ type: 'checkpoint', x: cpx });
         }
         s.nextCheckpoint++;

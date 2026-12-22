@@ -7,7 +7,7 @@ const b = new LevelBuilder(124, 124 / 15);
 
 b.spikes(5);
 b.spikes(8, 2);
-b.sign(10.8, 'Hold to float!');
+b.sign(10.8, '☂️ Hold to float!');
 b.parasol(12.5, 22);
 // First glide: plenty of room to land
 b.gapAt(b.x(15) + 2, 7);

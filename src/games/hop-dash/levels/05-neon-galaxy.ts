@@ -53,8 +53,7 @@ b.gap(73, 4);
 b.spikes(75.5, 2);
 
 // Pad over a gap onto a ledge with comets
-b.padAt(b.x(79));
-b.gapAt(b.x(79) + 1.5, 5);
+b.padOver(79);
 b.spikes(83, 2);
 b.mover(b.apex(85), 0.9, 0.35, 2, 'low');
 b.checkpoint(87.5);

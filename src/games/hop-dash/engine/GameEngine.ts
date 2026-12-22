@@ -2,7 +2,7 @@ import { AudioEngine } from '../audio/AudioEngine';
 import { SONGS } from '../audio/songs';
 import { DEFAULT_CHARACTER, PipAnimator, type Skin } from '../render/character';
 import { Particles } from '../render/particles';
-import { renderThumbnail, Renderer, type HudState, type SafeArea } from '../render/Renderer';
+import { renderThumbnail, Renderer, type Coach, type HudState, type SafeArea } from '../render/Renderer';
 import { THEMES } from '../render/themes';
 import { EASY_RULES, NORMAL_RULES, STEP } from './constants';
 import { inputPlayer, type Inputs } from './inputs';
@@ -24,8 +24,11 @@ export interface CompleteInfo {
 }
 
 export interface EngineCallbacks {
+  /** The run just ended. Save here, straight away: the child may leave during the animation. */
   onDeath(info: DeathInfo): void;
   onComplete(info: CompleteInfo): void;
+  /** The crash or finish animation is over: time to show the result. */
+  onSettled(): void;
 }
 
 export interface StartOptions {
@@ -34,11 +37,20 @@ export interface StartOptions {
   ghostStars: number;
   /** Endless Hop: the distance to beat. */
   best?: number;
+  /** Show a hand for the first few jumps. */
+  teachTap?: boolean;
 }
 
 type Mode = 'menu' | 'play' | 'dead' | 'finished';
 
 const MENU_BPM = 100;
+/** Counting back in after a pause: 3, 2, 1. */
+const COUNT_STEP = 0.55;
+const COUNT_IN = COUNT_STEP * 3;
+/** A moment to look around before restarting from a flag. */
+const FLAG_PAUSE = 1;
+/** Slower than this (seconds per frame, about 26 fps) means the device is struggling. */
+const SLOW_FRAME = 0.038;
 
 /**
  * Runs Hop Dash: the fixed-step simulation, rendering, input, camera, effects and music.
@@ -76,7 +88,17 @@ export class GameEngine {
   private finishY = 0;
   private finishVy = 0;
   private modeTimer = 0;
-  private callbackDue = false;
+  private settleDue = false;
+  /** Seconds until the run starts moving (again), and what to show meanwhile. */
+  private wait = 0;
+  private waitKind: 'count' | 'flag' = 'count';
+  private teachTap = false;
+  private jumps = 0;
+  /** Hints stop once the child has done the move. */
+  private readonly learned = { glide: false, ride: false };
+  private playFrames = 0;
+  private playSeconds = 0;
+  private frameDt = 1 / 60;
   private shake = 0;
   private flash = 0;
   private trailTimer = 0;
@@ -95,7 +117,6 @@ export class GameEngine {
   private prepareTimer = 0;
   private checkpointReached = -1;
   private hud: HudState = { progress: 0, stars: 0, starPopAt: [0, 0, 0], easy: false, levelName: '', runTime: 0, attempt: 0 };
-  private deathInfo: DeathInfo | null = null;
   reducedMotion = false;
 
   constructor(
@@ -106,7 +127,7 @@ export class GameEngine {
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('blur', this.releaseAll);
-    this.loop(performance.now());
+    this.raf = requestAnimationFrame(this.loop);
   }
 
   destroy(): void {
@@ -120,7 +141,8 @@ export class GameEngine {
 
   resize(w: number, h: number, dpr: number, safe: SafeArea): void {
     this.renderer.safe = safe;
-    this.renderer.resize(w, h, dpr);
+    // Resizing wipes the canvas, so a paused game has to be drawn again behind the pause menu.
+    if (this.renderer.resize(w, h, dpr) && this.paused && !this.destroyed) this.render();
   }
 
   setReducedMotion(reduced: boolean): void {
@@ -142,6 +164,8 @@ export class GameEngine {
     this.releaseAll();
     cancelAnimationFrame(this.raf);
     if (!paused) {
+      // Don't drop a child straight back into the middle of a jump.
+      if (this.mode === 'play') this.holdRun('count', COUNT_IN);
       this.lastFrame = null;
       this.raf = requestAnimationFrame(this.loop);
     }
@@ -153,6 +177,11 @@ export class GameEngine {
 
   get currentLevel(): LevelDef | null {
     return this.world?.level ?? null;
+  }
+
+  /** How far the current run has got, or null when no run is under way. */
+  get runProgress(): { progress: number; distance: number } | null {
+    return this.mode === 'play' && this.world ? { progress: this.world.progress, distance: Math.floor(this.world.x) } : null;
   }
 
   get isPaused(): boolean {
@@ -171,6 +200,7 @@ export class GameEngine {
     this.pip.running = true;
     this.camY = 0;
     this.particles.clear();
+    this.checkSpeed();
     if (changed || !this.audio.musicPlaying) {
       this.menuClock = 0;
       this.restartMusic();
@@ -203,6 +233,8 @@ export class GameEngine {
     this.best = options.best ?? 0;
     this.easy = options.easy;
     this.ghostStars = options.ghostStars;
+    this.teachTap = options.teachTap ?? false;
+    this.jumps = 0;
     this.themeId = level.theme;
     this.world = new World(level, options.easy ? EASY_RULES : NORMAL_RULES);
     this.attempt = 0;
@@ -217,7 +249,9 @@ export class GameEngine {
 
   private beginRun(fromCheckpoint: boolean) {
     const world = this.world!;
-    if (fromCheckpoint && world.state.checkpoint) world.respawnAtCheckpoint();
+    this.checkSpeed();
+    this.wait = 0;
+    if (fromCheckpoint && world.respawnAtCheckpoint()) this.holdRun('flag', FLAG_PAUSE);
     else {
       world.reset();
       this.checkpointReached = -1;
@@ -231,8 +265,7 @@ export class GameEngine {
     this.runTime = 0;
     this.shake = 0;
     this.flash = 0;
-    this.deathInfo = null;
-    this.callbackDue = false;
+    this.settleDue = false;
     this.pendingPress = false;
     this.releaseAll();
     this.padHits.clear();
@@ -268,6 +301,20 @@ export class GameEngine {
     this.restartMusic();
   }
 
+  private holdRun(kind: 'count' | 'flag', seconds: number) {
+    this.waitKind = kind;
+    this.wait = seconds;
+  }
+
+  /**
+   * Between runs, draw a little less sharply if the last one couldn't keep up. (Repainting the
+   * scenery takes a moment, so never during a run.)
+   */
+  private checkSpeed() {
+    if (this.playSeconds > 4 && this.playSeconds / this.playFrames > SLOW_FRAME) this.renderer.lowerQuality();
+    this.playSeconds = this.playFrames = 0;
+  }
+
   private restartMusic() {
     if (!this.audio.musicOn) return;
     if (this.mode === 'menu') this.audio.startMusic(SONGS.menu, MENU_BPM, this.menuClock, 1);
@@ -279,9 +326,16 @@ export class GameEngine {
 
   // ---- Input ----------------------------------------------------------------------
 
+  /** Browsers allow sound only after a tap. Call this from any tap; it also starts waiting music. */
+  unlockAudio(): void {
+    if (this.paused || this.destroyed) return;
+    this.audio.unlock();
+    if (!this.audio.musicPlaying) this.restartMusic();
+  }
+
   /** Tap / click / key press. */
   press(pointerId = -1): void {
-    this.audio.unlock();
+    this.unlockAudio();
     if (this.paused || this.mode !== 'play') return;
     if (pointerId >= 0) this.pointers.add(pointerId);
     this.pendingPress = true;
@@ -327,7 +381,14 @@ export class GameEngine {
   private readonly loop = (now: number) => {
     if (this.destroyed || this.paused) return;
     this.raf = requestAnimationFrame(this.loop);
-    const dt = this.lastFrame === null ? 1 / 60 : Math.min(0.1, (now - this.lastFrame) / 1000);
+    const real = this.lastFrame === null ? 1 / 60 : (now - this.lastFrame) / 1000;
+    const dt = Math.max(0, Math.min(0.1, real));
+    this.frameDt = dt;
+    // One very long frame is the browser being busy elsewhere, not a slow device.
+    if (this.mode === 'play' && real < 0.25) {
+      this.playFrames++;
+      this.playSeconds += real;
+    }
     this.lastFrame = now;
     this.realTime += dt;
     try {
@@ -370,7 +431,9 @@ export class GameEngine {
     const world = this.world;
     if (!world) return;
 
-    if (this.mode === 'play') {
+    if (this.mode === 'play' && this.wait > 0) {
+      this.updateWait(dt, world);
+    } else if (this.mode === 'play') {
       this.acc += dt * world.rules.timeScale;
       this.runTime += dt;
       while (this.acc >= STEP) {
@@ -405,10 +468,7 @@ export class GameEngine {
       if (this.hud.distance !== undefined) this.hud.distance = Math.floor(world.x);
     } else if (this.mode === 'dead') {
       this.modeTimer -= dt;
-      if (this.modeTimer <= 0 && this.callbackDue) {
-        this.callbackDue = false;
-        this.callbacks.onDeath(this.deathInfo!);
-      }
+      if (this.modeTimer <= 0) this.settle();
     } else if (this.mode === 'finished') {
       // Run on past the finish line with happy hops.
       this.finishX += dt * world.level.speed * Math.max(0.2, this.modeTimer / 1.6);
@@ -424,11 +484,34 @@ export class GameEngine {
       this.pip.update(dt, this.finishVy, world.level.speed, reduced);
       this.modeTimer -= dt;
       if (!reduced && Math.random() < dt * 14) this.confetti(6);
-      if (this.modeTimer <= -0.2 && this.callbackDue) {
-        this.callbackDue = false;
-        this.callbacks.onComplete({ stars: world.state.stars, distance: Math.floor(world.x) });
-      }
+      if (this.modeTimer <= -0.2) this.settle();
     }
+  }
+
+  private settle() {
+    if (!this.settleDue) return;
+    this.settleDue = false;
+    this.callbacks.onSettled();
+  }
+
+  /** The world stands still while counting back in. */
+  private updateWait(dt: number, world: World) {
+    const before = Math.ceil(this.wait / COUNT_STEP);
+    this.wait -= dt;
+    this.pendingPress = false;
+    if (this.waitKind === 'flag') {
+      // Pip pops in and stands waiting. (After a pause everything holds its pose instead.)
+      this.pip.running = this.wait <= 0;
+      this.pip.update(dt, 0, 0, this.reducedMotion);
+    }
+    if (this.waitKind === 'count' && (this.hud.countdown === undefined || Math.ceil(this.wait / COUNT_STEP) !== before)) this.audio.count(this.wait <= 0);
+    if (this.wait > 0) {
+      this.hud.countdown = this.waitKind === 'flag' ? 'Ready?' : String(Math.ceil(this.wait / COUNT_STEP));
+      return;
+    }
+    this.hud.countdown = undefined;
+    // A finger already resting on the screen may keep flying, but shouldn't cause a hop.
+    world.state.holdLock = true;
   }
 
   /** Endless Hop: move on to the next world, and paint its scenery ahead of time. */
@@ -459,6 +542,7 @@ export class GameEngine {
     for (const e of world.events) {
       switch (e.type) {
         case 'jump':
+          this.jumps++;
           this.pip.jump();
           this.audio.jump();
           this.particles.emit(x + 0.5, y, { count: 6, colors: ['#FFFFFF'], shape: 'puff', speed: [1, 3], angle: -Math.PI / 2, spread: 2.5, life: [0.2, 0.4], size: [0.1, 0.2], grow: 0.4 });
@@ -538,8 +622,8 @@ export class GameEngine {
   private die(world: World, cause: DeathCause) {
     this.mode = 'dead';
     this.modeTimer = 0.75;
-    this.callbackDue = true;
-    this.deathInfo = { progress: world.progress, cause, hasCheckpoint: !!world.state.checkpoint, distance: Math.floor(world.x) };
+    this.settleDue = true;
+    this.callbacks.onDeath({ progress: world.progress, cause, hasCheckpoint: !!world.state.checkpoint, distance: Math.floor(world.x) });
     this.audio.stopMusic(0.25);
     this.audio.oops();
     this.pip.visible = false;
@@ -555,7 +639,8 @@ export class GameEngine {
   private finish(world: World) {
     this.mode = 'finished';
     this.modeTimer = 1.6;
-    this.callbackDue = true;
+    this.settleDue = true;
+    this.callbacks.onComplete({ stars: world.state.stars, distance: Math.floor(world.x) });
     this.finishX = world.x;
     this.finishY = world.state.y;
     this.finishVy = 6;
@@ -660,7 +745,8 @@ export class GameEngine {
     }
     const camX = this.mode === 'finished' ? Math.min(px, world.level.length + 2) : px;
     const targetY = Math.max(0, py - 3.2);
-    this.camY += (targetY - this.camY) * Math.min(1, (1 / 60) * 4);
+    // Same smoothness on 60 and 120 Hz screens, and when frames are dropped.
+    this.camY += (targetY - this.camY) * (1 - Math.exp(-4 * this.frameDt));
     const beat = (this.mode === 'play' ? s.time + this.acc : s.time) * world.beatsPerSecond;
     this.renderer.draw({
       ...common,
@@ -671,8 +757,25 @@ export class GameEngine {
       playerY: py,
       world,
       ghostStars: this.ghostStars,
+      coach: this.mode === 'play' && this.wait <= 0 ? this.coach(world) : null,
       hud: this.mode === 'play' || this.mode === 'dead' ? this.hud : null,
     });
+  }
+
+  /** What the hand by Pip should show, if anything. */
+  private coach(world: World): Coach | null {
+    const s = world.state;
+    if (s.riding >= 0) {
+      if (s.vy > 1 && this.held) this.learned.ride = true;
+      return this.learned.ride ? null : { kind: 'hold', now: s.vy <= 0 || this.held };
+    }
+    if (s.gliding) this.learned.glide = true;
+    if (!this.learned.glide && world.x < s.parasolUntil && !s.grounded) return { kind: 'hold', now: s.vy < 0 };
+    if (!this.teachTap || this.jumps >= 3 || !s.grounded) return null;
+    const next = world.spikes.find((sp) => sp.x > world.x + 0.6);
+    if (!next || next.x - world.x > 9) return null;
+    const ahead = next.x - world.x;
+    return { kind: 'tap', now: ahead < 2.6 && ahead > 0.9 };
   }
 
   // ---- Thumbnails -------------------------------------------------------------------------

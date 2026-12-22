@@ -8,7 +8,7 @@ const b = new LevelBuilder(118, 118 / 15);
 
 b.spikes(5);
 b.gap(8, 3).sparkArc(8);
-b.sign(10.6, 'Bubble: one free bump!');
+b.sign(10.6, '🫧 One free bump!');
 b.bubble(12.5);
 b.spikes(15, 2);
 b.spikes(18);
@@ -34,8 +34,7 @@ b.gap(52, 3);
 b.checkpoint(54.5);
 
 // Toadstool over a frozen pond
-b.padAt(b.x(57));
-b.gapAt(b.x(57) + 1.5, 5);
+b.padOver(57);
 b.spikes(61);
 b.bubble(63);
 b.spikes(65, 2).sparkArc(65);

@@ -275,4 +275,22 @@ describe('World physics', () => {
     expect(w.events.filter((e) => e.type === 'spark')).toHaveLength(1);
     expect(w.state.stars).toBe(0);
   });
+
+  it('Easy Mode restarts at the flag even when Pip landed well past it', () => {
+    const w = new World(level([{ type: 'spike', x: 29, y: 0, h: 1 }], { checkpoints: [20] }), EASY_RULES);
+    run(w, 5, [18.5 / 8, 22.4 / 8]); // in the air over the flag, landing close to the spike
+    expect(w.state.dead).toBe(true);
+    w.respawnAtCheckpoint();
+    expect(w.x).toBeCloseTo(20);
+  });
+
+  it('a parasol picked up before a flag still works after restarting there', () => {
+    const w = new World(level([{ type: 'parasol', x: 5, y: 0.6, until: 60 }, { type: 'spike', x: 30, y: 0, h: 1 }], { checkpoints: [20] }), EASY_RULES);
+    run(w, 5);
+    w.respawnAtCheckpoint();
+    w.step(true, true);
+    let steps = 0;
+    while (!w.state.grounded && steps++ < 600) w.step(false, true);
+    expect(steps * STEP).toBeGreaterThan(0.9);
+  });
 });

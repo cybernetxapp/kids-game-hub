@@ -1,4 +1,4 @@
-import type { Rules } from './constants';
+import { STEP, type Rules } from './constants';
 import { inputPlayer, type Inputs } from './inputs';
 import type { LevelDef } from './types';
 import { World, type WorldState } from './world';
@@ -19,6 +19,10 @@ export interface SolveOptions {
   granularity?: number;
   /** Bit mask of stars that must be collected on the way. */
   requireStars?: number;
+  /** Start here instead of at the beginning, e.g. from a checkpoint. */
+  from?: WorldState;
+  /** Seconds (game time) before the first tap or hold, like a child getting their bearings. */
+  reaction?: number;
 }
 
 export interface SolveResult extends Inputs {
@@ -52,14 +56,16 @@ export function solveLevel(level: LevelDef, rules: Rules, options: SolveOptions 
   const granularity = options.granularity ?? 3;
   const required = options.requireStars ?? 0;
   const world = new World(level, rules);
+  if (options.from) world.restore(options.from);
+  const ready = Math.round((options.reaction ?? 0) / STEP);
   let frontier: Node[] = [{ state: world.snapshot(), held: false, inputs: null }];
   let step = 0;
   let reached = 0;
 
   while (frontier.length) {
     const next = new Map<string, Node>();
-    const decideTap = step % granularity === 0;
-    const decideHold = step % HOLD_STEPS === 0;
+    const decideTap = step >= ready && step % granularity === 0;
+    const decideHold = step >= ready && step % HOLD_STEPS === 0;
     for (const node of frontier) {
       world.restore(node.state);
       const taps = decideTap && world.canAct() ? [false, true] : [false];

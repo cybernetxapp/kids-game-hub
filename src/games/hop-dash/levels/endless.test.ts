@@ -1,8 +1,12 @@
 import { EASY_RULES, NORMAL_RULES, STRICT_RULES } from '../engine/constants';
 import { solveLevel } from '../engine/solver';
+import { World } from '../engine/world';
 import type { LevelDef } from '../engine/types';
 import { LevelBuilder } from './builder';
 import { buildEndless, PIECES } from './endless';
+
+// The solver is quick, but the whole project's tests run at once and can starve it.
+vi.setConfig({ testTimeout: 30_000 });
 
 const withoutBubbles = (level: LevelDef): LevelDef => ({ ...level, objects: level.objects.filter((o) => o.type !== 'bubble') });
 
@@ -21,6 +25,12 @@ describe('Endless Hop pieces', () => {
       expect(solveLevel(single(piece, lead), STRICT_RULES, { granularity: 2 }).ok).toBe(true);
     }
   });
+});
+
+it('the toadstool piece needs no tap at all', () => {
+  const world = new World(single(PIECES.find((p) => p.name === 'toadstool')!, 5), NORMAL_RULES);
+  while (!world.state.dead && !world.state.finished) world.step(false, false);
+  expect(world.state.finished).toBe(true);
 });
 
 describe('Endless Hop runs', () => {

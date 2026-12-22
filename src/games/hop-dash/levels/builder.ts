@@ -1,4 +1,4 @@
-import { JUMP_AIR_TIME, RIDE_MAX, RIDE_MIN } from '../engine/constants';
+import { GRAVITY, JUMP_AIR_TIME, PAD_VELOCITY, RIDE_MAX, RIDE_MIN } from '../engine/constants';
 import type { Difficulty, LevelDef, LevelObject, ThemeId, Zone } from '../engine/types';
 
 export type CyclePoint = 'high' | 'low' | 'rising' | 'falling';
@@ -136,6 +136,17 @@ export class LevelBuilder {
   sign(beat: number, text: string): this {
     this.objects.push({ type: 'sign', x: this.x(beat), text });
     return this;
+  }
+
+  /**
+   * A mushroom that carries Pip over a gap. The gap is sized so that simply running onto the
+   * mushroom is enough: no tap needed.
+   */
+  padOver(beat: number): this {
+    const x = this.x(beat);
+    // Pip touches the pad just before reaching it, then flies this far (right edge, less a margin).
+    const reach = this.speed * ((2 * PAD_VELOCITY) / GRAVITY) - 0.4;
+    return this.padAt(x).gapAt(x + 1.5, Math.floor((reach - 1.5) * 2) / 2);
   }
 
   // ---- Raw helpers (tile positions) --------------------------------------

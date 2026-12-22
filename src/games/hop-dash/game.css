@@ -478,6 +478,7 @@
   width: clamp(56px, 15vh, 96px);
   aspect-ratio: 1;
   border-radius: 50%;
+  background: #fff;
   background: radial-gradient(circle at 50% 65%, color-mix(in srgb, var(--friend) 35%, #fff), #fff 70%);
 }
 .hop-dash .hd-friend.is-locked .hd-friend__art {
@@ -580,6 +581,10 @@
   clip-path: inset(50%);
 }
 
+.hop-dash .hd-btn--easier {
+  --b: #dff5c8;
+  --e: #9fc97a;
+}
 .hop-dash .hd-btn--endless {
   --b: linear-gradient(180deg, #b79cff, #7a4fe0);
   --e: #5530ad;
@@ -960,6 +965,45 @@
   }
 }
 
+/* The smallest phones (568 x 320 and similar): cards and panels fit without scrolling. */
+@media (max-width: 700px) {
+  .hop-dash .hd-levels__head {
+    gap: 8px;
+  }
+  .hop-dash .hd-levels__head h2:not(.hd-visually-hidden) {
+    font-size: 1.1rem;
+    white-space: nowrap;
+  }
+  .hop-dash .hd-levels__head .hd-btn--small {
+    padding: 6px 14px;
+  }
+}
+@media (max-width: 620px) {
+  /* The cards say it already. */
+  .hop-dash .hd-levels__head h2:not(.hd-visually-hidden) {
+    font-size: 0;
+  }
+}
+@media (max-height: 345px) {
+  .hop-dash .hd-levels__list {
+    padding-top: 4px;
+    padding-bottom: 8px;
+  }
+  .hop-dash .hd-card {
+    width: 156px;
+    border-width: 3px;
+  }
+  .hop-dash .hd-card__name {
+    font-size: 1rem;
+  }
+  .hop-dash .hd-friend__art {
+    width: 46px;
+  }
+  .hop-dash .hd-panel__title {
+    font-size: 1.25rem;
+  }
+}
+
 /* Very narrow: rewards stack. */
 @media (max-width: 460px) {
   .hop-dash .hd-rewards {
@@ -1048,6 +1092,15 @@
     filter: drop-shadow(0 0 12px rgba(255, 200, 40, 0.9));
     transform: scale(1.08);
   }
+}
+/* The hub's "calm animations" setting (it leaves games to do this themselves). */
+.hop-dash[data-calm] *,
+.hop-dash[data-calm] *::before,
+.hop-dash[data-calm] *::after {
+  animation-duration: 0.01ms !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
 }
 @media (prefers-reduced-motion: reduce) {
   .hop-dash *,

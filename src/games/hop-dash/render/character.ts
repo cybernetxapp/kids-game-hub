@@ -284,6 +284,12 @@ export class PipAnimator {
   }
 
   update(dt: number, vy: number, speed: number, reduced: boolean): void {
+    // The springs below go wild if stepped too far at once, so long frames are split up.
+    const parts = Math.max(1, Math.ceil(dt * 60 - 0.01));
+    for (let i = 0; i < parts; i++) this.advance(dt / parts, vy, speed, reduced);
+  }
+
+  private advance(dt: number, vy: number, speed: number, reduced: boolean): void {
     // Squash/stretch spring around scaleY = 1 (scaleX keeps the area roughly constant).
     const k = 180;
     const damp = 14;
