@@ -314,6 +314,68 @@ describe('Critter Chaos', () => {
     expect(mock.errors).toEqual([]);
   });
 
+  it('says how close it was, and offers an easier go', () => {
+    const { saved } = setup({ last: { critter: 'nutty', world: 'woods', difficulty: 'normal', mode: 'adventure' } });
+    vi.useFakeTimers();
+    startRun();
+    quiet();
+    const { sim } = runner();
+    sim.t = sim.world.minutes * 60 * 0.8;
+    sim.player.revives = 0;
+    sim.player.invuln = 0;
+    sim.hurt(9999, 0, 0);
+    play(2);
+    act(() => vi.advanceTimersByTime(2000));
+    expect(screen.getByText(/Nearly there! You were not far from the big boss/)).toBeInTheDocument();
+    tap('Try Easy');
+    expect(saved().last.difficulty).toBe('easy');
+    expect(runner().sim.cfg.difficulty).toBe('easy');
+  });
+
+  it('keeps steering with a thumb that stayed down while a panel was open', () => {
+    setup();
+    startRun();
+    quiet();
+    const pad = screen.getByRole('application');
+    const drag = (x: number, y: number, buttons: number) => {
+      const e = new MouseEvent('pointermove', { bubbles: true, clientX: x, clientY: y, buttons });
+      Object.defineProperty(e, 'pointerId', { value: 1 });
+      act(() => void pad.dispatchEvent(e));
+    };
+    act(() => touch('pointerDown', 200, 200));
+    act(() => runner().sim.gainXp(needXp(1)));
+    play(1);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    drag(260, 200, 1);
+    act(() => runner().choose(0));
+    play(1);
+    const x = runner().sim.player.x;
+    drag(260, 200, 0);
+    drag(320, 200, 0);
+    play(10);
+    expect(runner().sim.player.x).toBeCloseTo(x, 1);
+    drag(260, 200, 1);
+    drag(320, 200, 1);
+    play(20);
+    expect(runner().sim.player.x).toBeGreaterThan(x + 20);
+  });
+
+  it('shows second chances left, and opens "My stuff" with Escape', () => {
+    setup();
+    startRun();
+    quiet();
+    const lives = () => document.querySelector('.cc-hud__lives')!.textContent;
+    play(1);
+    expect(lives()).toBe('♥♥');
+    runner().sim.player.revives = 1;
+    play(12);
+    expect(lives()).toBe('♥');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.getByRole('dialog', { name: 'My stuff' })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('celebrates a win, opens the next world and goes there', () => {
     const { saved } = setup();
     startRun();

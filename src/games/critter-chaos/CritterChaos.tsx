@@ -104,6 +104,7 @@ export function CritterChaos({ sdk }: GameProps) {
     (sim: Sim, led: Ledger) => {
       if (!run) return;
       bank(sim, led);
+      led.finished = true;
       setOut({ cfg: run.cfg, summary: sim.summary(), before: run.before, after: saveRef.current });
       setScreen('results');
     },
@@ -169,7 +170,7 @@ export function CritterChaos({ sdk }: GameProps) {
               out={out}
               sound={sound}
               onMenu={toMenu}
-              onAgain={() => start(out.cfg.critter, out.cfg.world, out.cfg.difficulty, out.cfg.mode)}
+              onAgain={(d) => start(out.cfg.critter, out.cfg.world, d ?? out.cfg.difficulty, out.cfg.mode)}
               onWorld={(w) => {
                 setWorld(w);
                 go('difficulty');

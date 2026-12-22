@@ -63,6 +63,7 @@ export function GameScreen({
   const timeRef = useRef<HTMLElement>(null);
   const popsRef = useRef<HTMLElement>(null);
   const coinsRef = useRef<HTMLElement>(null);
+  const livesRef = useRef<HTMLElement>(null);
   const hpRef = useRef<HTMLElement>(null);
   const hpTextRef = useRef<HTMLElement>(null);
   const trackRef = useRef<HTMLElement>(null);
@@ -85,6 +86,7 @@ export function GameScreen({
     text(timeRef, clock(sim.t));
     text(popsRef, sim.pops.toLocaleString('en'));
     text(coinsRef, String(sim.coins));
+    text(livesRef, '♥'.repeat(p.revives));
     const hp = p.hp / sim.stats.maxHp;
     bar(hpRef, hp);
     if (hpRef.current) hpRef.current.style.background = hp > 0.5 ? '#4fdc6a' : hp > 0.25 ? '#ffb83c' : '#ff5a6a';
@@ -178,6 +180,8 @@ export function GameScreen({
     return () => {
       ro?.disconnect();
       timers.forEach(clearTimeout);
+      // the phone's Back button leaves without a pause first
+      cbs.current.onBank(r.sim, ledger.current);
       r.destroy();
       runner.current = null;
       if (import.meta.env.DEV) delete (window as unknown as Record<string, unknown>).__critter;
@@ -201,6 +205,18 @@ export function GameScreen({
     if (runner.current) cbs.current.onBank(runner.current.sim, ledger.current);
   }, [paused, menu, letGo]);
 
+  // Escape opens "My stuff" (and the panel itself closes on Escape)
+  const still = paused || menu || !!modal;
+  const stillRef = useRef(still);
+  stillRef.current = still;
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !stillRef.current) setMenu(true);
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, []);
+
   const R = 58;
   const spot = (e: RPointerEvent<HTMLDivElement>) => {
     const b = e.currentTarget.getBoundingClientRect();
@@ -214,6 +230,9 @@ export function GameScreen({
     } catch {
       /* synthetic events */
     }
+    grab(e);
+  };
+  const grab = (e: RPointerEvent<HTMLDivElement>) => {
     // a new touch always takes over, so a missed "finger up" can never leave the stick stuck
     const { x, y } = spot(e);
     stick.current = { id: e.pointerId, x, y };
@@ -225,6 +244,11 @@ export function GameScreen({
   };
   const move = (e: RPointerEvent<HTMLDivElement>) => {
     const s = stick.current;
+    if (!s && e.buttons > 0 && !still) {
+      // a panel closed while this finger stayed down: carry on steering from here
+      grab(e);
+      return;
+    }
     if (!s || s.id !== e.pointerId) return;
     const { x, y } = spot(e);
     if (control === 'touch') {
@@ -288,6 +312,7 @@ export function GameScreen({
               <i ref={hpRef} />
               <b ref={hpTextRef} />
             </span>
+            <span className="cc-hud__lives" ref={livesRef} />
           </div>
           <div className="cc-hud__items" aria-hidden="true">
             {build?.abilities.map((a) => (

@@ -99,6 +99,8 @@ export function CritterView({ id, size, hat, outfit, run = 0, win, sleepy, dark,
 }
 
 const SQUEEZE = 0.52;
+/** Finished pictures of the worlds: they never change, and take a while to draw. */
+const WORLD_PICS = new Map<string, HTMLCanvasElement>();
 
 /** A little window onto a world. */
 export function WorldPic({ id, w, h }: { id: WorldId; w: number; h: number }) {
@@ -110,15 +112,23 @@ export function WorldPic({ id, w, h }: { id: WorldId; w: number; h: number }) {
     const k = dpr();
     cv.width = Math.round(w * k);
     cv.height = Math.round(h * k);
+    const key = `${id}:${cv.width}x${cv.height}`;
+    const done = WORLD_PICS.get(key);
+    if (done) {
+      c.drawImage(done, 0, 0);
+      return;
+    }
     const z = (cv.width / 520) * 1.05;
     const [ox, oy] = { woods: [700, 1330], sugar: [700, 1330], bay: [700, 1330], starfall: [700, 1330] }[id];
     c.setTransform(z, 0, 0, z, -ox * z, -oy * z);
+    const tile = document.createElement('canvas');
+    tile.width = tile.height = 512;
+    const tc = tile.getContext('2d');
+    if (tc) drawGround(tc, id);
     for (let y = Math.floor(oy / 512); y * 512 < oy + cv.height / z; y++)
       for (let x = Math.floor(ox / 512); x * 512 < ox + cv.width / z; x++) {
-        c.save();
-        c.translate(x * 512, y * 512);
-        drawGround(c, id);
-        c.restore();
+        // a hair bigger, so no line shows where two squares meet
+        c.drawImage(tile, x * 512, y * 512, 512.6, 512.6);
       }
     // squeeze the scenery together so a small picture still shows what lives here
     const all = [];
@@ -131,6 +141,12 @@ export function WorldPic({ id, w, h }: { id: WorldId; w: number; h: number }) {
       drawDecor(c, d.def.kind, d.v);
       c.restore();
     }
+    tile.width = tile.height = 0;
+    const keep = document.createElement('canvas');
+    keep.width = cv.width;
+    keep.height = cv.height;
+    keep.getContext('2d')?.drawImage(cv, 0, 0);
+    WORLD_PICS.set(key, keep);
   }, [id, w, h]);
   return <canvas ref={ref} style={{ width: '100%', height: '100%' }} aria-hidden="true" />;
 }

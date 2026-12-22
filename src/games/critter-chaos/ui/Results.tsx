@@ -3,6 +3,7 @@ import type { Sound } from '../audio/Sound';
 import { abilityById, type AbilityId } from '../data/abilities';
 import { bossById } from '../data/creatures';
 import { critterById } from '../data/critters';
+import { DIFFICULTIES, type DifficultyId } from '../data/difficulty';
 import { WORLD_IDS, worldById, type WorldId } from '../data/worlds';
 import type { RunConfig, RunSummary } from '../engine/sim';
 import { clock, critterLevel, newsBetween, newsText, worldUnlocked, type CritterSave, type News } from '../progress/save';
@@ -17,7 +18,7 @@ export interface RunOutcome {
 }
 
 /** Victory, or "good try": what happened, what you earned and anything new that opened up. */
-export function Results({ out, sound, onAgain, onMenu, onWorld }: { out: RunOutcome; sound: Sound; onAgain: () => void; onMenu: () => void; onWorld: (w: WorldId) => void }) {
+export function Results({ out, sound, onAgain, onMenu, onWorld }: { out: RunOutcome; sound: Sound; /** Same run again, or at another difficulty. */ onAgain: (d?: DifficultyId) => void; onMenu: () => void; onWorld: (w: WorldId) => void }) {
   const { cfg, summary: s, before, after } = out;
   const won = s.result === 'victory';
   const news = useMemo(() => newsBetween(before, after), [before, after]);
@@ -36,6 +37,7 @@ export function Results({ out, sound, onAgain, onMenu, onWorld }: { out: RunOutc
     const t = setTimeout(() => sound.play('unlock'), 700);
     return () => clearTimeout(t);
   }, [news, sound]);
+  const easier = s.result === 'defeat' && cfg.mode === 'adventure' ? DIFFICULTIES[DIFFICULTIES.findIndex((d) => d.id === cfg.difficulty) - 1] : undefined;
   const title = won ? 'You did it!' : best ? 'New record!' : s.result === 'quit' ? 'Nice run!' : 'Good try!';
   return (
     <section className={`cc-results${won || best ? ' is-won' : ''}`} aria-label={won ? 'Victory' : 'Game over'}>
@@ -51,7 +53,7 @@ export function Results({ out, sound, onAgain, onMenu, onWorld }: { out: RunOutc
       </div>
       <div className="cc-results__main">
         <h2>{title}</h2>
-        <p>{won ? `${bossById(bosses[bosses.length - 1].id).name} has been bonked!` : s.result === 'quit' ? 'Everything you found is yours to keep.' : 'You were super brave. Every run makes you stronger!'}</p>
+        <p>{won ? `${bossById(bosses[bosses.length - 1].id).name} has been bonked!` : s.result === 'quit' ? 'Everything you found is yours to keep.' : goodTry(cfg, s, after)}</p>
         <div className="cc-results__stats">
           <Stat icon={<Icon name="clock" size={24} />} v={clock(s.time)} label="time" badge={best} />
           <Stat icon={<Icon name="pop" size={24} />} v={s.pops.toLocaleString('en')} label="pops" badge={bestPops} />
@@ -89,16 +91,31 @@ export function Results({ out, sound, onAgain, onMenu, onWorld }: { out: RunOutc
             {worldById(fresh).name}
           </Btn>
         ) : (
-          <Btn kind="go" icon="replay" onClick={onAgain}>
+          <Btn kind="go" icon="replay" onClick={() => onAgain()}>
             Play again
           </Btn>
         )}
+        {easier && <Btn onClick={() => onAgain(easier.id)}>Try {easier.name}</Btn>}
         <Btn icon="home" onClick={onMenu}>
           Menu
         </Btn>
       </div>
     </section>
   );
+}
+
+/** After a defeat: how far it went, because "nearly!" is the best reason to have another go. */
+function goodTry(cfg: RunConfig, s: RunSummary, after: CritterSave): string {
+  const w = worldById(cfg.world);
+  const last = w.bosses[w.bosses.length - 1].id;
+  if (cfg.mode === 'adventure') {
+    const boss = after.book[last] === undefined ? 'the big boss' : bossById(last).name.replace(/^The /, 'the ');
+    const k = s.time / (w.minutes * 60);
+    if (k >= 1) return `So close! You got all the way to ${boss}.`;
+    if (k >= 0.6) return `Nearly there! You were not far from ${boss}.`;
+  }
+  if (s.bosses.length) return `You beat ${s.bosses.length === 1 ? 'a boss' : `${s.bosses.length} bosses`}! Every run makes you stronger.`;
+  return 'You were super brave. Every run makes you stronger!';
 }
 
 function Stat({ icon, v, label, badge }: { icon: ReactNode; v: string; label: string; badge?: boolean }) {

@@ -1006,10 +1006,11 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 1.25fr 1fr;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
   gap: 20px;
   margin-top: 4px;
-  overflow-y: auto;
+  overflow: hidden auto;
+  padding-right: 12px;
   touch-action: pan-y;
 }
 .critter-chaos .cc-run,
@@ -1023,6 +1024,7 @@
 }
 .critter-chaos .cc-run__list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 5px;
 }
 .critter-chaos .cc-run__list li {
@@ -1245,6 +1247,16 @@
   font-size: 0.85rem;
   line-height: 1;
   text-shadow: 0 1px 2px #2a1440, 0 0 3px #2a1440;
+}
+/* second chances left */
+.critter-chaos .cc-hud__lives {
+  margin-left: 5px;
+  color: #ff8aa8;
+  font-size: 1.15rem;
+  line-height: 1;
+  letter-spacing: 1px;
+  -webkit-text-stroke: 4px var(--line);
+  paint-order: stroke fill;
 }
 .critter-chaos .cc-hud__items {
   display: flex;
@@ -1804,7 +1816,7 @@
 /* ---- Results ------------------------------------------------------------------------- */
 .critter-chaos .cc-results {
   display: grid;
-  grid-template: 1fr auto / minmax(220px, 0.8fr) 1.7fr;
+  grid-template: minmax(0, 1fr) auto / minmax(220px, 0.8fr) minmax(0, 1.7fr);
   gap: 8px 18px;
   padding: var(--pad-t) var(--pad-r) var(--pad-b) var(--pad-l);
   overflow: hidden;
@@ -1954,8 +1966,31 @@
   justify-content: center;
   gap: 12px;
 }
-.critter-chaos .cc-results__btns .cc-btn--go {
-  min-width: 210px;
+@media (min-width: 761px) {
+  .critter-chaos .cc-results__btns .cc-btn--go {
+    min-width: 210px;
+  }
+}
+@media (max-width: 760px) {
+  .critter-chaos .cc-results__btns {
+    gap: 8px;
+  }
+  .critter-chaos .cc-results__btns .cc-btn {
+    padding-inline: 14px;
+    font-size: 1.1rem;
+  }
+}
+@media (max-width: 620px) {
+  .critter-chaos .cc-results__btns {
+    gap: 6px;
+  }
+  .critter-chaos .cc-results__btns .cc-btn {
+    padding-inline: 9px;
+    font-size: 1rem;
+  }
+  .critter-chaos .cc-results__btns svg {
+    display: none;
+  }
 }
 
 /* ---- Small screens -------------------------------------------------------------------- */
@@ -2012,6 +2047,24 @@
   }
   .critter-chaos .cc-hud__bar {
     width: 120px;
+  }
+  /* clear of the five power slots on the left */
+  .critter-chaos .cc-track {
+    margin-left: calc(290px - 30vw);
+  }
+  .critter-chaos .cc-run {
+    gap: 12px;
+  }
+  .critter-chaos .cc-run__list li {
+    gap: 6px;
+  }
+  .critter-chaos .cc-run__list .cc-recipe canvas,
+  .critter-chaos .cc-run__list .cc-recipe__q {
+    width: 22px !important;
+    height: 22px !important;
+  }
+  .critter-chaos .cc-run__list .cc-recipe {
+    gap: 1px;
   }
   .critter-chaos .cc-hud__items:not(.cc-hud__items--small) .cc-slot {
     width: 36px;

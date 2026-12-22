@@ -32,6 +32,21 @@ export type QualitySetting = 'auto' | 'high' | 'low';
 
 const BANK_EVERY = 15;
 const MAX_STEPS = 5;
+const STEP_MS = STEP * 1000;
+/** A run never needs more than about 60 pictures a second, so faster screens skip some (kinder to the battery)... */
+const MIN_GAP = 10.5;
+/** ...and behind a panel, where the run stands still, a few are plenty. */
+const PANEL_GAP = 48;
+
+/**
+ * Seconds to move on after `ms` since the last picture. Screens are never exactly on time, and without this
+ * the small differences add up to pictures where nothing moved, followed by one that jumps two steps.
+ */
+export function smoothGap(ms: number): number {
+  const n = Math.round(ms / STEP_MS);
+  if (n >= 1 && n <= 4 && Math.abs(ms - n * STEP_MS) < 2.5) return n * STEP;
+  return Math.max(0, Math.min(0.1, ms / 1000));
+}
 
 export class Runner {
   readonly sim: Sim;
@@ -70,6 +85,9 @@ export class Runner {
   frameMs = 16;
   workMs = 0;
   private slowFrames = 0;
+  /** Lowered the detail to see whether that helps: how it was before, and when to look again. */
+  private trial: { quality: number; ms: number; left: number } | null = null;
+  private steady = false;
   private errors = 0;
 
   constructor(
@@ -204,10 +222,12 @@ export class Runner {
   private loop = (now: number) => {
     if (this.destroyed || this.paused) return;
     this.raf = requestAnimationFrame(this.loop);
-    const gap = this.last === null ? 1000 * STEP : now - this.last;
+    const gap = this.last === null ? STEP_MS : now - this.last;
     const fresh = this.last === null;
+    const panel = this.modal !== null;
+    if (!fresh && gap < (panel ? PANEL_GAP : MIN_GAP)) return;
     this.last = now;
-    const dt = Math.max(0, Math.min(0.1, gap / 1000));
+    const dt = smoothGap(gap);
     const t0 = performance.now();
     try {
       this.update(dt);
@@ -218,17 +238,30 @@ export class Runner {
     }
     const work = performance.now() - t0;
     this.workMs += (work - this.workMs) * 0.05;
-    if (!fresh && gap < 400) this.watchSpeed(gap);
+    if (!fresh && !panel && gap < 400) this.watchSpeed(gap);
   };
 
-  /** Turn the extras down when the device can't keep up (never back up during a run). */
+  /**
+   * Turn the extras down when the device can't keep up. If that makes no difference the device is not
+   * struggling, it only shows 30 pictures a second (battery saver does that), so everything goes back on.
+   */
   private watchSpeed(gap: number) {
     this.frameMs += (gap - this.frameMs) * 0.05;
-    if (this.setting !== 'auto' || this.renderer.quality === 0) return;
+    if (this.setting !== 'auto' || this.steady) return;
+    if (this.trial && --this.trial.left <= 0) {
+      const { quality, ms } = this.trial;
+      this.trial = null;
+      if (Math.abs(ms - 33.3) < 2.5 && Math.abs(this.frameMs - 33.3) < 2.5) {
+        this.steady = true;
+        this.setQuality(quality);
+        return;
+      }
+    }
+    if (this.trial || this.renderer.quality === 0) return;
     this.slowFrames = this.frameMs > 21.5 ? this.slowFrames + 1 : 0;
     if (this.slowFrames > 75) {
       this.slowFrames = 0;
-      this.frameMs = 16;
+      this.trial = { quality: this.renderer.quality, ms: this.frameMs, left: 120 };
       this.setQuality(this.renderer.quality - 1);
     }
   }
@@ -244,7 +277,7 @@ export class Runner {
     if (this.hold > 0) this.hold -= dt;
     else this.acc += dt * scale;
     let steps = 0;
-    while (this.acc >= STEP && steps < MAX_STEPS) {
+    while (this.acc >= STEP - 1e-6 && steps < MAX_STEPS) {
       this.acc -= STEP;
       steps++;
       const m = this.input();

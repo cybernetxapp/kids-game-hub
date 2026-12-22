@@ -15,7 +15,7 @@ stars, level up, choose one of three cards, open chests and watch powers evolve.
 | `engine/build.ts` | Cards, stats, evolutions and chests (pure functions) |
 | `engine/pool.ts`, `grid.ts` | Object pools and the spatial grid that keep big crowds fast |
 | `engine/bot.ts` | Practice players (`kid`, `good`, `still`) for balance tests |
-| `render/Runner.ts` | Game loop, input, sounds and sparkles for one run; lowers the detail if the device is slow |
+| `render/Runner.ts` | Game loop (evenly paced, about 60 pictures a second at most), input, sounds and sparkles for one run; lowers the detail if the device is slow |
 | `render/Renderer.ts` and `*Art.ts` | Canvas drawing. All art is drawn in code once, then reused as sprites; the hero and the boss are repainted 30 times a second |
 | `render/ink.ts`, `kit.ts` | Drawing kits: `ink.ts` (layered shading, faces) for creatures, heroes and scenery, `kit.ts` for powers and icons |
 | `audio/Sound.ts` | Music and effects made with Web Audio (no files) |

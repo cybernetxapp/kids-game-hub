@@ -99,7 +99,8 @@ export class Sound {
       silent.connect(ctx.destination);
       silent.start();
     }
-    if (this.ctx.state === 'suspended' && !this.paused) void this.ctx.resume().catch(() => {});
+    // 'interrupted' is what an iPhone calls it after a phone call
+    if (this.ctx.state !== 'running' && !this.paused) void this.ctx.resume().catch(() => {});
     this.ensureMusic();
   }
 

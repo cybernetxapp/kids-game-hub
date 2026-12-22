@@ -221,10 +221,33 @@ export class Sim {
     this.foeShots.clear();
     for (let i = 0; i < this.gems.count; i++) this.gems.items[i].pull = true;
     this.updateGems(dt);
+    this.sweepTreasure(dt);
     if (this.winT > 3.4) {
       this.state = 'over';
       this.result = 'victory';
       this.emit('victory', p.x, p.y);
+    }
+  }
+
+  /** Winning: whatever is still lying about flies over, so the last boss's acorns are never lost. */
+  private sweepTreasure(dt: number) {
+    const p = this.player;
+    for (let i = this.pickups.count - 1; i >= 0; i--) {
+      const k = this.pickups.items[i];
+      k.age += dt;
+      if (this.winT < 0.5) continue;
+      const dx = p.x - k.x;
+      const dy = p.y - k.y;
+      const d = Math.hypot(dx, dy) || 1;
+      const go = Math.max(520, d * 3) * dt;
+      if (d > go + 20 && this.winT < 3.2) {
+        k.x += (dx / d) * go;
+        k.y += (dy / d) * go;
+        continue;
+      }
+      this.pickups.kill(i);
+      this.coins += k.kind === 'coin' ? 1 : k.kind === 'chest' ? PACE.chestCoins : 0;
+      this.emit('pickup', p.x, p.y, 0, 0, 'coin');
     }
   }
 
@@ -574,11 +597,18 @@ export class Sim {
     const tierOf = (n: number) => (n >= 24 ? 3 : n >= 7 ? 2 : n >= 2 ? 1 : 0);
     let g = this.gems.spawn();
     if (!g) {
-      // Too many on the ground: pour the value into one that's already there.
-      g = this.gems.items[this.rng.int(this.gems.count)];
-      g.v += v;
-      g.tier = tierOf(g.v);
-      return;
+      // Too many on the ground. Use the star that was left furthest behind, so a pop always leaves one where it happened.
+      const p = this.player;
+      let far = (x - p.x) ** 2 + (y - p.y) ** 2;
+      for (let i = 0; i < this.gems.count; i++) {
+        const o = this.gems.items[i];
+        const d = (o.x - p.x) ** 2 + (o.y - p.y) ** 2;
+        if (o.pull || d <= far) continue;
+        far = d;
+        g = o;
+      }
+      // the new one would be the furthest itself: nobody is going to miss it
+      if (!g) return;
     }
     g.x = x + this.rng.range(-6, 6);
     g.y = y + this.rng.range(-6, 6);
@@ -884,7 +914,8 @@ export class Sim {
 
   summary(): RunSummary {
     return {
-      result: this.result ?? 'quit',
+      // once the last boss has popped it is a win, even if the party is cut short
+      result: this.result ?? (this.state === 'winning' ? 'victory' : 'quit'),
       time: this.t,
       pops: this.pops,
       level: this.player.level,

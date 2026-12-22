@@ -143,11 +143,25 @@ export function possibleCards(b: Build, unlocked: readonly AbilityId[]): { card:
     const partner = ABILITY_FOR_PASSIVE.get(def.id);
     const p = partner ? owned.get(partner) : undefined;
     const combo = !!p && !p.evolved;
-    if (level >= maxPassiveLevel(def.id)) continue;
+    if (level >= maxPassiveLevel(def.id) || !helps(b, def.id)) continue;
     if (level > 0) out.push({ card: { kind: 'passive', id: def.id, level: level + 1, isNew: false, combo: false }, w: 7 });
     else if (b.passives.length < PASSIVE_SLOTS) out.push({ card: { kind: 'passive', id: def.id, level: 1, isNew: true, combo }, w: combo ? (p!.level >= MAX_ABILITY_LEVEL ? 34 : 12 + p!.level * 2) : 2.6 });
   }
   return out;
+}
+
+/** Helper items that only help some powers. The others are useful to everybody. */
+const ONLY_HELPS: Partial<Record<PassiveId, (id: AbilityId) => boolean>> = {
+  crown: (id) => FRIENDS.includes(id),
+  sap: (id) => BOOMS.includes(id),
+  cloud: (id) => GROUND.includes(id),
+  twig: (id) => FLYERS.includes(id),
+  basket: (id) => id === 'thunder' || !NO_EXTRA.includes(id),
+};
+/** Would this helper item do anything for the powers in this build? */
+export function helps(b: Build, id: PassiveId): boolean {
+  const only = ONLY_HELPS[id];
+  return !only || b.abilities.some((a) => only(a.id));
 }
 
 const keyOf = (c: Card) => (c.kind === 'ability' || c.kind === 'passive' ? `${c.kind}:${c.id}` : c.kind);
