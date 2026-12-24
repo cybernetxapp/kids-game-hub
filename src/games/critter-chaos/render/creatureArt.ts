@@ -745,24 +745,19 @@ const BOSS: Record<BossId, BossDraw> = {
       r.addColorStop(1, 'rgba(228,255,150,0)');
       c.fillStyle = r;
       c.fillRect(-30, -38, 60, 42);
-      // little slimes having a cuddle inside
-      for (const [x, y, s, o] of [
-        [-14, -9, 0.2, 0],
-        [13, -6, 0.17, 0.4],
-        [16, -18, 0.14, 0.7],
-      ])
-        at(
-          c,
-          x,
-          y + S(t, 1, o) * 0.8,
-          S(t, 1, o) * 0.15,
-          () => {
-            fill(c, P('M-21 -2C-22 -30 22 -30 21 -2Q0 4 -21 -2Z'), 'rgba(40,140,50,.5)');
-            for (const e of [-1, 1]) fill(c, E(e * 7, -13, 3.4, 4.4), 'rgba(255,255,255,.8)');
-          },
-          s,
-        );
+      // today's snacks, still bobbing about inside
+      const snack = (x: number, y: number, rot: number, o: number, draw: () => void) =>
+        at(c, x, y + S(t, 1, o), rot + S(t, 1, o) * 0.2, () => {
+          c.globalAlpha = 0.6;
+          draw();
+        });
+      snack(-15.5, -7.6, 0.4, 0, () => {
+        form(c, P('M-3 -1C-3 4 -1 5 0 6C1 5 3 4 3 -1Z'), '#dc9648', { y0: -2, y1: 6, s: 0.6, line: 0.7 });
+        form(c, P('M-4 0C-4 -5 4 -5 4 0Z'), '#7a4a2a', { y0: -4, y1: 0, s: 0.6, line: 0.7 });
+      });
+      snack(16.5, -5.6, -0.4, 0.4, () => form(c, P('M0 0C-5 -5 -4 -10 0 -11C4 -10 5 -5 0 0Z'), '#ffd23f', { y0: -11, y1: 0, s: 0.6, line: 0.7 }));
     });
+    stroke(c, b, '#1c5328', 1.7);
     for (const [x, y, r] of [
       [-19, -15, 1.6],
       [8, -3, 1.2],
@@ -780,109 +775,130 @@ const BOSS: Record<BossId, BossDraw> = {
     crown2(c, -1, -34 - S(t) * 1.6, 18, -0.08 + S(t) * 0.03);
   },
   greatacorn(c, p, cross) {
-    c.save();
-    c.translate(0, -20);
-    c.rotate(p.roll);
-    c.translate(0, 20);
-    if (!p.roll) feet2(c, p.t, 8.6, '#6a4020', 6.4, 4.2);
-    const b = P('M-20 -24C-22.6 -7 -9 -3 0 1C9 -3 22.6 -7 20 -24Z');
-    form(c, b, '#dc9648', { y0: -25, y1: 1, s: 3.6, line: 1.6 });
-    stroke(c, 'M-14 -20Q-15 -10 -7 -4.6M15 -20Q15 -10 8.4 -5.4M-10.6 -9Q-9 -6.6 -7 -5.6', 'rgba(130,70,24,.5)', 1.2);
-    eyes(c, 1, -16.6, { gap: 10.6, r: 5, look: cross ? 'grumpy' : 'cheeky', skin: '#dc9648', iris: '#5c8a2c', ink: '#4a2412', brow: false });
-    blush(c, 1, -10.6, 12, 2.6);
-    mouth(c, 1.6, -9.6, 5, 'teeth', '#4a2412');
-    // bushy leaf eyebrows
-    for (const s of [-1, 1])
-      at(c, 1 + s * 8, -22.4, s * (cross ? 0.5 : 0.18), () => form(c, P(`M${-s * 6} 1.4Q${-s * 2} -3.6 ${s * 7} -2.4Q${s * 4} 2.4 ${-s * 6} 1.4Z`), '#5cb84a', { y0: -3, y1: 2, s: 0.8, line: 1 }));
-    const cap = P('M-25 -23C-24 -47 24 -47 25 -23Q13 -18 0 -18T-25 -23Z');
-    form(c, cap, '#84502e', { y0: -42, y1: -18, s: 4, line: 1.7 });
+    c.save(); c.translate(0, -20); c.rotate(p.roll); c.translate(0, 20);
+    const wood = '#8a5630', ink = '#4a2412';
+    if (!p.roll) {
+      feet2(c, p.t, 8.6, '#6a4020', 7, 4.2);
+      // knobbly branch arms, fists on hips
+      for (const s of [-1, 1]) {
+        const l = p.wind * 13;
+        tube(c, `M${s * 17} -17Q${s * 29} ${-19 - l * 0.6} ${s * 25} ${-8 - l}`, wood, 4, 1.3);
+        stroke(c, `M${s * 26} ${-16 - l * 0.5}L${s * 30.6} ${-20 - l * 0.5}`, ink, 4); stroke(c, `M${s * 26} ${-16 - l * 0.5}L${s * 30} ${-19.6 - l * 0.5}`, wood, 2);
+        form(c, E(s * 30.4, -21.4 - l * 0.5, 2.4, 1.6, s * -0.7), '#63c850', { y0: -24, y1: -19, s: 0.5, line: 0.8 });
+        form(c, E(s * 24, -7 - l, 4.4, 4), wood, { y0: -11 - l, y1: -3 - l, s: 1.1, line: 1.2 });
+      }
+    }
+    const b = P('M-20 -25C-23 -8 -10 -3 0 1.4C10 -3 23 -8 20 -25Z');
+    form(c, b, '#dd9444', { y0: -26, y1: 1, s: 3.6, line: 1.6 });
+    clipTo(c, b, () => { for (const x of [-15, -8.6, 9.6, 16]) stroke(c, `M${x} -22Q${x * 1.04} -11 ${x * 0.4} 1`, 'rgba(130,66,20,.28)', 1.4); });
+    stroke(c, 'M13.4 -6L10.4 -9.4L12 -11.4L9.6 -14', 'rgba(90,40,14,.75)', 1.1);
+    eyes(c, 1, -17.2, { gap: 10.6, r: 5, look: cross ? 'grumpy' : 'cheeky', skin: '#dd9444', iris: '#5c8a2c', ink, brow: false });
+    blush(c, 1, -11.8, 12.4, 2.4);
+    mouth(c, 1.4, -7.6, 4.4, 'teeth', ink);
+    // a big curly root moustache
+    for (const s of [-1, 1]) form(c, P(`M1.4 -10.8C${1.4 + s * 4} -13 ${1.4 + s * 9} -10.6 ${1.4 + s * 12} -12.4C${1.4 + s * 15} -13.8 ${1.4 + s * 16.6} -10.4 ${1.4 + s * 14} -8.8C${1.4 + s * 10} -6.4 ${1.4 + s * 5} -6.4 1.4 -8.8Z`), '#7a4624', { y0: -15, y1: -7, s: 0.9, line: 1.1 });
+    c.translate(0, -2.4);
+    const cap = P('M-26 -24C-26 -47 26 -47 26 -24Q13 -19 0 -19T-26 -24Z');
+    form(c, cap, '#84502e', { y0: -43, y1: -19, s: 4, line: 1.7 });
     clipTo(c, cap, () => {
-      for (let i = -6; i <= 6; i++) stroke(c, `M${i * 5.4 - 6} -46L${i * 5.4 + 6} -16M${i * 5.4 + 6} -46L${i * 5.4 - 6} -16`, 'rgba(60,28,14,.42)', 1.1);
-      fill(c, P('M-24 -30Q-14 -42 2 -42Q-12 -36 -20 -24Z'), 'rgba(255,230,190,.16)');
+      // rows of chunky scales
+      for (let r = 0; r < 4; r++) for (let i = -5; i <= 5; i++) { const x = i * 6.4 + (r % 2) * 3.2, y = -21.6 - r * 5.4; const q = P(`M${x - 3.4} ${y - 4}Q${x - 3.4} ${y + 2} ${x} ${y + 2.8}Q${x + 3.4} ${y + 2} ${x + 3.4} ${y - 4}`); fill(c, q, r % 2 ? 'rgba(255,214,160,.10)' : 'rgba(40,16,8,.10)'); stroke(c, q, 'rgba(56,24,12,.6)', 1.1); }
+      fill(c, P('M-25 -30Q-14 -43 3 -43Q-12 -37 -20 -24Z'), 'rgba(255,230,190,.2)');
     });
-    tube(c, 'M0 -40Q0 -47 5 -48', '#6a3f22', 3.4, 1.2);
-    for (const [r, k] of [
-      [0.3, 1],
-      [-2.2, 0.72],
-    ])
-      at(
-        c,
-        4,
-        -47,
-        r + Math.sin(p.t * 3 + k) * 0.1,
-        () => {
-          form(c, P('M0 0C3 -5 6 -7 8 -5Q11 -8 13 -4Q17 -4 18 0Q15 3 12 2Q9 5 6 3Q2 4 0 0Z'), '#63c850', { y0: -7, y1: 4, s: 1.3, line: 1 });
-          stroke(c, 'M1.4 -0.2L14 -0.8M6 -0.4L8 -3M9 -0.6L11 1.4', '#c4f09a', 0.8);
-        },
-        k,
-      );
+    stroke(c, cap, '#33190e', 1.7);
+    for (const s of [-1, 1]) at(c, 1 + s * 8, -23, s * (cross ? 0.5 : 0.12), () => form(c, P(`M${-s * 6.4} 1.6Q${-s * 2} -4.2 ${s * 8.4} -3.4Q${s * 5} 2.6 ${-s * 6.4} 1.6Z`), '#5cb84a', { y0: -4, y1: 2, s: 0.9, line: 1.1 }));
+    tube(c, 'M0 -41Q0 -46 3 -48', '#6a3f22', 3.6, 1.2);
+    // an oak-leaf crown with a golden acorn in the middle
+    for (const [x, y, r, k] of [[-13, -38, -2.1, 0.8], [13, -38, -1, 0.8], [-6, -41, -1.9, 0.95], [7, -41, -1.2, 0.95]] as const)
+      at(c, x, y, r + Math.sin(p.t * 3 + x) * 0.05, () => { form(c, P('M0 0C2 -5 4 -6 6 -4Q9 -7 11 -3.4Q15 -3.4 16 0Q15 3.4 11 3.4Q9 7 6 4C4 6 2 5 0 0Z'), '#63c850', { y0: -6, y1: 6, s: 1.2, line: 1.1 }); stroke(c, 'M1.4 0H13M6 0L8.4 -3M6 0L8.4 3', '#c9f3a0', 0.8); }, k);
+    at(c, 0.6, -40, 0, () => { form(c, P('M-4 -1C-4 4 -1.4 5 0 6.4C1.4 5 4 4 4 -1Z'), '#ffd84a', { y0: -1, y1: 6, s: 0.8, line: 1 }); form(c, P('M-5 0C-5 -6 5 -6 5 0Z'), '#f0a52c', { y0: -5, y1: 0, s: 0.8, line: 1 }); sparkle(c, 3, -3.4, 2.2 + Math.sin(p.t * 3) * 0.5); });
     c.restore();
   },
   queenbee(c, p, cross) {
-    const t = p.t;
-    c.translate(0, -7 + Math.sin(t * 5) * 1.6);
+    const t = p.t, ink = '#4a2a40', g = '#ffd146';
+    c.translate(0, -6 + Math.sin(t * 5) * 1.6);
+    // four stained-glass wings
     for (const s of [-1, 1])
-      at(c, -5, -21, s * 0.55 - 0.2 + Math.sin(t * 40) * 0.22, () => {
-        const w = P('M0 1C-10 -5 -9 -24 0 -26C9 -24 10 -5 0 1Z');
-        fill(c, w, 'rgba(225,246,255,.88)');
-        stroke(c, 'M0 -2V-19M0 -9L-5 -15M0 -9L5 -15', 'rgba(120,170,215,.7)', 0.8);
-        stroke(c, w, '#6f9cc8', 1.1);
-      });
-    form(c, P('M-22 -14L-31 -8L-21 -5Z'), '#5a4658', { y0: -14, y1: -5, s: 0.9, line: 1 });
-    const b = E(-6, -10, 18.4, 12.8);
-    form(c, b, '#ffc930', { y0: -23, y1: 3, s: 3.2, line: 1.6 });
-    clipTo(c, b, () => {
-      for (const x of [-20, -12, -4]) stroke(c, `M${x} -26Q${x - 3} -10 ${x} 6`, '#4a3040', 4.4);
-    });
-    // a swishy royal cape
-    form(c, P(`M0 -18C-9 -24 -20 -20 ${-27 + Math.sin(t * 4) * 1.4} -11C-20 -13 -18 -10 -14 -11C-10 -8 -4 -8 2 -12Z`), '#c83f92', { y0: -22, y1: -9, s: 1.6, line: 1.2 });
-    stroke(c, `M${-26 + Math.sin(t * 4) * 1.4} -11.4C-20 -13 -18 -10 -14 -11C-10 -8 -4 -8 1 -11.6`, '#ffd23f', 1.1);
-    for (let i = 0; i < 8; i++) form(c, E(-1 + i * 2.5, -12.6 + Math.abs(i - 3.5) * -0.7, 2.7, 2.6), '#fff4d8', { y0: -15, y1: -10, s: 0.6, line: 0.7 });
-    form(c, E(8, -22.6, 13, 12), '#ffd74e', { y0: -35, y1: -11, s: 2.6, line: 1.5 });
+      for (const [r, k, col] of [[0.95, 1, '#c9f1ff'], [1.75, 0.68, '#ffd3ee']] as const)
+        at(c, s * 5, -19, s * (r + Math.sin(t * 40) * 0.16), () => {
+          const w = P('M0 1C-9 -5 -10 -25 0 -29C10 -25 9 -5 0 1Z');
+          fill(c, w, alpha(col, 0.92));
+          stroke(c, 'M0 -2V-24M0 -10L-5 -17M0 -10L5 -17', 'rgba(150,110,200,.6)', 0.9);
+          fill(c, E(0, -22, 2.4, 3), 'rgba(255,255,255,.9)');
+          stroke(c, w, '#7f78c8', 1.2);
+        }, k);
+    // a striped ball gown
+    form(c, P('M-3 1L0 8L4 1Z'), '#5a4058', { y0: 0, y1: 8, s: 0.6, line: 1 });
+    const b = P('M-6 -20C-15 -16 -19 -8 -17 -1.6Q-13.6 3.4 -9 0.6Q-4.6 5 0.4 1.4Q5 5 9.6 0.6Q14 3.4 17.6 -1.6C19 -8 15 -16 6.6 -20Z');
+    form(c, b, '#ffc62c', { y0: -20, y1: 4, s: 2.8, line: 1.6 });
+    clipTo(c, b, () => { stroke(c, 'M-20 -13Q0 -7 20 -13M-22 -5Q0 1.4 22 -5', ink, 4.2); fill(c, 'M-20 -2.4Q0 4 20 -2.4V8H-20Z', '#ff6fb4'); });
+    stroke(c, b, ink, 1.6);
     for (const s of [-1, 1]) {
-      stroke(c, `M${9 + s * 6} -32Q${10 + s * 10} -40 ${13 + s * 11} -40`, '#4a3040', 1.5);
-      form(c, E(13 + s * 11, -40, 2.3), '#ff7ab4', { y0: -42, y1: -38, s: 0.6, line: 0.7 });
+      tube(c, s < 0 ? `M-8 -17Q-19 -14 -14 -8.4` : `M8.6 -17Q19 -15 20.4 ${-21 - p.wind * 6}`, ink, 2.8, 1);
+      form(c, E(s < 0 ? -13.6 : 20.6, s < 0 ? -8 : -21.6 - p.wind * 6, 2.6), '#ff8ac4', { y0: -10, y1: -6, s: 0.6, line: 0.9 });
     }
-    eyes(c, 10.6, -23, { gap: 8.4, r: 4.5, look: cross ? 'grumpy' : 'sly', skin: '#ffd74e', iris: '#b0347a', ink: '#4a3040' });
-    // long lashes
-    for (const s of [-1, 1]) stroke(c, `M${10.6 + s * 9.4} -25.4l${s * 2.6} -1.6M${10.6 + s * 9.8} -23.6l${s * 2.8} -0.4`, '#4a3040', 1);
-    blush(c, 11, -16.6, 8.6, 2.2);
-    mouth(c, 11.4, -16, 3.4, cross ? 'teeth' : 'smile', '#4a3040');
-    crown2(c, 7.6, -32.6, 13, -0.08);
+    // honey-dipper sceptre
+    at(c, 20.8, -22 - p.wind * 6, 0.2 + Math.sin(t * 2) * 0.05, () => {
+      tube(c, 'M0 9V-9', '#c98a3c', 1.8, 0.9);
+      for (const y of [-10, -13, -16]) form(c, E(0, y, 4.2 - Math.abs(y + 13) * 0.3, 1.8), '#ffb52e', { y0: y - 2, y1: y + 2, s: 0.5, line: 0.9 });
+      sparkle(c, 3, -18, 2.4 + Math.sin(t * 4) * 0.6);
+    });
+    // a fluffy ermine collar
+    form(c, P('M-10 -20Q-13 -17 -9.4 -15.6Q-8 -12.6 -4.6 -14.4Q-2 -11 1 -14Q4 -11 6 -14.4Q9.4 -12.6 10.4 -15.6Q14 -17 10.6 -20Z'), '#fff8ee', { y0: -20, y1: -12, s: 0.9, line: 1.1 });
+    for (const x of [-6, 0.6, 7]) fill(c, E(x, -16.4, 0.7, 1.4), ink);
+    // hair piled up like a beehive
+    const hive = P('M-11 -34C-14 -38 -11 -41 -8.4 -41C-9.4 -45 -5.6 -47.4 -3 -46.4C-1.6 -50 4 -50 5.4 -46.4C8.4 -47.4 11.6 -45 10.6 -41C13.4 -41 16 -38 13 -34Z');
+    form(c, hive, '#e8902a', { y0: -50, y1: -34, s: 1.8, line: 1.5 });
+    stroke(c, 'M-7.6 -41Q1 -38.4 9.8 -41M-2.4 -46Q1 -44.6 4.8 -46', alpha('#7a3a10', 0.7), 1.1);
+    const h = P('M1 -39.4C10 -39.4 15.6 -34 15.8 -27.6C15.8 -20.6 9.6 -16.4 1 -16.4C-7.6 -16.4 -13.8 -20.6 -13.8 -27.6C-13.6 -34 -8 -39.4 1 -39.4Z');
+    form(c, h, g, { y0: -39, y1: -16, s: 2.6, line: 1.6 });
+    fill(c, 'M-12.6 -31C-9 -40 -1 -40 1.4 -37.4C4 -40 11.6 -40 14.6 -31C11 -34.6 5 -35.6 1.4 -33C-2 -35.6 -9 -34.6 -12.6 -31Z', '#e8902a');
+    for (const s of [-1, 1]) { stroke(c, `M${1 + s * 9} -36Q${1 + s * 15} -45 ${1 + s * 19} -42.6`, ink, 1.6); form(c, E(1 + s * 19.4, -42, 2.5), '#ff6fb4', { y0: -45, y1: -40, s: 0.6, line: 0.9 }); }
+    eyes(c, 2, -27.4, { gap: 10, r: 4.7, look: cross ? 'grumpy' : 'sly', skin: g, iris: '#c0328a', ink });
+    for (const s of [-1, 1]) stroke(c, `M${2 + s * 10} -30l${s * 3} -1.8M${2 + s * 10.8} -27.8l${s * 3} -0.4`, ink, 1.1);
+    blush(c, 2, -21, 10, 2.3);
+    if (cross) mouth(c, 2.2, -20.8, 3.4, 'teeth', ink); else { fill(c, 'M-1 -20.4Q0.8 -22 2.2 -21Q3.6 -22 5.4 -20.4Q2.2 -17 -1 -20.4Z', '#e0306a'); stroke(c, 'M-1 -20.4Q2.2 -19 5.4 -20.4', ink, 0.8); }
+    crown2(c, 1, -46.6, 13, -0.05 + Math.sin(t * 2) * 0.03);
   },
   grandpuffer(c, p, cross) {
-    const g = '#ffc844';
-    c.save();
-    c.translate(0, -21);
-    c.rotate(p.roll);
-    const r = 21.6 + Math.sin(p.t * 3) * 0.8 + p.wind * 3;
-    spikes2(c, 0, 0, r, 17, 6.6 + p.wind * 3, '#f08e2c');
+    const g = '#ffc23c', ink = '#5a3410', r = 21.4 + Math.sin(p.t * 3) * 0.7 + p.wind * 3;
+    c.save(); c.translate(0, -21); c.rotate(p.roll);
+    // a ring of fat two-tone spikes
+    const n = 15;
+    for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2 + 0.1; if (!p.roll && a > 4.2 && a < 5.3) continue; at(c, Math.cos(a) * (r - 2), Math.sin(a) * (r - 2), a + Math.PI / 2, () => { const l = 9 + p.wind * 4; const q = P(`M-4.4 1Q-2 ${-l * 0.5} 0 ${-l}Q2 ${-l * 0.5} 4.4 1Z`); form(c, q, '#f07f2c', { y0: -l, y1: 1, s: 1, line: 1.2 }); clipTo(c, q, () => fill(c, `M-5 ${-l}H5V${-l * 0.58}H-5Z`, '#fff0c4')); stroke(c, q, ink, 1.2); }); }
     for (const s of [-1, 1])
-      at(c, s * (r - 0.5), 1, s * Math.sin(p.t * 8) * 0.35, () => {
-        form(c, P(`M0 -5C${s * 5} -11 ${s * 13} -9 ${s * 13} 0C${s * 13} 7 ${s * 6} 9 0 5Z`), '#ff9440', { y0: -10, y1: 8, s: 1.4, line: 1.2 });
-        stroke(c, `M${s * 2} 0H${s * 10}M${s * 2} -2L${s * 9} -5M${s * 2} 2L${s * 9} 4.4`, '#c4601c', 0.9);
-      });
-    form(c, E(0, 0, r), g, { y0: -r, y1: r, s: 5, line: 1.7 });
-    clipTo(c, E(0, 0, r - 0.6), () => {
-      fill(c, E(1, 17, r * 0.86, r * 0.56), '#fff4d2');
-      for (const [x, y, q] of [
-        [-13, -9, 3],
-        [-6, -15, 2.2],
-        [13, -11, 2.4],
-        [-17, -1, 1.9],
-        [17, -2, 1.5],
-        [4, -18, 1.6],
-      ])
-        fill(c, E(x, y, q, q * 0.85), '#ea9d2c');
+      at(c, s * (r - 1), 2, s * Math.sin(p.t * 8) * 0.35, () => { form(c, P(`M0 -5C${s * 5} -13 ${s * 14} -11 ${s * 13} -5Q${s * 16} -2 ${s * 13} 1.4Q${s * 14} 5.4 ${s * 9} 6.4C${s * 5} 8 ${s * 2} 6 0 4Z`), '#ff8636', { y0: -11, y1: 8, s: 1.5, line: 1.3 }); stroke(c, `M${s * 2} -1H${s * 11}M${s * 2} -3L${s * 10} -7M${s * 2} 1L${s * 9} 4`, '#b8541a', 1); });
+    const b = E(0, 0, r);
+    form(c, b, g, { y0: -r, y1: r, s: 5, line: 1.7 });
+    clipTo(c, E(0, 0, r - 0.7), () => {
+      fill(c, `M-30 9Q-15 3 0 5T30 9V30H-30Z`, '#fff2cf');
+      for (const [x, y, q] of [[-15, -8, 2.8], [-18, -1, 1.6], [16, -9, 2.4], [18, -2, 1.6], [-9, -15, 1.8]]) fill(c, E(x, y, q, q * 0.85), '#e8962a');
+      stroke(c, 'M-9 17.4Q0 20.6 10 17.4M-6 13.6Q-7.6 15 -6 16.6', 'rgba(200,140,70,.6)', 1);
     });
-    shine(c, -9, -14, 4.8, 2.2, 0.8);
-    eyes(c, 2, -3.6, { gap: 14, r: 5.6, look: cross ? 'grumpy' : 'cheeky', skin: g, iris: '#2b8f8a', ink: '#5a3410' });
-    blush(c, 2, 3.6, 14.6, 3);
-    // a very grand moustache
-    for (const s of [-1, 1]) form(c, P(`M2 3C${2 + s * 5} 0 ${2 + s * 11} 1 ${2 + s * 14} -2C${2 + s * 14} 6 ${2 + s * 6} 8 2 5.4Z`), '#ffffff', { y0: -1, y1: 7, s: 0.9, line: 0.9 });
-    form(c, E(2, 8.6, 4.6, 3.2 + p.wind), '#ff8a6a', { y0: 5, y1: 12, s: 1, line: 1.2 });
-    fill(c, E(2, 8.6, 2.3, 1.3 + p.wind * 0.8), '#7a2440');
-    if (!p.roll) crown2(c, 0, -r - 0.4, 16, Math.sin(p.t * 2) * 0.04);
+    shine(c, -11, -12, 4.4, 2, 0.8);
+    eyes(c, 2, -3.8, { gap: 13.4, r: 5.3, look: cross ? 'grumpy' : 'sly', skin: g, iris: '#1f8f94', ink });
+    // a gold monocle on a chain
+    if (!p.roll) stroke(c, 'M16.4 -1Q21 8 15 15', '#c98a1c', 1);
+    stroke(c, E(10.6, -3.8, 7.4, 7.8), ink, 3); stroke(c, E(10.6, -3.8, 7.4, 7.8), '#ffd84a', 1.7);
+    stroke(c, 'M6.6 -8.4Q8 -10 10 -10.4', 'rgba(255,255,255,.9)', 1.2);
+    blush(c, 2, 4.4, 15, 2.6);
+    form(c, E(2, 9.4, 4.4, 2.8 + p.wind), '#ff8a6a', { y0: 6, y1: 12, s: 0.9, line: 1.2 });
+    fill(c, E(2, 9.6, 2.2, 1.1 + p.wind * 0.8), '#7a2440');
+    for (const s of [-1, 1]) form(c, P(`M2 3.4C${2 + s * 4} 0.4 ${2 + s * 9} 3 ${2 + s * 13} 1C${2 + s * 15} -0.4 ${2 + s * 14} -3 ${2 + s * 12.4} -2.4C${2 + s * 15} -6.4 ${2 + s * 20} -2 ${2 + s * 17} 3C${2 + s * 14} 8 ${2 + s * 6} 9.4 2 6.4Z`), '#ffffff', { y0: -4, y1: 8, s: 1, line: 1.1 });
+    if (!p.roll) {
+      // a smart bow tie, and a top hat that puffs steam
+      for (const s of [-1, 1]) form(c, P(`M1 17.4L${1 + s * 9} 13.4Q${1 + s * 11} 17.4 ${1 + s * 9} 21.4Z`), '#3b6fd8', { y0: 13, y1: 21, s: 1, line: 1.2 });
+      form(c, E(1, 17.4, 2.2, 2.4), '#ffd84a', { y0: 15, y1: 20, s: 0.6, line: 1 });
+      for (const i of [0, 1, 2]) { const q = (p.t * 0.5 + i / 3) % 1; c.save(); c.globalAlpha *= (1 - q) * 0.8; fill(c, E(-3 + Math.sin(q * 6 + i) * 3, -r - 20 - q * 8, 2 + q * 3.4), '#ffffff'); c.restore(); }
+      at(c, -2, -r + 1.6, -0.1 + Math.sin(p.t * 2) * 0.03, () => {
+        const hat = P('M-10 -1C-10.6 -8 -12 -13 -12 -18Q0 -21.4 12 -18C12 -13 10.6 -8 10 -1Z');
+        form(c, hat, '#4a3a78', { y0: -20, y1: 0, s: 2.2, line: 1.6 });
+        clipTo(c, hat, () => fill(c, 'M-14 -7.4Q0 -4.4 14 -7.4V-1Q0 2 -14 -1Z', '#f0405a'));
+        stroke(c, hat, '#221640', 1.6);
+        form(c, P('M-17 -2.4C-16 -5 -12 -3 0 -1.4C12 -3 16 -5 17 -2.4C16.4 2.4 8 3.6 0 3.6C-8 3.6 -16.4 2.4 -17 -2.4Z'), '#4a3a78', { y0: -4, y1: 3, s: 1.1, line: 1.5 });
+        crown2(c, 0, -3.4, 8.6);
+      });
+    }
     c.restore();
   },
   cosmicjelly(c, p, cross) {

@@ -50,7 +50,7 @@ export const PassiveIcon = ({ id, size }: { id: PassiveId; size: number }) => <A
 export const PerkIcon = ({ id, size }: { id: PerkId; size: number }) => <Art id={`k:${id}`} size={size} r={31} draw={(c) => P.perkIcon(c, id)} />;
 export const CoinIcon = ({ size }: { size: number }) => <Art id="coin" size={size} r={21} draw={(c) => P.coin(c)} />;
 export const CreatureArt = ({ id, size, dark }: { id: CreatureId; size: number; dark?: boolean }) => (
-  <Art id={`c:${id}`} size={size} r={isBossId(id) ? 39 : 28} oy={isBossId(id) ? 27 : 21} dark={dark} draw={(c) => drawCreature(c, id, 0.2)} />
+  <Art id={`c:${id}`} size={size} r={isBossId(id) ? 42 : 28} oy={isBossId(id) ? 31 : 21} dark={dark} draw={(c) => drawCreature(c, id, 0.2)} />
 );
 export const WearableArt = ({ id, slot, size }: { id: HatId | OutfitId; slot: 'hat' | 'outfit'; size: number }) => <Art id={`w:${id}`} size={size} r={27} draw={(c) => wearableIcon(c, id, slot)} />;
 

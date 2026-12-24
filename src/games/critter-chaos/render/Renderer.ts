@@ -1298,7 +1298,7 @@ export class Renderer {
     for (let i = 0; i < sim.enemies.count; i++) {
       const e = sim.enemies.items[i];
       if (e.boss) {
-        const s = this.sprites.get(`face:${e.boss.id}`, { l: 30, r: 30, t: 56, b: 8 }, (c) => drawBoss(c, e.boss!.id, { t: 0, wind: 0, busy: false, roll: 0, angry: false }));
+        const s = this.sprites.get(`face:${e.boss.id}`, { l: 36, r: 36, t: 78, b: 12 }, (c) => drawBoss(c, e.boss!.id, { t: 0, wind: 0, busy: false, roll: 0, angry: false }));
         point(e.x, e.y, '#ff5a6a', null, 0);
         if (!sim.onScreen(e.x, e.y, -8)) {
           const dx = e.x - this.camX;
