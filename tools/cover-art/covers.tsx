@@ -13,6 +13,9 @@ import { DEFAULT_LOOK } from '../../src/games/my-happy-street/character/random';
 import type { Appearance, Expression, Outfit } from '../../src/games/my-happy-street/character/types';
 import { HouseArt, HouseDefs } from '../../src/games/my-happy-street/world/exterior';
 import { drawFood, drawToy } from '../../src/games/tiny-tails/render/itemArt';
+import { artOf, sceneSvg } from '../../src/games/sticker-shop-studio/art';
+import { dataUrl } from '../../src/games/sticker-shop-studio/art/kit';
+import { starterScene } from '../../src/games/sticker-shop-studio/data/starters';
 import { ToyCharacter, type Expression as ToyExpr } from '../../src/games/toybox-trouble/art/Characters';
 import { DieFace, EventIcon } from '../../src/games/toybox-trouble/art/Icons';
 import { basePose, type Expr } from '../../src/games/tiny-tails/render/kit';
@@ -54,6 +57,16 @@ const toyHero = (id: string, expression: ToyExpr = 'happy', hat: string | null =
   svgSprite(<ToyCharacter id={id} expression={expression} hat={hat} size={700} />, '0 0 700 798', 700, 798);
 
 const toyIcon = (node: Parameters<typeof svgSprite>[0]) => svgSprite(node, '0 0 300 300', 300, 300);
+
+/** A picture that is already a whole SVG file, such as the stickers of Sticker Shop Studio. */
+const picture = async (url: string) => {
+  const img = new Image();
+  img.src = url;
+  await img.decode();
+  const k = 960 / Math.max(img.width, img.height);
+  return sprite(k, (c) => c.drawImage(img, -img.width / 2, -img.height * 0.7));
+};
+const sticker = (id: string) => picture(artOf(id).url);
 
 const person = (look: Partial<Appearance>, outfit: Outfit, expression: Expression) =>
   svgSprite(<Character look={{ ...DEFAULT_LOOK, ...look }} outfit={outfit} expression={expression} anim="none" />, '-130 -390 260 400', 780, 1200);
@@ -351,5 +364,21 @@ export const COVERS: Record<string, Cover> = {
     star(ctx, 580, 325, 24, '#FFD93C', 0.2);
     star(ctx, 735, 480, 18, '#FFD93C', 0.2);
     title(ctx, 'Toybox', 'Trouble', accent, '#FFFFFF');
+  },
+  'sticker-shop-studio': async (ctx, accent) => {
+    rays(ctx, '#FFB3C7', '#FFF0D6', 'rgba(255,255,255,0.3)');
+    put(ctx, await picture(dataUrl(sceneSvg('candy', starterScene('candy'), 900))), 400, 640, 480, { line: 0 });
+    // Stickers have their own white edge, so they need no outline here.
+    const flat = { line: 0 };
+    put(ctx, await sticker('shake-rainbow'), 90, 400, 140, { ...flat, rot: -0.14 });
+    put(ctx, await sticker('dress-blue'), 712, 400, 150, { ...flat, rot: 0.12 });
+    put(ctx, await sticker('burger'), 92, 590, 150, { ...flat, rot: -0.1 });
+    put(ctx, await sticker('cupcake-pink'), 712, 592, 160, { ...flat, rot: 0.1 });
+    put(ctx, await sticker('panda-shake'), 232, 596, 240, { ...flat, rot: -0.06 });
+    put(ctx, await sticker('rabbit-cupcake'), 574, 596, 262, { ...flat, rot: 0.06 });
+    put(ctx, await sticker('cat-keeper'), 402, 598, 330, flat);
+    star(ctx, 255, 330, 22, '#FFD93C', -0.2);
+    star(ctx, 560, 330, 24, '#FFD93C', 0.2);
+    title(ctx, 'Sticker', 'Shop Studio', accent);
   },
 };

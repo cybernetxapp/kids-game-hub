@@ -12,8 +12,9 @@ for Android and iPhone, with player profiles, a parent area and a plug-in system
 > [My Happy Street](src/games/my-happy-street/README.md) (character creator, dress-up, dollhouse and
 > neighbourhood), [Deep Sea Catch](src/games/deep-sea-catch/README.md) (deep-sea fishing, upgrades
 > and a fish book) and [Lost Dragon Island](src/games/lost-dragon-island/README.md) (hatch and raise
-> dragons, restore an island, sail to new ones), and [Toybox Trouble](src/games/toybox-trouble/README.md)
-> (a ramps-and-slides family board game for 2–4 players or against the computer). To add more, see **[docs/ADDING-A-GAME.md](docs/ADDING-A-GAME.md)**.
+> dragons, restore an island, sail to new ones), [Toybox Trouble](src/games/toybox-trouble/README.md)
+> (a ramps-and-slides family board game for 2–4 players or against the computer), and
+> [Sticker Shop Studio](src/games/sticker-shop-studio/README.md) (decorate four little shops with stickers). To add more, see **[docs/ADDING-A-GAME.md](docs/ADDING-A-GAME.md)**.
 
 ## Quick start (computer)
 
