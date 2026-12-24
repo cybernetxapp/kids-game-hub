@@ -1,7 +1,7 @@
 import type { GameSDK } from '@game-sdk';
 import { BUILDINGS, type BuildingKind } from '../data/buildings';
 import { DECOR_BY_ID } from '../data/decorations';
-import { PERSONALITIES, SPECIES_BY_ID, type Personality, type Stage } from '../data/dragons';
+import { PERSONALITIES, SPECIES, SPECIES_BY_ID, type Personality, type Stage } from '../data/dragons';
 import { HABITAT_BY_TYPE, type HabitatType } from '../data/elements';
 import { ISLANDS, islandById, type IslandId, type SiteDef } from '../data/islands';
 import { QUEST_BY_ID } from '../data/quests';
@@ -130,12 +130,17 @@ export interface LdiSave {
   musicOn: boolean;
   /** Let the sun go down now and then. */
   evenings: boolean;
+  /** Seconds into the island's day, so an evening carries on where it was next time. */
+  dayTime: number;
   createdAt: number;
 }
 
 export const MAX_NESTS = 3;
 export const MAX_PHOTOS = 6;
+/** Room for this many dragons. A kind the child hasn't met yet may always hatch, even beyond it. */
 export const MAX_DRAGONS = 80;
+/** Eggs that can wait at the Hatchery before "Find an egg" asks for some to be hatched first. */
+export const MAX_WAITING_EGGS = 20;
 
 export function defaultIslandState(id: IslandId, now: number): IslandState {
   const def = islandById(id);
@@ -186,6 +191,7 @@ export function defaultSave(now = Date.now(), seed = 12345): LdiSave {
     soundOn: true,
     musicOn: true,
     evenings: true,
+    dayTime: 0,
     createdAt: now,
   };
 }
@@ -288,7 +294,7 @@ export function normalizeSave(raw: unknown, now = Date.now()): LdiSave {
   const ids = new Set<string>();
   if (Array.isArray(raw.dragons)) {
     save.dragons = [];
-    for (const d of raw.dragons.slice(0, MAX_DRAGONS)) {
+    for (const d of raw.dragons.slice(0, MAX_DRAGONS + SPECIES.length)) {
       if (!isObj(d)) continue;
       const id = str(d.id);
       const species = str(d.species);
@@ -330,7 +336,7 @@ export function normalizeSave(raw: unknown, now = Date.now()): LdiSave {
     }
   }
 
-  if (Array.isArray(raw.eggs)) save.eggs = raw.eggs.slice(0, 60).map(readEgg).filter((e): e is EggState => !!e);
+  if (Array.isArray(raw.eggs)) save.eggs = raw.eggs.slice(0, 200).map(readEgg).filter((e): e is EggState => !!e);
   if (Array.isArray(raw.nests)) {
     save.nests = [0, 1, 2].map((i) => {
       const n = (raw.nests as unknown[])[i];
@@ -339,6 +345,8 @@ export function normalizeSave(raw: unknown, now = Date.now()): LdiSave {
       return egg ? { egg, warmth: num(n.warmth, 0, 100) } : null;
     });
   }
+  // No dragon and no egg would leave nothing to do: the glowing egg is always there to start again.
+  if (!save.dragons.length && !save.eggs.length && !save.nests.some(Boolean)) save.nests[0] = { egg: { id: 'e1', species: 'emberwing', from: 'The Old Nest' }, warmth: 0 };
   if (Array.isArray(raw.species)) save.species = [...new Set(raw.species.filter((s): s is string => typeof s === 'string' && SPECIES_BY_ID.has(s)))];
   for (const d of save.dragons) if (!save.species.includes(d.species)) save.species.push(d.species);
   if (Array.isArray(raw.quests)) save.quests = [...new Set(raw.quests.filter((q): q is string => typeof q === 'string' && QUEST_BY_ID.has(q)))];
@@ -364,6 +372,7 @@ export function normalizeSave(raw: unknown, now = Date.now()): LdiSave {
   save.soundOn = raw.soundOn !== false;
   save.musicOn = raw.musicOn !== false;
   save.evenings = raw.evenings !== false;
+  save.dayTime = num(raw.dayTime, 0, 1e6);
   save.createdAt = num(raw.createdAt, 0, 1e15, now);
   return save;
 }
@@ -376,12 +385,19 @@ export function loadSave(sdk: GameSDK, now = Date.now()): LdiSave {
   }
 }
 
+/**
+ * Saves the game. If the device is too full, it tries again without the oldest photos: pictures
+ * can be taken again, dragons can't. Returns false only if nothing could be saved at all.
+ */
 export function writeSave(sdk: GameSDK, save: LdiSave): boolean {
   try {
-    return sdk.progress.save(save);
+    for (let keep = save.photos.length; keep >= 0; keep--) {
+      if (sdk.progress.save(keep === save.photos.length ? save : { ...save, photos: save.photos.slice(0, keep) })) return true;
+    }
   } catch {
-    return false;
+    /* storage blocked */
   }
+  return false;
 }
 
 export type { BuildingKind };

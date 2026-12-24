@@ -671,7 +671,7 @@
   white-space: nowrap;
 }
 .lost-dragon-island .ldi-dchip__note {
-  font-size: 0.72rem;
+  font-size: 0.78rem;
   color: var(--ink-soft);
 }
 .lost-dragon-island .ldi-fav {
@@ -1068,7 +1068,7 @@
   cursor: pointer;
 }
 .lost-dragon-island .ldi-eggbtn small {
-  font-size: 0.7rem;
+  font-size: 0.78rem;
   color: var(--ink-soft);
   text-align: center;
 }
@@ -1713,7 +1713,7 @@
   cursor: pointer;
 }
 .lost-dragon-island .ldi-decor__item small {
-  font-size: 0.68rem;
+  font-size: 0.78rem;
   font-weight: 700;
   text-align: center;
   line-height: 1.05;
@@ -1839,7 +1839,7 @@
     width: 60px;
     height: 60px;
     border-radius: 18px;
-    font-size: 0.7rem;
+    font-size: 0.78rem;
   }
   .lost-dragon-island .ldi-dock__btn svg {
     width: 24px;
@@ -2081,4 +2081,66 @@
   border-radius: 99px;
   background: #d9467e;
   color: #fff;
+}
+
+/* growth pops up beside the bar */
+.lost-dragon-island .ldi-grow {
+  position: relative;
+}
+.lost-dragon-island .ldi-grow__gain {
+  position: absolute;
+  right: 8px;
+  bottom: 4px;
+  color: #c2185b;
+  font-size: 1.3rem;
+  font-weight: 700;
+  text-shadow: 0 0 4px #fff, 0 0 4px #fff;
+  pointer-events: none;
+  animation: ldi-gain 1.4s ease-out forwards;
+}
+@keyframes ldi-gain {
+  0% {
+    transform: translateY(6px) scale(0.6);
+    opacity: 0;
+  }
+  20% {
+    transform: translateY(-4px) scale(1.15);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-26px) scale(1);
+    opacity: 0;
+  }
+}
+.lost-dragon-island[data-calm='true'] .ldi-grow__gain {
+  animation: none;
+}
+.lost-dragon-island .ldi-field.is-choosing {
+  outline: 4px solid #ffb300;
+  outline-offset: 2px;
+}
+
+/* collect everything */
+.lost-dragon-island .ldi-gather {
+  position: absolute;
+  left: calc(var(--pad-left) + 58px);
+  bottom: var(--pad-bottom);
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 6px 16px;
+  border: 3px solid #ffb300;
+  border-radius: 24px;
+  background: #fff3c4;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  box-shadow: 0 4px 0 #d4a95e;
+  cursor: pointer;
+}
+.lost-dragon-island .ldi-gather:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #d4a95e;
 }

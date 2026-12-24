@@ -129,8 +129,14 @@ export class Sound {
       silent.start();
       this.startAmbience();
     }
-    if (this.ctx.state === 'suspended' && !this.paused) void this.ctx.resume().catch(() => {});
+    this.wake();
     this.ensureMusic();
+  }
+
+  /** Runs the audio engine only while there is something to hear (also after a phone call, on iPhone). */
+  private wake() {
+    if (!this.ctx || this.paused || this.ctx.state === 'running' || this.ctx.state === 'closed' || (!this.soundOn && !this.musicOn)) return;
+    void this.ctx.resume().catch(() => {});
   }
 
   setEnabled(sound: boolean, music: boolean): void {
@@ -143,12 +149,19 @@ export class Sound {
       this.ambBus.gain.setTargetAtTime(sound ? 0.12 : 0, now, 0.3);
       this.musicBus.gain.setTargetAtTime(music ? this.musicLevel : 0, now, 0.3);
     }
+    if (!sound && !music) {
+      // everything is off: rest completely instead of quietly using battery
+      this.stopTimer();
+      void ctx?.suspend().catch(() => {});
+      return;
+    }
+    this.wake();
     this.ensureMusic();
   }
 
   setIsland(id: string): void {
     this.island = MUSIC[id] ? id : 'lost';
-    if (this.ambFilter && this.ctx) this.ambFilter.frequency.setTargetAtTime(id === 'frostmoon' ? 2400 : id === 'emberfall' ? 500 : 900, this.ctx.currentTime, 1);
+    if (this.ambFilter && this.ctx) this.ambFilter.frequency.setTargetAtTime(id === 'frostmoon' ? 2400 : id === 'skyhaven' ? 1500 : id === 'emberfall' ? 500 : 900, this.ctx.currentTime, 1);
   }
 
   setPaused(paused: boolean): void {
@@ -158,7 +171,7 @@ export class Sound {
       void this.ctx.suspend().catch(() => {});
       this.stopTimer();
     } else {
-      void this.ctx.resume().catch(() => {});
+      this.wake();
       this.ensureMusic();
     }
   }
@@ -196,6 +209,8 @@ export class Sound {
     src.start();
     this.ambSrc = src;
     this.ambFilter = f;
+    // the island may have been chosen before the first tap woke the sound up
+    this.setIsland(this.island);
   }
 
   private ensureMusic() {

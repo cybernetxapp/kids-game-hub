@@ -4,7 +4,7 @@ import { PERSONALITIES, RARITY, SPECIES, SPECIES_BY_ID, STAGE_NAMES, type Stage 
 import { ELEMENTS, HABITAT_BY_TYPE, elementOf, type ElementId } from '../data/elements';
 import { ISLANDS, islandById, type IslandDef, type IslandId } from '../data/islands';
 import { STORIES } from '../data/stories';
-import { FOOD_BY_ID, bagEntries } from '../data/resources';
+import { FOOD_BY_ID, bagEntries, resourceName } from '../data/resources';
 import * as L from '../engine/logic';
 import type { DecorState, LdiSave } from '../engine/state';
 import { mulberry32, shade } from '../render/color';
@@ -79,7 +79,7 @@ export function BookPanel({ save, onClose, onOpenDragon, focus }: { save: LdiSav
                 {L.buildingLevel(save, 'library') >= 2 && (
                   <p className="ldi-hint">
                     From the Library: {e.name} dragons {e.special}. They make {bagEntries(e.produces)
-                      .map(([k]) => k)
+                      .map(([k]) => resourceName(k).toLowerCase())
                       .join(' and ')}{' '}
                     for the island.
                   </p>

@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef } from 'react';
+import { createContext, memo, useContext, useEffect, useRef } from 'react';
 import { SPECIES_BY_ID, type Stage } from '../data/dragons';
 import { RESOURCE_IDS, resourceName, type Bag, type ResourceId } from '../data/resources';
 import { drawBuilding } from '../render/buildingArt';
@@ -18,38 +18,54 @@ import type { DecorArt } from '../data/decorations';
 
 type Draw = (ctx: CanvasRenderingContext2D, w: number, h: number, t: number) => void;
 
+/** True while the hub's pause menu is open: moving pictures hold still. */
+export const ArtPaused = createContext(false);
+
 export function ArtCanvas({ draw, width, height, animate = false, className, label }: { draw: Draw; width: number; height: number; animate?: boolean; className?: string; label?: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const drawRef = useRef(draw);
-  drawRef.current = draw;
-  useEffect(() => {
+  const start = useRef(performance.now());
+  const moving = animate && !useContext(ArtPaused);
+
+  const paint = useRef((now: number) => void now);
+  paint.current = (now) => {
     const c = ref.current;
     if (!c) return;
     const dpr = Math.min(2.5, window.devicePixelRatio || 1);
-    c.width = Math.round(width * dpr);
-    c.height = Math.round(height * dpr);
-    let ctx: CanvasRenderingContext2D | null = null;
-    try {
-      ctx = c.getContext('2d');
-    } catch {
-      ctx = null;
+    const w = Math.round(width * dpr);
+    const h = Math.round(height * dpr);
+    if (c.width !== w || c.height !== h) {
+      c.width = w;
+      c.height = h;
     }
-    if (!ctx) return;
+    try {
+      const ctx = c.getContext('2d');
+      if (!ctx) return;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+      draw(ctx, width, height, Math.max(0, (now - start.current) / 1000));
+    } catch {
+      /* drawing must never crash the interface */
+    }
+  };
+
+  // Still pictures repaint whenever they change (a dragon grew, a habitat was upgraded...).
+  useEffect(() => {
+    if (!moving) paint.current(performance.now());
+  });
+  useEffect(() => {
+    if (!moving) return;
     let raf = 0;
-    const start = performance.now();
+    let last = 0;
     const frame = (now: number) => {
-      ctx!.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx!.clearRect(0, 0, width, height);
-      try {
-        drawRef.current(ctx!, width, height, Math.max(0, (now - start) / 1000));
-      } catch {
-        /* drawing must never crash the interface */
-      }
-      if (animate) raf = requestAnimationFrame(frame);
+      raf = requestAnimationFrame(frame);
+      if (now - last < 10) return;
+      last = now;
+      paint.current(now);
     };
-    frame(start);
+    paint.current(performance.now());
+    raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
-  }, [width, height, animate]);
+  }, [moving]);
   return <canvas ref={ref} className={className} style={{ width, height }} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true} />;
 }
 

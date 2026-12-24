@@ -10,6 +10,8 @@ import { mix, mulberry32, rgba, shade } from './color';
  */
 
 export const TERRAIN_SCALE = 1.25;
+/** Extra room below the map, so cliffs, floating rock and waterfalls aren't sliced off flat. */
+export const TERRAIN_BELOW = 130;
 
 export interface TerrainInput {
   island: IslandDef;
@@ -46,7 +48,7 @@ export function buildTerrain(input: TerrainInput): { ground: HTMLCanvasElement |
   const { island, open, bloom } = input;
   const th = island.theme;
   const S = TERRAIN_SCALE;
-  const ground = makeCanvas(Math.round(WORLD_W * S), Math.round(WORLD_H * S));
+  const ground = makeCanvas(Math.round(WORLD_W * S), Math.round((WORLD_H + TERRAIN_BELOW) * S));
   const ctx = ground.getContext('2d') as C2D;
   ctx.scale(S, S);
   ctx.lineJoin = 'round';

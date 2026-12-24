@@ -1,6 +1,6 @@
 import type { DecorArt } from '../data/decorations';
 import { rgba, shade } from './color';
-import { bush, crystal, dk, ell, fillStroke, flag, flowers, leafy, lg, lineOf, rock, sparkleStar } from './shapes';
+import { bush, cloud, crystal, dk, ell, fillStroke, flag, flowers, leafy, lg, lineOf, rock, sparkleStar } from './shapes';
 
 /** Decorations, drawn standing on (0, 0) in world units, in the chosen colour. */
 
@@ -287,6 +287,56 @@ export function drawDecor(ctx: Ctx, art: DecorArt, color: string, t: number) {
       ctx.fillStyle = '#2A3A2A';
       ell(ctx, 15, -44, 1.5, 1.5);
       ctx.fill();
+      break;
+    }
+    case 'pinwheel': {
+      ctx.fillStyle = 'rgba(28,24,60,0.2)';
+      ell(ctx, 0, 1, 12, 4);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.roundRect(-2, -36, 4, 37, 2);
+      fillStroke(ctx, lg(ctx, -2, 0, 2, 0, '#FFFFFF', '#C9BBDC'), '#5A4A7A', 1.3);
+      ctx.translate(0, -38);
+      ctx.rotate(t * 2.2);
+      for (let i = 0; i < 5; i++) {
+        ctx.rotate((PI * 2) / 5);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(14, -2, 12, -17);
+        ctx.quadraticCurveTo(2, -14, 0, 0);
+        ctx.closePath();
+        const c = i % 2 ? shade(color, 0.45) : color;
+        fillStroke(ctx, c, lineOf(color), 1.4);
+      }
+      ell(ctx, 0, 0, 3.2, 3.2);
+      fillStroke(ctx, '#FFD54A', '#7A5A1E', 1.2);
+      break;
+    }
+    case 'cloudpuff': {
+      ctx.fillStyle = 'rgba(28,24,60,0.16)';
+      ell(ctx, 0, 1, 18, 5);
+      ctx.fill();
+      const y = -20 + Math.sin(t * 1.4) * 2.5;
+      cloud(ctx, 0, y, 18);
+      if (color !== '#FFFFFF') {
+        ctx.globalAlpha = 0.45;
+        ell(ctx, 0, y + 2, 17, 9);
+        ctx.fillStyle = color;
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+      ctx.strokeStyle = '#5A6A98';
+      ctx.lineWidth = 1.5;
+      for (const x of [-5, 5]) {
+        ctx.beginPath();
+        ctx.arc(x, y, 2.6, 0.15 * PI, 0.85 * PI);
+        ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(255,120,160,0.5)';
+      for (const x of [-9, 9]) {
+        ell(ctx, x, y + 4, 2.4, 1.6);
+        ctx.fill();
+      }
       break;
     }
   }

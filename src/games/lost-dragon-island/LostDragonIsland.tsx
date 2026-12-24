@@ -8,9 +8,9 @@ import { QUEST_BY_ID } from './data/quests';
 import { STORIES } from './data/stories';
 import { bagEntries, isFood, resourceName, type Bag, type FoodId, type ResourceId } from './data/resources';
 import * as L from './engine/logic';
-import { loadSave, writeSave, type DecorState, type DragonState, type LdiSave } from './engine/state';
+import { loadSave, normalizeSave, writeSave, type DecorState, type DragonState, type LdiSave } from './engine/state';
 import { World, type Hit } from './render/World';
-import { CostList } from './ui/art';
+import { ArtPaused, CostList } from './ui/art';
 import { DragonPanel, type DragonActions } from './ui/DragonPanel';
 import { HatchScene, HatcheryPanel, NameKeyboard } from './ui/Hatchery';
 import { Hud, type HudHandle } from './ui/Hud';
@@ -67,6 +67,10 @@ function failText(f: L.Fail, save: LdiSave): { text: string; bag?: Bag } {
       return { text: 'That habitat is full! Upgrade it or choose another one.' };
     case 'storage':
       return { text: `Your Storehouse is full (${L.storageCap(save)} each). Upgrade it to keep more!` };
+    case 'crowded':
+      return { text: 'Your islands are full of dragons! Try an element with a dragon you haven’t met yet.' };
+    case 'eggs':
+      return { text: 'So many eggs are waiting! Hatch some first.' };
     case 'space':
       return { text: 'There’s no room there. Try an open spot on the grass.' };
     case 'locked':
@@ -110,18 +114,38 @@ export function LostDragonIsland({ sdk }: GameProps) {
   const [hub, setHub] = useState(sdk.settings.get);
   const calm = hub.reducedMotion;
   const toastId = useRef(1);
+  const [paused, setPaused] = useState(() => sdk.lifecycle.isPaused());
+  const [ready, setReady] = useState(0);
+  const saveTimer = useRef(0);
+  const warnedFull = useRef(false);
 
   useEffect(() => sdk.settings.subscribe(setHub), [sdk]);
 
   // ---- saving ------------------------------------------------------------------------------
+  const flush = useCallback(() => {
+    window.clearTimeout(saveTimer.current);
+    saveTimer.current = 0;
+    const world = worldRef.current;
+    if (world) saveRef.current = { ...saveRef.current, dayTime: Math.round(world.clock) };
+    return writeSave(sdk, saveRef.current);
+  }, [sdk]);
+
+  /** Keeps a change. `soon` waits a moment before saving (for things that happen many times a second). */
   const commit = useCallback(
-    (next: LdiSave) => {
+    (next: LdiSave, soon = false) => {
       saveRef.current = next;
       setSave(next);
-      writeSave(sdk, next);
       worldRef.current?.setSave(next);
+      if (soon) {
+        if (!saveTimer.current) saveTimer.current = window.setTimeout(flush, 500);
+      } else if (!flush() && !warnedFull.current) {
+        warnedFull.current = true;
+        const id = toastId.current++;
+        setToasts((t) => [...t.slice(-2), { id, text: 'This device is full, so the game can’t be saved. Please ask a grown-up!', kind: 'warn' }]);
+        window.setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 9000);
+      }
     },
-    [sdk],
+    [flush],
   );
 
   const sfx = useCallback((name: Sfx) => soundRef.current?.play(name), []);
@@ -241,35 +265,42 @@ export function LostDragonIsland({ sdk }: GameProps) {
     };
     fit();
     world.setReducedMotion(sdk.settings.get().reducedMotion);
+    world.setEvenings(saveRef.current.evenings);
+    world.setClock(saveRef.current.dayTime);
     world.setSave(saveRef.current);
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(fit) : null;
     ro?.observe(root);
     window.addEventListener('resize', fit);
+    window.addEventListener('pagehide', flush);
     if (sdk.lifecycle.isPaused()) {
       world.setPaused(true);
       sound.setPaused(true);
     }
     const offPause = sdk.lifecycle.onPause(() => {
+      setPaused(true);
+      flush();
       world.setPaused(true);
       sound.setPaused(true);
     });
     const offResume = sdk.lifecycle.onResume(() => {
+      setPaused(false);
       world.setPaused(false);
       sound.setPaused(false);
     });
     if (!saveRef.current.stories.includes('intro')) setStories((s) => (s.includes('intro') ? s : ['intro', ...s]));
     return () => {
-      writeSave(sdk, saveRef.current);
+      flush();
       offPause();
       offResume();
       ro?.disconnect();
       window.removeEventListener('resize', fit);
+      window.removeEventListener('pagehide', flush);
       world.destroy();
       sound.dispose();
       soundRef.current = null;
       worldRef.current = null;
     };
-  }, [sdk]);
+  }, [sdk, flush]);
 
   useEffect(() => {
     soundRef.current?.setEnabled(hub.soundEnabled && save.soundOn, hub.musicEnabled && save.musicOn);
@@ -284,22 +315,41 @@ export function LostDragonIsland({ sdk }: GameProps) {
     if (a) worldRef.current?.setHudAnchors(a);
   });
 
-  // A gentle clock: production bubbles, crops and foraging finds.
+  // A gentle clock: production bubbles, crops, foraging finds and wishes.
+  const quiet = !!hatch || !!naming || !!sailing || mode !== 'normal' || stories.length > 0;
+  const quietRef = useRef(quiet);
+  quietRef.current = quiet;
+  const watching = panel?.type === 'site';
   useEffect(() => {
-    const id = window.setInterval(() => {
+    let before = Date.now();
+    const tick = () => {
       if (sdk.lifecycle.isPaused()) return;
       const t = Date.now();
-      setNow(t);
-      const s = saveRef.current;
-      const next = L.refreshWish(L.refreshForage(s, s.island, t), t);
-      if (next !== s) commit(next);
-      if (next.wish && !s.wish) {
+      let s = saveRef.current;
+      // the phone's clock was turned back: times in the "future" would stop everything until then
+      if (t < before - 5000) s = normalizeSave(s, t);
+      before = t;
+      // only panels that count something need to redraw every second
+      if (watching) setNow(t);
+      setReady(L.buildingLevel(s, 'storage') >= L.COLLECT_ALL_LEVEL ? L.readySites(s, s.island, t).length : 0);
+      let next = L.refreshForage(s, s.island, t);
+      // a wish never interrupts hatching, stories or decorating
+      if (!quietRef.current) next = L.refreshWish(next, t);
+      if (next === saveRef.current) return;
+      const fresh = !!next.wish && !s.wish;
+      commit(next);
+      if (fresh) {
         soundRef.current?.chirp(1.3, true);
         queueStory('tip-wish');
       }
-    }, 1000);
+    };
+    tick();
+    const id = window.setInterval(tick, 1000);
     return () => window.clearInterval(id);
-  }, [sdk, commit, queueStory]);
+  }, [sdk, commit, queueStory, watching]);
+
+  // Nothing to draw behind the full-screen hatching scene
+  useEffect(() => worldRef.current?.setCovered(!!hatch), [hatch]);
 
   // Quest arrow on the island
   useEffect(() => {
@@ -335,6 +385,18 @@ export function LostDragonIsland({ sdk }: GameProps) {
     resSound(r.added);
     handleEvents(r.events, r.save);
     return true;
+  };
+
+  const collectEverything = () => {
+    run(L.collectAll(saveRef.current, island, Date.now()), (r) => {
+      for (const x of r.from) {
+        const p = siteWorld(x.site);
+        worldRef.current?.collectFx(p.x, p.y, x.added);
+      }
+      setReady(0);
+      sfx('coins');
+      toast('Collected everything!', 'good', r.added);
+    });
   };
 
   const harvestAll = (siteId: string) => {
@@ -655,7 +717,7 @@ export function LostDragonIsland({ sdk }: GameProps) {
     const before = s.nests[nest]?.warmth ?? 0;
     const r = L.tendEgg(s, nest, points);
     if (!r.ok) return;
-    commit(r.save);
+    commit(r.save, r.step === L.hatchStep(before).step && r.warmth < 100);
     if (L.hatchStep(before).step !== r.step || r.warmth >= 100) sfx('crack');
     else if (Math.floor(before / 5) !== Math.floor(r.warmth / 5)) sfx('eggTap');
   };
@@ -709,12 +771,14 @@ export function LostDragonIsland({ sdk }: GameProps) {
     sfx('open');
   }
 
-  function wishGranted(id: string, friend?: string) {
+  function wishGranted(id: string, friend?: string, splash = false) {
     sfx('magic');
     const d = L.dragonById(saveRef.current, id);
     worldRef.current?.wishFx(id);
-    worldRef.current?.dragonReact(id, friend ? 'play' : 'dance');
-    if (friend) worldRef.current?.dragonReact(friend, 'play');
+    if (friend) {
+      worldRef.current?.dragonReact(id, 'happy');
+      worldRef.current?.visitFriend(friend, id);
+    } else if (!splash) worldRef.current?.dragonReact(id, 'dance');
     soundRef.current?.chirp(1.3, true);
     toast(`${d?.name ?? 'Your dragon'}’s wish came true!`, 'good', { gold: L.WISH_GOLD });
   }
@@ -908,6 +972,7 @@ export function LostDragonIsland({ sdk }: GameProps) {
         commit({ ...s, res });
       },
       world: () => worldRef.current?.debugInfo(),
+      dragon: (id: string) => worldRef.current?.dragonState(id),
       /** Apply any rule from engine/logic, e.g. __ldi.act((s, L, now) => L.upgradeSite(s, 'lost', 'castle', now)) */
       act(fn: (s: LdiSave, l: typeof L, now: number) => L.Result) {
         const r = fn(saveRef.current, L, Date.now());
@@ -944,7 +1009,7 @@ export function LostDragonIsland({ sdk }: GameProps) {
       <canvas ref={canvasRef} className="ldi-canvas" role="application" aria-label={`${islandById(island).name}. Drag to look around, pinch to zoom, tap places and dragons.`} />
       <div ref={probeRef} className="ldi-safe-probe" aria-hidden="true" />
 
-      {mode === 'normal' && <Hud ref={hudRef} save={save} onButton={onButton} onWish={openWish} onZoom={(d) => worldRef.current?.zoomBy(d > 0 ? 1.25 : 0.8)} />}
+      {mode === 'normal' && <Hud ref={hudRef} save={save} onButton={onButton} onWish={openWish} ready={ready} onCollectAll={collectEverything} onZoom={(d) => worldRef.current?.zoomBy(d > 0 ? 1.25 : 0.8)} />}
 
       {mode === 'decor' && (
         <DecorTray
@@ -976,6 +1041,7 @@ export function LostDragonIsland({ sdk }: GameProps) {
         </div>
       )}
 
+      <ArtPaused.Provider value={paused}>
       {panel?.type === 'site' && <SitePanel save={save} island={island} siteId={panel.id} now={now} actions={siteActions} onClose={closePanel} />}
       {panel?.type === 'dragon' && <DragonPanel save={save} id={panel.id} actions={dragonActions} onClose={closePanel} calm={calm} />}
       {panel?.type === 'hatchery' && (
@@ -1000,9 +1066,10 @@ export function LostDragonIsland({ sdk }: GameProps) {
           onClose={closePanel}
           onFeed={(id, food) => dragonActions.feed(id, food)}
           onGrant={(friend) => {
+            const splash = saveRef.current.wish?.kind === 'splash';
             run(L.grantWish(saveRef.current, Date.now()), (r) => {
               setPanel(null);
-              wishGranted(r.dragon, friend);
+              wishGranted(r.dragon, friend, splash);
             });
           }}
           onLater={() => {
@@ -1012,7 +1079,15 @@ export function LostDragonIsland({ sdk }: GameProps) {
           onNote={(i) => soundRef.current?.sing(i)}
           onTap={(kind) => {
             sfx(kind === 'splash' ? 'food' : 'happy');
-            if (saveRef.current.wish) worldRef.current?.dragonReact(saveRef.current.wish.dragon, kind === 'splash' ? 'jump' : 'pet');
+            const who = saveRef.current.wish?.dragon;
+            if (!who) return;
+            if (kind === 'cuddle') {
+              worldRef.current?.dragonReact(who, 'pet');
+              return;
+            }
+            // the first splash sends the dragon off to the pool, and we watch it go
+            const pool = worldRef.current?.visitPool(who);
+            if (pool) worldRef.current?.keepVisible(pool, panelInset(false));
           }}
         />
       )}
@@ -1045,6 +1120,7 @@ export function LostDragonIsland({ sdk }: GameProps) {
           hatched={hatch.hatched}
           isNew={hatch.isNew}
           onTend={(p) => tendEgg(hatch.nest, p)}
+          onRest={flush}
           onNote={(i) => soundRef.current?.sing(i)}
           onHatch={() => doHatch(hatch.nest)}
           onDone={() => hatch.hatched && setNaming({ id: hatch.hatched.id, title: 'Name your dragon' })}
@@ -1056,6 +1132,7 @@ export function LostDragonIsland({ sdk }: GameProps) {
       )}
       {naming && namingDragon && <NameKeyboard title={naming.title} initial={namingDragon.name} ideas={SPECIES_BY_ID.get(namingDragon.species)!.names} onDone={finishNaming} />}
 
+      </ArtPaused.Provider>
       {sailing && (
         <div className="ldi-sail" aria-live="polite">
           <div className="ldi-sail__boat">

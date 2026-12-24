@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { PERSONALITIES, RARITY, SPECIES_BY_ID, STAGE_NAMES, growthNeeded, type Stage } from '../data/dragons';
 import { HABITAT_CAPACITY } from '../data/buildings';
 import { HABITAT_BY_TYPE, elementOf } from '../data/elements';
@@ -83,6 +83,17 @@ export function DragonPanel({ save, id, actions, onClose, calm }: { save: LdiSav
   const [moving, setMoving] = useState(false);
   const [flash, setFlash] = useState(false);
   const start = useRef(performance.now());
+  // "+16" floats up beside the growth bar, so children see what each treat and cuddle did
+  const [gain, setGain] = useState<{ n: number; key: number } | null>(null);
+  const seen = useRef({ id, stage: d?.stage ?? 0, xp: d?.xp ?? 0 });
+  const xp = d?.xp ?? 0;
+  const stage = d?.stage ?? 0;
+  useEffect(() => {
+    const was = seen.current;
+    seen.current = { id, stage, xp };
+    if (was.id === id && was.stage === stage && xp > was.xp) setGain((g) => ({ n: Math.round(xp - was.xp), key: (g?.key ?? 0) + 1 }));
+    else if (was.id !== id || was.stage !== stage) setGain(null);
+  }, [id, stage, xp]);
   if (!d) return null;
   const sp = SPECIES_BY_ID.get(d.species)!;
   const el = elementOf(sp.element);
@@ -175,7 +186,16 @@ export function DragonPanel({ save, id, actions, onClose, calm }: { save: LdiSav
           <strong>{STAGE_NAMES[d.stage]} dragon</strong>
           {d.stage < 2 ? <small>Next: {STAGE_NAMES[d.stage + 1]}</small> : <small>All grown up!</small>}
         </div>
-        {d.stage < 2 && <Bar value={d.xp} max={need} color="#FF8FB1" label="Growing up" />}
+        {d.stage < 2 && (
+          <div className="ldi-grow">
+            <Bar value={d.xp} max={need} color="#FF8FB1" label="Growing up" />
+            {gain && (
+              <span key={gain.key} className="ldi-grow__gain" aria-live="polite">
+                +{gain.n}
+              </span>
+            )}
+          </div>
+        )}
         {d.stage < 2 && <p className="ldi-hint">Feed and play to help {d.name} grow. Favourite foods count double!</p>}
       </div>
       <p className="ldi-hint">{PERSONALITIES[d.personality].text}</p>
@@ -244,11 +264,9 @@ export function DragonPanel({ save, id, actions, onClose, calm }: { save: LdiSav
           <Btn kind="soft" icon="move" small onClick={() => setMoving((m) => !m)}>
             Move home
           </Btn>
-          {(d.home ? true : true) && (
-            <Btn kind="soft" icon="eye" small onClick={() => actions.visit(id)}>
-              Visit
-            </Btn>
-          )}
+          <Btn kind="soft" icon="eye" small onClick={() => actions.visit(id)}>
+            Visit
+          </Btn>
         </div>
         {moving && (
           <div className="ldi-pick">

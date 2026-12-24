@@ -2,7 +2,8 @@ import { BUILDINGS, HABITAT_COSTS } from './buildings';
 import { DECORATIONS } from './decorations';
 import { RARITIES, SPECIES } from './dragons';
 import { ELEMENTS, HABITATS } from './elements';
-import { ISLANDS } from './islands';
+import { ISLANDS, WORLD_H } from './islands';
+import { TERRAIN_BELOW } from '../render/terrain';
 import { QUESTS } from './quests';
 import { FOODS, RESOURCE_IDS } from './resources';
 import { STORIES } from './stories';
@@ -45,6 +46,18 @@ describe('Lost Dragon Island data', () => {
         if (s.kind === 'obstacle') {
           if (s.style === 'rainbow') expect(s.span, s.id).toBeDefined();
         } else if (s.kind !== 'building' || s.building !== 'harbour') expect(onLand, `${island.id}/${s.id}`).toBe(true);
+      }
+    }
+  });
+
+  it('leaves room below every island for its cliffs or floating rock', () => {
+    for (const island of ISLANDS) {
+      for (const r of island.regions) {
+        const size = Math.max(...r.circles.map((c) => c[2]));
+        for (const [, y, rad] of r.circles) {
+          const under = island.theme.floating ? 8 + (46 + size * 0.62) * (rad / size) : 34 + 18;
+          expect(y + rad * 0.92 + under, `${island.id}/${r.name}`).toBeLessThan(WORLD_H + TERRAIN_BELOW);
+        }
       }
     }
   });

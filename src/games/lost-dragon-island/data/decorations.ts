@@ -27,7 +27,9 @@ export type DecorArt =
   | 'pond'
   | 'rock'
   | 'well'
-  | 'topiary';
+  | 'topiary'
+  | 'pinwheel'
+  | 'cloudpuff';
 
 export interface DecorDef {
   id: string;
@@ -37,7 +39,7 @@ export interface DecorDef {
   /** Colour choices; the first is the default. */
   colors: string[];
   /** Unlocked by default, or by a quest reward / castle level. */
-  unlock: 'start' | 'castle1' | 'castle2' | 'castle3' | 'quest' | 'emberfall' | 'frostmoon';
+  unlock: 'start' | 'castle1' | 'castle2' | 'castle3' | 'quest' | 'emberfall' | 'frostmoon' | 'skyhaven';
   size: number;
 }
 
@@ -64,6 +66,8 @@ export const DECORATIONS: readonly DecorDef[] = [
   { id: 'palm', name: 'Ember Palm', art: 'palm', cost: { gold: 30, embers: 5 }, colors: ['#4FA84A', '#E8A33A', '#E8463A'], unlock: 'emberfall', size: 52 },
   { id: 'pine', name: 'Snowy Pine', art: 'pine', cost: { gold: 30, frost: 5 }, colors: ['#3E8E5A', '#2F6F6A', '#5AA88F'], unlock: 'frostmoon', size: 52 },
   { id: 'snowman', name: 'Snow Dragon', art: 'snowman', cost: { gold: 25, frost: 5 }, colors: ['#FF7A3D', '#3FA9F5', '#E8463A'], unlock: 'frostmoon', size: 36 },
+  { id: 'pinwheel', name: 'Wind Spinner', art: 'pinwheel', cost: { gold: 30, wind: 5 }, colors: ['#FF8FD0', '#5CC4F0', '#FFC83D', '#8C6BFF'], unlock: 'skyhaven', size: 40 },
+  { id: 'cloudpuff', name: 'Sleepy Cloud', art: 'cloudpuff', cost: { gold: 25, wind: 5 }, colors: ['#FFFFFF', '#FFD6EC', '#D6E8FF'], unlock: 'skyhaven', size: 38 },
 ];
 
 export const DECOR_BY_ID = new Map(DECORATIONS.map((d) => [d.id, d]));

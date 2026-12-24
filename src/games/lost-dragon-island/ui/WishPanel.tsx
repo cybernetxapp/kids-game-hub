@@ -135,8 +135,7 @@ export function WishPanel({
           <>
             <p className="ldi-box__text">Who should come over to play?</p>
             <div className="ldi-helpers__list">
-              {save.dragons
-                .filter((x) => x.id !== d.id)
+              {L.friendsFor(save, d.id)
                 .slice(0, 12)
                 .map((x) => (
                   <DragonChip key={x.id} d={x} size={56} onClick={() => onGrant(x.id)} />

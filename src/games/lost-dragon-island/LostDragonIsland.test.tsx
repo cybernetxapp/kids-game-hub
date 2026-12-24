@@ -8,6 +8,9 @@ import { defaultSave, type LdiSave } from './engine/state';
 import { SitePanel, type SiteActions } from './ui/SitePanel';
 import { HOP_TIME, flightHeight, hop } from './render/dragonArt';
 import { DAY_LENGTH, eveningAmount } from './render/evening';
+import { World } from './render/World';
+import { DragonPic } from './ui/art';
+import { Sound } from './audio/Sound';
 
 const folderName = import.meta.url.split('?')[0].split('/').slice(-2, -1)[0];
 
@@ -283,6 +286,129 @@ describe('Lost Dragon Island', () => {
       expect(Math.abs(e - prev)).toBeLessThan(0.05);
       prev = e;
     }
+  });
+
+  it('repaints a still picture when its dragon grows', () => {
+    const view = render(<DragonPic species="emberwing" stage={0} size={60} />);
+    const ctx = HTMLCanvasElement.prototype.getContext as unknown as ReturnType<typeof vi.fn>;
+    const before = ctx.mock.calls.length;
+    view.rerender(<DragonPic species="emberwing" stage={0} size={60} />);
+    expect(ctx.mock.calls.length).toBe(before); // nothing changed: nothing to paint
+    view.rerender(<DragonPic species="emberwing" stage={2} size={60} />);
+    expect(ctx.mock.calls.length).toBeGreaterThan(before);
+  });
+
+  it('carries on the evening from last time, and saves it when the phone goes to sleep', () => {
+    const { mock, saved, view } = setup({ save: { ...started(), dayTime: 380 } });
+    act(() => mock.pause());
+    expect(saved().dayTime).toBeGreaterThanOrEqual(380);
+    view.unmount();
+    expect(saved().dayTime).toBeLessThan(400);
+  });
+
+  it('shows how much a cuddle helped, and offers to collect everything with a big Storehouse', () => {
+    vi.useFakeTimers();
+    const s = started((x) => {
+      const n = hatched(x);
+      const built = (['plotA', 'plotB', 'plotC'] as const).reduce<LdiSave>((g, id) => ({ ...g, islands: { ...g.islands, lost: { ...g.islands.lost, sites: { ...g.islands.lost.sites, [id]: { level: 1, habitat: 'fire' as const, bank: { gold: 30 }, since: Date.now() - 3e5 } } } } }), n);
+      return { ...built, islands: { ...built.islands, lost: { ...built.islands.lost, sites: { ...built.islands.lost.sites, storage: { level: 2 } } } }, dragons: ['plotA', 'plotB', 'plotC'].map((site, i) => ({ ...n.dragons[0], id: `d${i + 50}`, home: { island: 'lost' as const, site } })) };
+    });
+    const { saved } = setup({ save: s });
+    act(() => void vi.advanceTimersByTime(1100));
+    const gold = saved().res.gold;
+    fireEvent.click(screen.getByRole('button', { name: /Collect everything\. 3 places/ }));
+    expect(saved().res.gold).toBeGreaterThanOrEqual(gold + 60);
+    expect(screen.queryByRole('button', { name: /Collect everything/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Dragons' }));
+    fireEvent.click(screen.getByRole('tab', { name: /My dragons/ }));
+    fireEvent.click(screen.getAllByRole('button', { name: /Emberwing/ })[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Pet' }));
+    expect(screen.getByText('+4')).toBeInTheDocument();
+  });
+
+  it('tells the child when the device is too full to save', () => {
+    const mock = createMockSdk({ gameId: 'lost-dragon-island', player: { nickname: 'Robin', id: 'p1' } });
+    mock.sdk.progress.save(started((x) => hatched(x)));
+    const sdk = { ...mock.sdk, progress: { ...mock.sdk.progress, save: () => false } };
+    render(<LostDragonIsland sdk={sdk} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Evenings' }));
+    expect(screen.getByText(/can’t be saved/)).toBeInTheDocument();
+  });
+
+  it('sends friends over to play and dragons to the pool, and brings them home again', () => {
+    let s = started((x) => hatched(x, 1));
+    const at = (site: string) => ({ island: 'lost' as const, site });
+    const sites = s.islands.lost.sites;
+    s = { ...s, islands: { ...s.islands, lost: { ...s.islands.lost, sites: { ...sites, plotA: { level: 1, habitat: 'fire', since: 0 }, plotB: { level: 1, habitat: 'water', since: 0 } } } }, dragons: [{ ...s.dragons[0], id: 'a', home: at('plotA') }, { ...s.dragons[0], id: 'b', species: 'bubblefin', home: at('plotB') }] };
+    const w = new World(document.createElement('canvas'), { onTap() {}, onDecorDrop() {} });
+    w.setPaused(true);
+    w.setSave(s);
+    const step = (sec: number) => {
+      for (let i = 0; i < sec * 30; i++) (w as unknown as { update(dt: number): void }).update(1 / 30);
+    };
+    const gap = (id: string, site: string) => {
+      const d = w.dragonState(id)!;
+      const p = w.siteXY(site)!;
+      return Math.hypot(d.x - p.x, d.y - p.y);
+    };
+    step(1);
+    expect(w.visitFriend('b', 'a')).toBe(true);
+    step(5);
+    expect(gap('b', 'plotA')).toBeLessThan(90);
+    expect(w.dragonState('b')).toMatchObject({ mode: 'play', buddy: 'a' });
+    step(20);
+    expect(gap('b', 'plotB')).toBeLessThan(130);
+    expect(w.visitPool('a')).toEqual({ x: w.siteXY('plotB')!.x, y: w.siteXY('plotB')!.y });
+    step(4);
+    expect(gap('a', 'plotB')).toBeLessThan(90);
+    step(20);
+    expect(gap('a', 'plotA')).toBeLessThan(130);
+    // nobody pops up or down, even when told to fly again in mid-air
+    let last = w.dragonState('a')!.z;
+    for (let i = 0; i < 300; i++) {
+      if (i % 40 === 0) w.dragonReact('a', i % 80 ? 'jump' : 'fly');
+      step(1 / 30);
+      const z = w.dragonState('a')!.z;
+      expect(Math.abs(z - last)).toBeLessThan(18);
+      last = z;
+    }
+    w.destroy();
+  });
+
+  it('lets the sound engine rest when everything is off or paused', () => {
+    const node = () => new Proxy({}, { get: (_, k) => (k === 'connect' ? (n: unknown) => n : k === 'then' ? undefined : k === 'getChannelData' ? () => [] : ['gain', 'frequency', 'delayTime', 'threshold', 'ratio'].includes(String(k)) ? { value: 0, setTargetAtTime() {}, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} } : () => {}), set: () => true });
+    const calls: string[] = [];
+    class Ctx {
+      state = 'interrupted';
+      currentTime = 0;
+      sampleRate = 100;
+      destination = {};
+      createGain = node;
+      createDynamicsCompressor = node;
+      createDelay = node;
+      createBiquadFilter = node;
+      createBuffer = node;
+      createBufferSource = node;
+      createOscillator = node;
+      resume = async () => void (calls.push('resume'), (this.state = 'running'));
+      suspend = async () => void (calls.push('suspend'), (this.state = 'suspended'));
+      close = async () => {};
+    }
+    vi.stubGlobal('AudioContext', Ctx);
+    const s = new Sound();
+    s.setEnabled(true, true);
+    s.unlock();
+    expect(calls).toEqual(['resume']); // also wakes from an iPhone's "interrupted" state
+    s.setEnabled(false, false);
+    expect(calls).toEqual(['resume', 'suspend']);
+    s.unlock();
+    s.setPaused(true);
+    s.setPaused(false);
+    expect(calls.filter((c) => c === 'resume')).toHaveLength(1);
+    s.setEnabled(true, false);
+    expect(calls.at(-1)).toBe('resume');
+    s.dispose();
   });
 
   it('jumps and flies smoothly: no sudden pops in height or squash', () => {

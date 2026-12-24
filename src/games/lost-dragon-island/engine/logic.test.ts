@@ -2,7 +2,9 @@ import { HABITAT_CAPACITY } from '../data/buildings';
 import { SPECIES_BY_ID, growthNeeded } from '../data/dragons';
 import type { HabitatType } from '../data/elements';
 import * as L from './logic';
-import { defaultSave, normalizeSave, type LdiSave } from './state';
+import { MAX_DRAGONS, MAX_WAITING_EGGS, defaultSave, normalizeSave, writeSave, type LdiSave } from './state';
+import { BUILDINGS, STORAGE_CAPS } from '../data/buildings';
+import { ISLANDS } from '../data/islands';
 
 const T0 = 1_000_000;
 
@@ -358,6 +360,9 @@ describe('dragon wishes', () => {
     expect(L.possibleWishes({ ...s, res: { ...s.res, sunfruit: 1 } }, s.dragons[0])).toContainEqual({ dragon: s.dragons[0].id, kind: 'snack', food: 'sunfruit' });
     const pair = addDragon(s, 'bubblefin');
     expect(kinds(pair)).toContain('friend');
+    // a friend who lives on another island can't pop over
+    const away = { ...pair, dragons: pair.dragons.map((d, i) => (i ? { ...d, home: { island: 'emberfall' as const, site: 'ePlotA' } } : d)) };
+    expect(kinds(away)).not.toContain('friend');
     const pool = must(L.buildHabitat(must(L.upgradeSite(rich(pair), 'lost', 'hatchery', T0)).save, 'lost', 'plotA', 'water', T0)).save;
     expect(kinds(pool)).toContain('splash');
   });
@@ -385,6 +390,94 @@ describe('dragon wishes', () => {
     expect(must(L.feedDragon(s, id, 'sunfruit', T0))).toMatchObject({ wish: true, save: { wish: null } });
     const later = L.skipWish(s, T0);
     expect(later).toMatchObject({ wish: null, res: s.res, dragons: s.dragons });
+  });
+});
+
+describe('a very full game', () => {
+  const crowd = (n: number): LdiSave => {
+    const s = withFirstDragon();
+    return { ...s, dragons: Array.from({ length: n }, (_, i) => ({ ...s.dragons[0], id: `d${i + 100}` })), nextId: 9000 };
+  };
+  const egg = (s: LdiSave, species: string): LdiSave => ({ ...s, nests: [{ egg: { id: 'e8000', species, from: 'test' }, warmth: 100 }, null, null] });
+
+  it('always lets a new kind of dragon hatch, so the collection can be finished', () => {
+    const s = crowd(MAX_DRAGONS);
+    expect(L.hatch(egg(s, 'emberwing'), 0, T0)).toMatchObject({ ok: false, reason: 'crowded' });
+    const r = must(L.hatch(egg(s, 'skycrown'), 0, T0));
+    expect(r.save.dragons).toHaveLength(MAX_DRAGONS + 1);
+    // ...and it's still there after closing the game
+    expect(normalizeSave(JSON.parse(JSON.stringify(r.save)), T0).dragons).toHaveLength(MAX_DRAGONS + 1);
+  });
+
+  it('stops selling eggs that could never hatch, but not ones that can', () => {
+    let s = rich(crowd(MAX_DRAGONS));
+    s = { ...must(L.upgradeSite(s, 'lost', 'hatchery', T0)).save };
+    s = { ...s, res: { ...s.res, dragonberry: 100 }, species: ['emberwing', 'flamecrest'] };
+    expect(L.findEgg(s, 'fire')).toMatchObject({ ok: false, reason: 'crowded' });
+    expect(L.findEgg(s, 'earth').ok).toBe(true);
+  });
+
+  it('never loses waiting eggs, and asks for some to be hatched before finding more', () => {
+    let s = must(L.upgradeSite(rich(withFirstDragon()), 'lost', 'hatchery', T0)).save;
+    s = { ...s, res: { ...s.res, dragonberry: 100 }, eggs: Array.from({ length: 70 }, (_, i) => ({ id: `e${i + 500}`, species: 'mossback', from: 'test' })) };
+    expect(normalizeSave(JSON.parse(JSON.stringify(s)), T0).eggs).toHaveLength(70);
+    expect(L.findEgg(s, 'earth')).toMatchObject({ ok: false, reason: 'eggs' });
+    expect(L.findEgg({ ...s, eggs: s.eggs.slice(0, MAX_WAITING_EGGS - 1) }, 'earth').ok).toBe(true);
+  });
+
+  it('gives back the glowing egg if a damaged save has no dragons and no eggs', () => {
+    const s = normalizeSave({ version: 1, dragons: [{ id: 'd1', species: 'nonsense' }], nests: [null, null, null], eggs: [] }, T0);
+    expect(s.nests[0]?.egg.species).toBe('emberwing');
+    // but never hands out a second one
+    expect(normalizeSave(JSON.parse(JSON.stringify(withFirstDragon())), T0).nests[0]).toBeNull();
+  });
+
+  it('gives up old photos before it gives up dragons when the device is full', () => {
+    const s = { ...withFirstDragon(), photos: ['data:image/a', 'data:image/b', 'data:image/c'] };
+    const kept: LdiSave[] = [];
+    const sdk = (fits: number) => ({ progress: { save: (d: LdiSave) => d.photos.length <= fits && !!kept.push(d) } }) as never;
+    expect(writeSave(sdk(1), s)).toBe(true);
+    expect(kept[0]).toMatchObject({ photos: ['data:image/a'], dragons: s.dragons });
+    expect(writeSave(sdk(-1), s)).toBe(false);
+  });
+});
+
+describe('the storehouse', () => {
+  it('can always hold enough to upgrade itself, whatever level it is', () => {
+    BUILDINGS.storage.levels.forEach((l, i) => expect(Math.max(l.cost.wood ?? 0, l.cost.stone ?? 0, l.cost.crystals ?? 0)).toBeLessThanOrEqual(STORAGE_CAPS[i]));
+    const biggest = Math.max(...ISLANDS.flatMap((i) => i.sites).flatMap((s) => (s.kind === 'building' ? (s.levels ?? BUILDINGS[s.building].levels) : [])).flatMap((l) => Object.entries(l.cost).filter(([k]) => k !== 'gold').map(([, v]) => v as number)));
+    expect(biggest).toBeLessThanOrEqual(STORAGE_CAPS[STORAGE_CAPS.length - 1]);
+  });
+
+  it('says when something costs more than it can hold', () => {
+    const s = withFirstDragon();
+    expect(L.overStorage(s, { wood: STORAGE_CAPS[0] + 10 })).toBe(true);
+    expect(L.overStorage(s, { wood: STORAGE_CAPS[0], gold: 99999 })).toBe(false);
+  });
+
+  it('collects a whole island in one tap from level 2, exactly as much as tapping each place', () => {
+    let s = rich(withFirstDragon());
+    s = must(L.upgradeSite(s, 'lost', 'hatchery', T0)).save;
+    s = must(L.buildHabitat(s, 'lost', 'plotA', 'fire', T0)).save;
+    s = must(L.buildHabitat(addDragon(s, 'pebblehorn'), 'lost', 'plotB', 'earth', T0)).save;
+    s = { ...s, res: { ...s.res, wood: 10, stone: 10 } };
+    const later = T0 + 120_000;
+    expect(L.collectAll(s, 'lost', later)).toMatchObject({ ok: false, reason: 'needs', kind: 'storage' });
+    s = { ...s, islands: { ...s.islands, lost: { ...s.islands.lost, sites: { ...s.islands.lost.sites, storage: { level: 2 } } } } };
+    expect(L.readySites(s, 'lost', later).sort()).toEqual(['plotA', 'plotB']);
+    expect(L.readySites(s, 'lost', T0)).toEqual([]);
+    const all = must(L.collectAll(s, 'lost', later));
+    const each = must(L.collect(must(L.collect(s, 'lost', 'plotA', later)).save, 'lost', 'plotB', later)).save;
+    expect(all.save.res).toEqual(each.res);
+    expect(all.from.map((x) => x.site).sort()).toEqual(['plotA', 'plotB']);
+    expect(L.collectAll(all.save, 'lost', later)).toMatchObject({ ok: false, reason: 'notReady' });
+  });
+});
+
+describe('crops', () => {
+  it('only grow on farms', () => {
+    const s = must(L.buildHabitat(rich(withFirstDragon()), 'lost', 'plotA', 'fire', T0)).save;
+    expect(L.plant(s, 'lost', 'plotA', 0, 'dragonberry', T0)).toMatchObject({ ok: false, reason: 'invalid' });
   });
 });
 

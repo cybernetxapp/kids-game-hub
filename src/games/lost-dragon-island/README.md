@@ -23,6 +23,7 @@ Dragons can never be lost. Everything is drawn in code (canvas), so it works ful
 | Wishes | Every few minutes a dragon on this island thinks of something it would love: a snack, a splash, a friend, a song or a cuddle. It waits as long as it takes and can be ignored. Granting it gives growth and a little gold. Only things that can be done right now are ever asked for (`possibleWishes`). |
 | Evenings | After about six minutes of play the sun sets for three: lanterns, fireflies, sleepy dragons, and night dragons waking up. Only for looks; Settings can turn it off. |
 | Habitats | Built on plots, one per element family (Mystic holds Light, Shadow and Ancient). Capacity 2/3/4 by level. Homeless dragons relax in the meadow and move in automatically when a matching habitat is built. |
+| Collecting | Tap a bubble. From Storehouse level 2, **Collect all** gathers the whole island at once when three or more places are ready. |
 | Production | Dragons in habitats (and the windmill, forge and mine) fill up over a few minutes, capped, so being away never wastes or punishes anything. Tap the bubble to collect. |
 | Restoring | Buildings start as ruins (level 0). Each level costs resources, sometimes needs another building's level or a dragon of a certain element, and visibly changes the building. Restoration plays a helper-dragon animation and the land around it turns greener. |
 | Land | Each island has regions hidden in fog. Obstacles (rubble, vines, broken bridge, boulder, lava river, ice wall, snowdrift) open the next region; most need a dragon of a particular element. |
@@ -91,7 +92,16 @@ wishes and helpers rather than prices, because higher prices only add more bubbl
 Saved through `sdk.progress` (per child), straight after every change: island restoration, regions,
 buildings and levels, habitat positions, decorations, dragons (names, growth, homes, favourites),
 eggs and nest warmth, resources, crops, quests, unlocked islands, photos, story/tip flags and
-in-game sound settings. `normalizeSave` repairs anything missing or malformed instead of crashing.
+in-game sound settings, and the time of day (so evenings carry on next time). Egg care is written
+half a second later and whenever the finger lifts, the game pauses or the page closes. If the device
+is full, `writeSave` gives up old photos before anything else, then tells the child. `normalizeSave` repairs anything missing or malformed instead of crashing.
+
+## Limits worth knowing
+
+- 80 dragons, but a kind the child hasn't met yet may always hatch, so the collection can be finished.
+- 20 waiting eggs before "Find an egg" asks for some to be hatched.
+- `render/World.ts` stamps places and dragons from pictures repainted 20 to 30 times a second as soon
+  as a few are on screen, and stops drawing behind the hatching scene and the pause menu.
 
 ## Dev helpers
 

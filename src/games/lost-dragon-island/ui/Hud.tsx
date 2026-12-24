@@ -21,8 +21,11 @@ export const Hud = forwardRef<
     onButton: (b: 'book' | 'hatchery' | 'decor' | 'map' | 'quests' | 'settings') => void;
     onZoom: (dir: 1 | -1) => void;
     onWish: () => void;
+    /** How many places have something to collect (0 hides the button). */
+    ready: number;
+    onCollectAll: () => void;
   }
->(function Hud({ save, onButton, onZoom, onWish }, ref) {
+>(function Hud({ save, onButton, onZoom, onWish, ready, onCollectAll }, ref) {
   const refs = useRef<Partial<Record<ResourceId, HTMLSpanElement | null>>>({});
   useImperativeHandle(ref, () => ({
     anchors() {
@@ -101,6 +104,12 @@ export const Hud = forwardRef<
           <Icon name="minus" size={20} />
         </button>
       </div>
+
+      {ready >= 3 && (
+        <button type="button" className="ldi-gather" onClick={onCollectAll} aria-label={`Collect everything. ${ready} places are ready.`}>
+          <Icon name="sparkle" size={20} /> Collect all <i className="ldi-badge">{ready}</i>
+        </button>
+      )}
 
       <nav className="ldi-dock" aria-label="Game menu">
         {buttons

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { RARITY, SPECIES_BY_ID, type SpeciesDef } from '../data/dragons';
 import { ELEMENTS, elementOf, type ElementId } from '../data/elements';
 import * as L from '../engine/logic';
@@ -6,7 +6,7 @@ import type { DragonState, LdiSave } from '../engine/state';
 import { rgba } from '../render/color';
 import { drawDragon, dragonHeight, dragonScale } from '../render/dragonArt';
 import { drawEgg } from '../render/eggArt';
-import { CostList, EggPic, Stars } from './art';
+import { ArtPaused, CostList, EggPic, Stars } from './art';
 import { Icon } from './icons';
 import { Bar, Btn, ElementBadge, Panel, article, elementInk } from './kit';
 import { Notes } from './WishPanel';
@@ -125,6 +125,7 @@ export function HatchScene({
   nest,
   calm,
   onTend,
+  onRest,
   onNote,
   onHatch,
   onDone,
@@ -137,6 +138,8 @@ export function HatchScene({
   calm: boolean;
   /** A little care for the egg (fills the current step). */
   onTend: (points: number) => void;
+  /** The finger lifted: a good moment to save. */
+  onRest: () => void;
   onNote: (i: number) => void;
   /** Called once warmth is full: hatch it (save immediately). */
   onHatch: () => void;
@@ -156,6 +159,8 @@ export function HatchScene({
   const tRef = useRef(0);
   const clock = useRef(performance.now());
   const hatchedRef = useRef(false);
+  const alive = useRef(true);
+  const paused = useContext(ArtPaused);
   const hold = useRef(0);
   const drag = useRef<{ x: number; moved: number } | null>(null);
   const angle = useRef(0);
@@ -178,6 +183,8 @@ export function HatchScene({
       setPhase('burst');
       window.setTimeout(
         () => {
+          // left in the middle of the big moment? The egg is saved, and hatches next time instead
+          if (!alive.current) return;
           onHatch();
           phaseAt.current = tRef.current;
           setPhase('reveal');
@@ -193,9 +200,20 @@ export function HatchScene({
   };
   const letGo = () => {
     window.clearInterval(hold.current);
+    if (drag.current) onRest();
     drag.current = null;
   };
-  useEffect(() => () => window.clearInterval(hold.current), []);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      window.clearInterval(hold.current);
+    };
+  }, []);
+  // a finger that was holding the egg when the game paused isn't holding it any more
+  useEffect(() => {
+    if (paused) letGo();
+  }, [paused]);
 
   const pointer = {
     down(e: React.PointerEvent<HTMLCanvasElement>) {
@@ -247,6 +265,7 @@ export function HatchScene({
       ctx = null;
     }
     if (!ctx) return;
+    if (paused) return;
     let raf = 0;
     const start = clock.current;
     const el = elementOf(sp.element);
@@ -373,7 +392,7 @@ export function HatchScene({
     };
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
-  }, [phase, calm]);
+  }, [phase, calm, paused]);
 
   const sp = species.current;
   if (!sp) return null;

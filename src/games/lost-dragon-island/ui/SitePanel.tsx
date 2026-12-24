@@ -121,7 +121,12 @@ export function UpgradeBox({ save, island, site, onUpgrade }: { save: LdiSave; i
       <Btn kind={afford && !need && helperOk ? 'gold' : 'soft'} icon={restoring ? 'magic' : 'arrowUp'} onClick={() => onUpgrade(helper ?? undefined)}>
         {restoring ? 'Restore!' : 'Upgrade!'}
       </Btn>
-      {!afford && <p className="ldi-hint">Collect from habitats, pick up logs and stones, or finish quests to earn more.</p>}
+      {!afford &&
+        (L.overStorage(save, info.next.cost) ? (
+          <p className="ldi-note ldi-note--warn">This needs more than your Storehouse can hold. {L.buildingLevel(save, 'storage') ? 'Upgrade' : 'Fix'} the Storehouse first!</p>
+        ) : (
+          <p className="ldi-hint">Collect from habitats, pick up logs and stones, or finish quests to earn more.</p>
+        ))}
     </div>
   );
 }
@@ -306,7 +311,7 @@ function FarmBox({ save, island, siteId, now, actions }: { save: LdiSave; island
           const c = crops[i];
           if (!c) {
             return (
-              <button key={i} type="button" className="ldi-field ldi-field--empty" onClick={() => setChoosing(i)}>
+              <button key={i} type="button" className={`ldi-field ldi-field--empty${choosing === i ? ' is-choosing' : ''}`} onClick={() => setChoosing(i)}>
                 <Icon name="plus" size={26} />
                 <span>Plant</span>
               </button>
@@ -333,7 +338,7 @@ function FarmBox({ save, island, siteId, now, actions }: { save: LdiSave; island
       </div>
       {choosing !== null && (
         <div className="ldi-pick">
-          <h4>What shall we grow?</h4>
+          <h4>{fields > 1 ? `What shall we grow in field ${choosing + 1}?` : 'What shall we grow?'}</h4>
           <div className="ldi-seeds">
             {options.map((f) => (
               <button
@@ -342,7 +347,9 @@ function FarmBox({ save, island, siteId, now, actions }: { save: LdiSave; island
                 className="ldi-seed"
                 onClick={() => {
                   actions.plant(siteId, choosing, f.id);
-                  setChoosing(null);
+                  // straight on to the next empty field, so a whole farm is just a few taps
+                  const next = Array.from({ length: fields }, (_, i) => i).find((i) => i !== choosing && !crops[i]);
+                  setChoosing(next ?? null);
                 }}
               >
                 <ResIcon id={f.id} size={34} />
@@ -517,9 +524,13 @@ export function SitePanel({ save, island, siteId, now, actions, onClose }: { sav
       {level > 0 && site.building === 'sanctuary' && (
         <div className="ldi-box">
           <p className="ldi-box__text">Gather all your dragons for Play Time. Everyone grows a little!</p>
-          <Btn kind="go" icon="heart" onClick={actions.groupPlay}>
-            Play Time!
-          </Btn>
+          {now - save.groupPlayAt < L.GROUP_PLAY_COOLDOWN ? (
+            <p className="ldi-note">That was fun! The dragons are catching their breath. They'll be ready again soon.</p>
+          ) : (
+            <Btn kind="go" icon="heart" onClick={actions.groupPlay}>
+              Play Time!
+            </Btn>
+          )}
         </div>
       )}
       {level > 0 && site.building === 'harbour' && (
@@ -542,19 +553,3 @@ export function SitePanel({ save, island, siteId, now, actions, onClose }: { sav
     </Panel>
   );
 }
-
-export function HabitatList({ save, onPick }: { save: LdiSave; onPick: (island: IslandId, siteId: string) => void }) {
-  const items: { island: IslandId; siteId: string; type: HabitatType }[] = [];
-  for (const i of L.unlockedIslands(save)) for (const [id, st] of Object.entries(save.islands[i].sites)) if (st.habitat) items.push({ island: i, siteId: id, type: st.habitat });
-  return (
-    <div className="ldi-chiprow">
-      {items.map((it) => (
-        <button key={`${it.island}-${it.siteId}`} type="button" className="ldi-mini" onClick={() => onPick(it.island, it.siteId)}>
-          <HabitatPic type={it.type} level={save.islands[it.island].sites[it.siteId].level} size={80} />
-          <small>{islandById(it.island).name}</small>
-        </button>
-      ))}
-    </div>
-  );
-}
-

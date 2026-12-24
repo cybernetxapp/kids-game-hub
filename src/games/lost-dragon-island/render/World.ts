@@ -17,7 +17,7 @@ import { DAY_LENGTH, drawEvening, eveningAmount, type Light } from './evening';
 import { drawHabitat, drawPlot } from './habitatArt';
 import { sparkleStar } from './shapes';
 import { drawRainbowBridge, drawSky } from './skyArt';
-import { buildTerrain, terrainKey, treeSpots } from './terrain';
+import { TERRAIN_BELOW, buildTerrain, terrainKey, treeSpots } from './terrain';
 
 /**
  * The living island: draws the terrain, buildings, habitats, decorations and dragons, runs the
@@ -95,18 +95,20 @@ interface Actor {
   squash: number;
   /** The loop a flight circles: centre, radii, starting angle and how long it lasts. */
   flight: { cx: number; cy: number; rx: number; ry: number; a0: number; total: number } | null;
+  /** Out and about for a wish: over to a friend, or to the pool for a splash. */
+  visit: { x: number; y: number; until: number; kind: 'friend' | 'splash'; host?: string; there: boolean } | null;
   /** The last picture of this dragon, reused for a frame or two when the island is busy. */
   sprite: { canvas: HTMLCanvasElement; at: number; scale: number; noShadow: boolean } | null;
 }
 
 /** Room around a dragon in its picture, in dragon-art units (wings up, tail out, glow and all). */
 const SPRITE = { left: 135, right: 115, up: 190, down: 30 };
-/** With more dragons than this on screen, each one is repainted about 24 times a second instead of 60. */
-const BUSY = 8;
-/** Room around a building or habitat in its picture, in world units (light beams and all). */
-const SITE = { side: 225, up: 410, down: 95 };
-/** With more places than this on screen, their flags, smoke and water are repainted about 15 times a second. */
-const BUSY_SITES = 7;
+/** With more dragons than this on screen, each one is repainted 20 to 30 times a second instead of 60. */
+const BUSY = 3;
+/** Frames closer together than this are skipped, so a 120 Hz screen doesn't use twice the battery. */
+const MIN_FRAME_MS = 10;
+/** With more places than this on screen, their flags, smoke and water are repainted about 20 times a second. */
+const BUSY_SITES = 2;
 
 interface RestoreFx {
   siteId: string;
@@ -185,7 +187,10 @@ export class World {
   private lights: Light[] = [];
   private drawn = 0;
   private busySites = false;
-  private sitePics = new Map<string, { canvas: HTMLCanvasElement; at: number; scale: number; key: string }>();
+  private sitePics = new Map<string, { canvas: HTMLCanvasElement; at: number; used: number; scale: number; key: string }>();
+  private prunedAt = 0;
+  /** Something opaque (the hatching scene) hides the island, so there's nothing to draw. */
+  private covered = false;
   private hud: Partial<Record<ResourceId, { x: number; y: number }>> = {};
   private indicators: { siteId: string; kind: 'collect' | 'crop' | 'helper' | 'cave' | 'ruin' | 'plot' | 'egg'; res?: ResourceId; element?: string; full?: boolean }[] = [];
   private indicatorAt = -1;
@@ -222,8 +227,7 @@ export class World {
       this.fx.clear();
       this.restores = [];
       this.tKey = '';
-      this.prevGround = null;
-      this.prevFog = null;
+      this.dropOldGround();
       this.blend = 1;
       this.resetCamera();
     }
@@ -236,15 +240,40 @@ export class World {
     this.w = Math.max(1, w);
     this.h = Math.max(1, h);
     this.dpr = Math.min(2, dpr || 1);
-    this.canvas.width = Math.round(this.w * this.dpr);
-    this.canvas.height = Math.round(this.h * this.dpr);
+    // setting the size wipes the picture, so only do it when it really changed
+    const cw = Math.round(this.w * this.dpr);
+    const ch = Math.round(this.h * this.dpr);
+    if (this.canvas.width !== cw || this.canvas.height !== ch) {
+      this.canvas.width = cw;
+      this.canvas.height = ch;
+    }
     this.cam.zoom = clamp(this.cam.zoom, this.minZoom(), this.maxZoom());
     this.clampCam();
     if (this.paused) this.render();
   }
 
+  /** Stop drawing while something opaque is on top. */
+  setCovered(on: boolean) {
+    if (on === this.covered) return;
+    this.covered = on;
+    if (!on) this.start();
+  }
+
+  /** Seconds into the island's day (kept in the save, so evenings aren't only for long sessions). */
+  get clock() {
+    return this.dayTime;
+  }
+  setClock(t: number) {
+    this.dayTime = t;
+    this.evening = this.evenings ? eveningAmount(t) : 0;
+  }
+
   setPaused(p: boolean) {
     this.paused = p;
+    // a finger that was down when the pause menu opened may never report coming up
+    this.pointers.clear();
+    this.gesture = { kind: 'none' };
+    this.dragDecor = null;
     if (!p) {
       this.last = performance.now();
       this.start();
@@ -264,6 +293,12 @@ export class World {
     this.mode = mode;
     this.moveFrom = moveFrom;
     if (mode !== 'decor') this.dragDecor = null;
+  }
+
+  /** For checks: where a dragon is and what it's up to. */
+  dragonState(id: string) {
+    const a = this.actors.get(id);
+    return a ? { x: a.x, y: a.y, z: a.z, mode: a.mode, buddy: a.buddy } : null;
   }
 
   setEvenings(on: boolean) {
@@ -454,6 +489,20 @@ export class World {
     this.canvas.removeEventListener('pointerup', this.onUp);
     this.canvas.removeEventListener('pointercancel', this.onUp);
     this.canvas.removeEventListener('wheel', this.onWheel);
+    // hand the big pictures back straight away: phones are slow to notice unused canvases
+    this.dropOldGround();
+    for (const c of [this.ground, this.fog]) if (c) c.width = c.height = 0;
+    this.ground = null;
+    this.fog = null;
+    this.sitePics.clear();
+    this.actors.clear();
+  }
+
+  /** The faded-out picture of the island is about 11 MB, so it goes as soon as it's finished with. */
+  private dropOldGround() {
+    for (const c of [this.prevGround, this.prevFog]) if (c) c.width = c.height = 0;
+    this.prevGround = null;
+    this.prevFog = null;
   }
 
   /** For tests/dev tools. */
@@ -727,6 +776,7 @@ export class World {
     try {
       const t = buildTerrain(input);
       if (!first && !this.calm) {
+        this.dropOldGround();
         this.prevGround = this.ground;
         this.prevFog = this.fog;
         this.blend = 0;
@@ -819,6 +869,7 @@ export class World {
           since: 0,
           squash: 0,
           flight: null,
+          visit: null,
           sprite: null,
         };
         this.actors.set(d.id, a);
@@ -826,6 +877,7 @@ export class World {
         if (a.homeKey !== home.key) {
           // moving house: hop over to the new home
           a.homeKey = home.key;
+          a.visit = null;
           a.timer = 3;
           if (a.sp.flies && a.stage > 0) this.startFly(a, home.x, home.y, home.rx * 0.5, home.ry * 0.5, 3);
           else a.mode = 'walk';
@@ -847,11 +899,15 @@ export class World {
   // ===========================================================================================
 
   private start() {
-    if (this.raf || this.destroyed) return;
+    if (this.raf || this.destroyed || this.paused || this.covered) return;
     this.last = performance.now();
     const loop = (now: number) => {
       this.raf = 0;
-      if (this.destroyed || this.paused) return;
+      if (this.destroyed || this.paused || this.covered) return;
+      if (now - this.last < MIN_FRAME_MS && now >= this.last) {
+        this.raf = requestAnimationFrame(loop);
+        return;
+      }
       // rAF's timestamp can be a hair earlier than performance.now() on the first frame: never step backwards
       const dt = Math.max(0, Math.min(0.05, (now - this.last) / 1000));
       this.last = now;
@@ -889,9 +945,13 @@ export class World {
       this.vel.y *= Math.pow(0.04, dt);
       this.clampCam();
     }
-    if (this.blend < 1) this.blend = Math.min(1, this.blend + dt / 1.4);
+    if (this.blend < 1) {
+      this.blend = Math.min(1, this.blend + dt / 1.4);
+      if (this.blend >= 1) this.dropOldGround();
+    }
     for (const a of this.actors.values()) this.updateActor(a, dt);
     this.fx.update(dt);
+    this.prunePictures();
     for (const f of this.flyers) f.t += dt;
     this.flyers = this.flyers.filter((f) => f.t - f.delay < 0.75);
     for (const t of this.texts) t.t += dt;
@@ -926,6 +986,51 @@ export class World {
     return 'idle';
   }
 
+  /** A visiting dragon has got where it was going. */
+  private arrive(a: Actor) {
+    const v = a.visit!;
+    v.there = true;
+    v.until = this.time + 7;
+    if (v.kind === 'splash') {
+      this.startJump(a, 7);
+      return;
+    }
+    const host = v.host ? this.actors.get(v.host) : undefined;
+    if (!host) return;
+    for (const [me, other] of [
+      [a, host],
+      [host, a],
+    ]) {
+      me.mode = 'play';
+      me.buddy = other.id;
+      me.flight = null;
+      me.timer = 6.5;
+      me.tx = host.hx + (me === a ? 34 : 0);
+      me.ty = host.hy;
+    }
+  }
+
+  /** A friend hurries over to play. False if either of them isn't on this island. */
+  visitFriend(friend: string, host: string): boolean {
+    const a = this.actors.get(friend);
+    const b = this.actors.get(host);
+    if (!a || !b || a === b) return false;
+    b.visit = null;
+    a.visit = { x: b.hx, y: b.hy, until: this.time + 14, kind: 'friend', host, there: false };
+    return true;
+  }
+
+  /** Off to the nearest Water Habitat for a splash. */
+  visitPool(id: string): { x: number; y: number } | null {
+    const a = this.actors.get(id);
+    if (!a || !this.save) return null;
+    const st = this.save.islands[this.island.id];
+    const pools = this.island.sites.filter((s) => st.sites[s.id]?.habitat === 'water').sort((p, q) => Math.hypot(p.x - a.x, p.y - a.y) - Math.hypot(q.x - a.x, q.y - a.y));
+    if (!pools.length) return null;
+    a.visit = { x: pools[0].x, y: pools[0].y + 10, until: this.time + 14, kind: 'splash', there: false };
+    return { x: pools[0].x, y: pools[0].y };
+  }
+
   private updateActor(a: Actor, dt: number) {
     a.phase += dt;
     a.blink -= dt;
@@ -955,9 +1060,12 @@ export class World {
       }
     }
 
-    const home = { x: a.hx, y: a.hy };
-    const far = Math.hypot((a.x - home.x) / a.hrx, (a.y - home.y) / a.hry) > 1.6;
-    if (far && a.mode !== 'fly') {
+    if (a.visit && this.time > a.visit.until) a.visit = null;
+    const home = a.visit ? { x: a.visit.x, y: a.visit.y } : { x: a.hx, y: a.hy };
+    const far = Math.hypot((a.x - home.x) / a.hrx, (a.y - home.y) / a.hry) > (a.visit && !a.visit.there ? 0.5 : 1.6);
+    if (a.visit && !far && !a.visit.there) this.arrive(a);
+    if (far && (a.mode !== 'fly' || a.visit)) {
+      a.flight = null;
       a.mode = 'walk';
       a.tx = home.x;
       a.ty = home.y;
@@ -1015,7 +1123,8 @@ export class World {
 
     switch (a.mode) {
       case 'walk':
-        if (moveTo(a.tx, a.ty, speed)) a.mode = 'idle';
+        // off to see a friend (or on the way back): hurry along
+        if (moveTo(a.tx, a.ty, far ? speed * 5 : speed)) a.mode = 'idle';
         a.z = Math.max(0, a.z - dt * 80);
         break;
       case 'fly': {
@@ -1026,7 +1135,8 @@ export class World {
         }
         const k = this.time - a.since;
         const h = flightHeight(k, f.total);
-        a.z = h * (60 + Math.sin(k * 2.4) * 8);
+        // eased, so taking off again in mid-air never snaps back to the ground
+        a.z = lerp(a.z, h * (60 + Math.sin(k * 2.4) * 8), 1 - Math.pow(0.0002, dt));
         // glide smoothly onto the loop, round it, and come down where the loop ends
         const ang = f.a0 + k * 1.5;
         const reach = Math.min(1, k / 0.8);
@@ -1038,7 +1148,6 @@ export class World {
         if (Math.abs(a.x - ox) > 0.2) a.facing = a.x > ox ? 1 : -1;
         if (a.timer <= 0.05) {
           a.flight = null;
-          a.z = 0;
           a.mode = 'happy';
           a.timer = 0.8;
         }
@@ -1057,8 +1166,9 @@ export class World {
       }
       case 'jump': {
         const h = hop(this.time - a.since);
-        a.z = h.z * (a.stage === 0 ? 16 : 22);
+        a.z = Math.max(h.z * (a.stage === 0 ? 16 : 22), a.z - dt * 160);
         a.squash = h.squash;
+        if (a.visit?.kind === 'splash' && Math.random() < dt * 14) this.fx.emit('bubble', a.x + (Math.random() - 0.5) * 50, a.y - 4, 2, { speed: 50, up: 60, size: 4, life: 1 });
         if (a.timer <= 0.02) {
           a.z = 0;
           a.squash = 0;
@@ -1174,10 +1284,10 @@ export class World {
     // ground (cross-fading after restorations)
     if (this.ground) {
       if (this.prevGround && this.blend < 1) {
-        ctx.drawImage(this.prevGround as CanvasImageSource, 0, 0, WORLD_W, WORLD_H);
+        ctx.drawImage(this.prevGround as CanvasImageSource, 0, 0, WORLD_W, WORLD_H + TERRAIN_BELOW);
         ctx.globalAlpha = ease(this.blend);
       }
-      ctx.drawImage(this.ground as CanvasImageSource, 0, 0, WORLD_W, WORLD_H);
+      ctx.drawImage(this.ground as CanvasImageSource, 0, 0, WORLD_W, WORLD_H + TERRAIN_BELOW);
       ctx.globalAlpha = 1;
     }
     this.drawWaterLive(ctx);
@@ -1332,16 +1442,20 @@ export class World {
     ctx.strokeStyle = 'rgba(255,255,255,0.22)';
     ctx.lineWidth = 2;
     const step = 90 * z;
-    const ox = ((-this.cam.x * z) % step) - step;
-    const oy = ((-this.cam.y * z) % (step * 0.7)) - step;
-    for (let y = oy, row = 0; y < this.h + step; y += step * 0.7, row++) {
-      for (let x = ox + (row % 2) * step * 0.5; x < this.w + step; x += step) {
-        const wob = Math.sin(this.time * 1.4 + x * 0.01 + row) * 4 * z;
-        ctx.beginPath();
-        ctx.arc(x + wob, y, 10 * z, Math.PI * 1.15, Math.PI * 1.85);
-        ctx.stroke();
+    const gap = step * 0.7;
+    const top = this.cam.y * z - this.h / 2;
+    const left = this.cam.x * z - this.w / 2;
+    ctx.beginPath();
+    for (let row = Math.floor(top / gap); row * gap < top + this.h + step; row++) {
+      const y = row * gap - top;
+      const shift = (row & 1) * step * 0.5;
+      for (let col = Math.floor((left - shift) / step); col * step + shift < left + this.w + step; col++) {
+        const x = col * step + shift - left + Math.sin(this.time * 1.4 + col * 0.9 + row) * 4 * z;
+        ctx.moveTo(x + 10 * z * Math.cos(Math.PI * 1.15), y + 10 * z * Math.sin(Math.PI * 1.15));
+        ctx.arc(x, y, 10 * z, Math.PI * 1.15, Math.PI * 1.85);
       }
     }
+    ctx.stroke();
   }
 
   private drawWaterLive(ctx: CanvasRenderingContext2D) {
@@ -1433,17 +1547,37 @@ export class World {
   }
 
   /** Paints a place, or stamps its last picture when a lot of the island is on screen at once. */
-  private stampSite(ctx: CanvasRenderingContext2D, id: string, key: string, paint: (c: CanvasRenderingContext2D) => void) {
+  /** Every couple of seconds, lets go of pictures of things that have moved off the screen. */
+  private prunePictures() {
+    if (this.time - this.prunedAt < 2) return;
+    this.prunedAt = this.time;
+    for (const [id, p] of this.sitePics) if (this.time - p.used > 2) this.sitePics.delete(id);
+    for (const a of this.actors.values()) if (a.sprite && this.time - a.sprite.at > 2) a.sprite = null;
+  }
+
+  private picBox(s: SiteDef): { side: number; up: number; down: number } {
+    const kind = s.kind === 'building' ? s.building : s.kind;
+    return {
+      side: kind === 'lighthouse' ? 230 : this.siteRadius(s) * 1.45 + 26,
+      up: kind === 'monument' ? 415 : kind === 'castle' ? 370 : this.siteHeight(s) + 75,
+      down: kind === 'harbour' || kind === 'farm' ? 112 : 64,
+    };
+  }
+
+  private stampSite(ctx: CanvasRenderingContext2D, s: SiteDef, key: string, paint: (c: CanvasRenderingContext2D) => void) {
     if (!this.busySites) {
+      this.sitePics.delete(s.id);
       paint(ctx);
       return;
     }
-    const scale = Math.min(2, Math.max(0.4, this.cam.zoom * this.dpr));
+    const scale = Math.min(3.2, Math.max(0.4, this.cam.zoom * this.dpr));
+    const id = s.id;
+    const box = this.picBox(s);
     let pic = this.sitePics.get(id);
-    if (!pic || pic.key !== key || Math.abs(pic.scale / scale - 1) > 0.15 || (!this.calm && this.time - pic.at > 1 / 15) || this.time < pic.at) {
+    if (!pic || pic.key !== key || Math.abs(pic.scale / scale - 1) > 0.15 || (!this.calm && this.time - pic.at > 1 / 20) || this.time < pic.at) {
       const canvas = pic?.canvas ?? document.createElement('canvas');
-      const w = Math.ceil(SITE.side * 2 * scale);
-      const h = Math.ceil((SITE.up + SITE.down) * scale);
+      const w = Math.ceil(box.side * 2 * scale);
+      const h = Math.ceil((box.up + box.down) * scale);
       const c = canvas.getContext('2d');
       if (!c) {
         paint(ctx);
@@ -1456,12 +1590,13 @@ export class World {
         c.setTransform(1, 0, 0, 1, 0, 0);
         c.clearRect(0, 0, w, h);
       }
-      c.setTransform(scale, 0, 0, scale, SITE.side * scale, SITE.up * scale);
+      c.setTransform(scale, 0, 0, scale, box.side * scale, box.up * scale);
       paint(c);
-      pic = { canvas, at: this.time - (pic ? 0 : (this.drawn++ % 6) / 90), scale, key };
+      pic = { canvas, at: this.time - (pic ? 0 : (this.drawn++ % 6) / 90), used: this.time, scale, key };
       this.sitePics.set(id, pic);
     }
-    ctx.drawImage(pic.canvas, -SITE.side, -SITE.up, pic.canvas.width / pic.scale, pic.canvas.height / pic.scale);
+    pic.used = this.time;
+    ctx.drawImage(pic.canvas, -box.side, -box.up, pic.canvas.width / pic.scale, pic.canvas.height / pic.scale);
   }
 
   private drawSite(ctx: CanvasRenderingContext2D, s: SiteDef, now: number) {
@@ -1482,7 +1617,7 @@ export class World {
     const regionOpen = st.regions.includes(s.region);
     if (s.kind === 'building') {
       const level = working && fx ? fx.prev : ss.level;
-      this.stampSite(ctx, s.id, `b${level}`, (c) => drawBuilding(c, s.building, { level, t: this.calm ? 0 : this.time, island: this.island.id, activity: s.building === 'windmill' ? 0.5 : 0 }));
+      this.stampSite(ctx, s, `b${level}`, (c) => drawBuilding(c, s.building, { level, t: this.calm ? 0 : this.time, island: this.island.id, activity: s.building === 'windmill' ? 0.5 : 0 }));
       if (s.building === 'farm' && level > 0) this.drawCrops(ctx, s.id, now);
       // eggs in nests
       if (s.building === 'hatchery' || (s.building === 'nest' && s.id === 'oldnest')) this.drawNestEggs(ctx, s, level);
@@ -1490,7 +1625,7 @@ export class World {
       if (ss.habitat && !(working && fx?.prev === 0)) {
         const type = ss.habitat;
         const level = working && fx ? Math.max(1, fx.prev) : ss.level;
-        this.stampSite(ctx, s.id, `${type}${level}${ss.flip ? 'f' : ''}`, (c) => drawHabitat(c, type, level, this.calm ? 0 : this.time, ss.flip));
+        this.stampSite(ctx, s, `${type}${level}${ss.flip ? 'f' : ''}`, (c) => drawHabitat(c, type, level, this.calm ? 0 : this.time, ss.flip));
       }
     } else if (s.kind === 'obstacle') {
       const done = !!ss.done && !working;
@@ -1500,7 +1635,7 @@ export class World {
     } else if (s.kind === 'cave') {
       const tint = s.reward.eggs?.[0]?.species ? (SPECIES_BY_ID.get(s.reward.eggs[0].species)?.art.colors.accent ?? '#B98CFF') : '#B98CFF';
       const done = !!ss.done && !working;
-      this.stampSite(ctx, s.id, `c${done}`, (c) => drawCave(c, done, this.time, tint));
+      this.stampSite(ctx, s, `c${done}`, (c) => drawCave(c, done, this.time, tint));
     }
     ctx.restore();
     if (fx) this.drawRestoreFx(ctx, s, age);
@@ -1593,7 +1728,7 @@ export class World {
     }
     const scale = Math.min(3, Math.max(0.5, s * this.cam.zoom * this.dpr));
     const old = a.sprite;
-    const stale = !old || old.noShadow !== noShadow || Math.abs(old.scale / scale - 1) > 0.15 || this.time - old.at > (this.actors.size > 16 ? 1 / 18 : 1 / 24) || this.time < old.at;
+    const stale = !old || old.noShadow !== noShadow || Math.abs(old.scale / scale - 1) > 0.15 || this.time - old.at > (this.actors.size > 16 ? 1 / 20 : 1 / 30) || this.time < old.at;
     if (stale) {
       const canvas = old?.canvas ?? document.createElement('canvas');
       const w = Math.ceil((SPRITE.left + SPRITE.right) * scale);

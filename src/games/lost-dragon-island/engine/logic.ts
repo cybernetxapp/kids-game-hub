@@ -18,7 +18,7 @@ import { ISLANDS, WORLD_H, WORLD_W, islandById, type EggGrant, type IslandId, ty
 import { ACTIVE_QUESTS, QUESTS, type Goal, type QuestDef } from '../data/quests';
 import { FOODS, FOOD_BY_ID, FOOD_IDS, MATERIAL_BY_ID, addBags, isFood, type Bag, type FoodId, type ResourceId } from '../data/resources';
 import type { DecorState, DragonState, EggState, ForageKind, IslandState, LdiSave, SiteState, WishState } from './state';
-import { MAX_DRAGONS, MAX_NESTS, MAX_PHOTOS } from './state';
+import { MAX_DRAGONS, MAX_NESTS, MAX_PHOTOS, MAX_WAITING_EGGS } from './state';
 
 /**
  * Every game rule, as pure functions: (save, ...) -> new save (+ events), never mutating the input.
@@ -47,12 +47,12 @@ export type Fail =
   | { ok: false; reason: 'helper'; element: ElementId | 'any' }
   /** The right dragon is here, but it's still a baby. */
   | { ok: false; reason: 'young'; dragon: string }
-  | { ok: false; reason: 'locked' | 'max' | 'invalid' | 'full' | 'space' | 'busy' | 'notReady' | 'storage' };
+  | { ok: false; reason: 'locked' | 'max' | 'invalid' | 'full' | 'space' | 'busy' | 'notReady' | 'storage' | 'crowded' | 'eggs' };
 
 export type Result<T = object> = ({ ok: true; save: LdiSave; events: GameEvent[] } & T) | Fail;
 
 const ok = <T extends object>(save: LdiSave, events: GameEvent[] = [], extra?: T) => ({ ok: true as const, save, events, ...(extra as T) });
-const fail = (reason: 'locked' | 'max' | 'invalid' | 'full' | 'space' | 'busy' | 'notReady' | 'storage'): Fail => ({ ok: false, reason });
+const fail = (reason: 'locked' | 'max' | 'invalid' | 'full' | 'space' | 'busy' | 'notReady' | 'storage' | 'crowded' | 'eggs'): Fail => ({ ok: false, reason });
 
 // ---------------------------------------------------------------------------------------------
 // Small helpers
@@ -344,8 +344,9 @@ export function hatch(save: LdiSave, nest: number, now: number): Result<{ dragon
   const n = save.nests[nest];
   if (!n) return fail('invalid');
   if (n.warmth < 99.9) return fail('notReady');
-  if (save.dragons.length >= MAX_DRAGONS) return fail('space');
   const s = SPECIES_BY_ID.get(n.egg.species)!;
+  // a full island never stops the collection: a new kind of dragon is always welcome
+  if (save.dragons.length >= MAX_DRAGONS && save.species.includes(s.id)) return fail('crowded');
   const next = draft(save);
   const events: GameEvent[] = [];
   next.nests = save.nests.map((x, i) => (i === nest ? null : x));
@@ -430,6 +431,11 @@ export function searchableElements(save: LdiSave): ElementId[] {
 export function findEgg(save: LdiSave, element: ElementId): Result<{ egg: EggState }> {
   if (buildingLevel(save, 'hatchery') < 1) return { ok: false, reason: 'needs', kind: 'hatchery', level: 1 };
   if (!searchableElements(save).includes(element)) return fail('locked');
+  if (save.eggs.length >= MAX_WAITING_EGGS) return fail('eggs');
+  if (save.dragons.length + save.eggs.length >= MAX_DRAGONS) {
+    const pending = pendingSpecies(save);
+    if (!eggPool(save, element).some((s) => !save.species.includes(s.id) && !pending.has(s.id))) return fail('crowded');
+  }
   const cost = findEggCost(save);
   if (!canAfford(save, cost)) return { ok: false, reason: 'cost', missing: missing(save, cost) };
   const next = draft(save);
@@ -536,6 +542,9 @@ function reachableFoods(save: LdiSave): Set<FoodId> {
   return out;
 }
 
+/** Dragons on this island who could come over to play. */
+export const friendsFor = (save: LdiSave, id: string) => save.dragons.filter((d) => d.id !== id && onIsland(save, d));
+
 /** Everything this dragon could wish for that can be granted today. */
 export function possibleWishes(save: LdiSave, d: DragonState): WishState[] {
   const out: WishState[] = [
@@ -544,7 +553,7 @@ export function possibleWishes(save: LdiSave, d: DragonState): WishState[] {
   ];
   const foods = reachableFoods(save);
   for (const food of elementOf(elementOfDragon(d)).favourites) if (foods.has(food)) out.push({ dragon: d.id, kind: 'snack', food });
-  if (save.dragons.length > 1) out.push({ dragon: d.id, kind: 'friend' });
+  if (friendsFor(save, d.id).length) out.push({ dragon: d.id, kind: 'friend' });
   const pool = Object.values(save.islands[save.island].sites).some((s) => s.habitat === 'water');
   if (pool) out.push({ dragon: d.id, kind: 'splash' });
   return out;
@@ -717,6 +726,42 @@ export function collect(save: LdiSave, island: IslandId, siteId: string, now: nu
   if (full) events.push({ type: 'full', resources: Object.keys(left) as ResourceId[] });
   if (!Object.keys(added).length) return { ok: false, reason: 'storage' };
   return ok(next, events, { added, full });
+}
+
+/** Places on an island with a bubble worth collecting right now. */
+export const readySites = (save: LdiSave, island: IslandId, now: number) =>
+  Object.keys(save.islands[island].sites).filter((id) => pendingFraction(save, island, id, now) > 0.12 && Object.values(pending(save, island, id, now)).some((v) => (v ?? 0) >= 1));
+
+/** Storehouse level that can gather everything on the island at once. */
+export const COLLECT_ALL_LEVEL = 2;
+
+/** Gathers from every habitat and machine on an island in one go (a reward for a bigger Storehouse). */
+export function collectAll(save: LdiSave, island: IslandId, now: number): Result<{ added: Bag; from: { site: string; added: Bag }[] }> {
+  if (buildingLevel(save, 'storage') < COLLECT_ALL_LEVEL) return { ok: false, reason: 'needs', kind: 'storage', level: COLLECT_ALL_LEVEL };
+  let next = save;
+  let added: Bag = {};
+  let blocked = false;
+  const from: { site: string; added: Bag }[] = [];
+  const full = new Set<ResourceId>();
+  for (const site of Object.keys(save.islands[island].sites)) {
+    const r = collect(next, island, site, now);
+    if (!r.ok) {
+      blocked ||= r.reason === 'storage';
+      continue;
+    }
+    next = r.save;
+    added = addBags(added, r.added);
+    from.push({ site, added: r.added });
+    for (const e of r.events) if (e.type === 'full') e.resources.forEach((x) => full.add(x));
+  }
+  if (!from.length) return fail(blocked ? 'storage' : 'notReady');
+  return ok(next, full.size ? [{ type: 'full', resources: [...full] }] : [], { added, from });
+}
+
+/** Materials this cost needs more of than the Storehouse can ever hold right now. */
+export function overStorage(save: LdiSave, cost: Bag): boolean {
+  const cap = storageCap(save);
+  return (Object.entries(cost) as [ResourceId, number][]).some(([k, v]) => !isFood(k) && MATERIAL_BY_ID.get(k)?.stored && v > cap && (save.res[k] ?? 0) < v);
 }
 
 export function buildHabitat(save: LdiSave, island: IslandId, plotId: string, type: HabitatType, now: number): Result {
@@ -918,7 +963,8 @@ export function cropProgress(crop: { food: FoodId; planted: number }, now: numbe
 
 export function plant(save: LdiSave, island: IslandId, siteId: string, field: number, food: FoodId, now: number): Result {
   const st = save.islands[island].sites[siteId];
-  if (!st || field < 0 || field >= farmFields(save, island, siteId)) return fail('invalid');
+  const def = siteDef(island, siteId);
+  if (!st || def?.kind !== 'building' || def.building !== 'farm' || field < 0 || field >= farmFields(save, island, siteId)) return fail('invalid');
   if (st.crops?.[field]) return fail('busy');
   const f = FOOD_BY_ID.get(food);
   if (!f || !cropsFor(save, island, siteId).includes(f)) return fail('locked');
@@ -1093,6 +1139,8 @@ export function decorUnlocked(save: LdiSave, id: string): boolean {
       return save.islands.emberfall.visited;
     case 'frostmoon':
       return save.islands.frostmoon.visited;
+    case 'skyhaven':
+      return save.islands.skyhaven.visited;
   }
 }
 
@@ -1328,7 +1376,7 @@ export function speciesHint(save: LdiSave, s: SpeciesDef): string {
       return `Look for ${elementOf(s.element).name} eggs at the Hatchery${s.island !== 'lost' ? ` once you've reached ${island}` : ''}.`;
     case 'cave': {
       const cave = ISLANDS.flatMap((i) => i.sites.map((x) => ({ i, x }))).find(({ x }) => x.kind === 'cave' && x.reward.eggs?.some((e) => e.species === s.id));
-      return cave && cave.x.kind === 'cave' ? `Hidden in the ${cave.x.name} on ${cave.i.name}. Bring a ${elementOf(cave.x.helper).name} dragon.` : `Hidden in a cave.`;
+      return cave && cave.x.kind === 'cave' ? `Hidden in the ${cave.x.name} on ${cave.i.name}. Bring ${/^[AEIOU]/.test(elementOf(cave.x.helper).name) ? 'an' : 'a'} ${elementOf(cave.x.helper).name} dragon.` : `Hidden in a cave.`;
     }
     case 'monument':
       return `Sleeps inside the monument on ${island}.`;

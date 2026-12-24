@@ -89,7 +89,7 @@ export const BUILDINGS: Record<Exclude<BuildingKind, 'habitat'>, BuildingDef> = 
     text: 'Holds wood, stone, crystals and food. Upgrade it to store more.',
     levels: [
       { cost: { wood: 35, stone: 30, gold: 70 }, unlock: 'Store up to 300 of each.' },
-      { cost: { wood: 90, stone: 90, gold: 230 }, unlock: 'Store up to 600 of each.' },
+      { cost: { wood: 90, stone: 90, gold: 230 }, unlock: 'Store up to 600 of each, and collect everything on an island in one tap!' },
       { cost: { wood: 185, stone: 185, gold: 520 }, needs: { workshop: 2 }, unlock: 'Store up to 1000 of each.' },
       { cost: { wood: 320, stone: 320, gold: 1035, crystals: 45 }, needs: { workshop: 3 }, unlock: 'Store up to 1600 of each.' },
     ],
