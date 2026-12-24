@@ -4,7 +4,7 @@ import { COSMETIC_BY_ID, DEFAULT_DICE, DEFAULT_EFFECT, SHOP_BY_ID } from '../dat
 import { FIND_TOYS, TOY_BY_ID, TOYS } from '../data/toys';
 import { eventAt, type EventKind } from '../engine/board';
 import { EVENT_KINDS } from '../engine/events';
-import { isValidMatch, mapOf, type Difficulty, type MatchMode, type MatchState } from '../engine/match';
+import { mapOf, repairMatch, type Difficulty, type MatchMode, type MatchState } from '../engine/match';
 import { pick, type Rand } from '../engine/rng';
 
 /**
@@ -185,7 +185,8 @@ export function normalizeSave(input: unknown): ToySave {
     motion: set.motion === 'calm' || set.motion === 'off' ? set.motion : 'lively',
   };
 
-  s.match = isValidMatch(r.match) && r.match.players.every((p) => CHARACTER_BY_ID.has(p.character)) ? r.match : null;
+  const match = repairMatch(r.match);
+  s.match = match && match.players.every((p) => CHARACTER_BY_ID.has(p.character)) ? match : null;
 
   if (r.lastSetup && typeof r.lastSetup === 'object') {
     const l = r.lastSetup as Partial<LastSetup>;
@@ -391,10 +392,33 @@ export function buy(save: ToySave, id: string, now = Date.now()): BuyResult {
   return { ok: true, save: checked.save, awarded: checked.awarded };
 }
 
+/** The next match starts with the chosen toy; if another player had it, they swap. */
+function withHero(last: LastSetup | null, id: string): LastSetup | null {
+  if (!last || last.characters[0] === id) return last;
+  return { ...last, characters: [id, ...last.characters.slice(1).map((c) => (c === id ? last.characters[0] : c))] };
+}
+
+/** Starts a match: any older one ends unpaid, and the toy picked for it becomes the child's toy. */
+export function startMatch(save: ToySave, match: MatchState, remember?: LastSetup): ToySave {
+  const hero = match.players.find((p) => p.home)?.character;
+  return {
+    ...abandonMatch(save),
+    match,
+    lastSetup: remember ?? save.lastSetup,
+    equipped: hero && save.characters.includes(hero) ? { ...save.equipped, character: hero } : save.equipped,
+  };
+}
+
+/** New things to look at: hats, dice and effects are shown in the shop, the rest in the collection. */
+export function freshCounts(save: ToySave): { shop: number; collection: number } {
+  const shop = save.fresh.filter((id) => COSMETIC_BY_ID.has(id)).length;
+  return { shop, collection: save.fresh.length - shop };
+}
+
 export function equip(save: ToySave, id: string | null, slot: 'character' | 'dice' | 'hat' | 'effect'): ToySave {
   if (slot === 'hat' && id === null) return { ...save, equipped: { ...save.equipped, hat: null } };
   if (id === null || !owns(save, id)) return save;
-  if (slot === 'character') return CHARACTER_BY_ID.has(id) ? { ...save, equipped: { ...save.equipped, character: id } } : save;
+  if (slot === 'character') return CHARACTER_BY_ID.has(id) ? { ...save, equipped: { ...save.equipped, character: id }, lastSetup: withHero(save.lastSetup, id) } : save;
   if (COSMETIC_BY_ID.get(id)?.category !== slot) return save;
   return { ...save, equipped: { ...save.equipped, [slot]: id } };
 }

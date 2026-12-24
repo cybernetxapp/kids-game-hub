@@ -6,7 +6,6 @@ import { createMatch, type MatchState, type PlayerSetup, type Difficulty, type M
 import { generateMap } from './engine/mapgen';
 import { fairRandom } from './engine/rng';
 import {
-  abandonMatch,
   buy,
   collectToys,
   equip,
@@ -14,6 +13,8 @@ import {
   normalizeSave,
   pickNewToy,
   seen,
+  startMatch,
+  type AwardResult,
   type BoardChoice,
   type GameSettings,
   type LastSetup,
@@ -61,7 +62,10 @@ export function ToyboxTrouble({ sdk }: GameProps) {
   const rewardRef = useRef<MatchReward | null>(null);
 
   const sound = useMemo(() => new Sound(), []);
-  useEffect(() => () => sound.close(), [sound]);
+  useEffect(() => {
+    sound.open();
+    return () => sound.close();
+  }, [sound]);
 
   useEffect(() => sdk.settings.subscribe(setHub), [sdk]);
   useEffect(() => {
@@ -114,7 +118,7 @@ export function ToyboxTrouble({ sdk }: GameProps) {
       const map = board === 'surprise' ? generateMap(fairRandom) : undefined;
       const match = createMatch({ mode, difficulty, players, rand: fairRandom, map });
       rewardRef.current = null;
-      update((s) => ({ ...abandonMatch(s), match, lastSetup: remember ?? s.lastSetup }));
+      update((s) => startMatch(s, match, remember));
       setController(makeController(match));
       setResult(null);
       setScreen('reveal');
@@ -148,15 +152,24 @@ export function ToyboxTrouble({ sdk }: GameProps) {
 
   const unlock = useCallback(() => sound.unlock(), [sound]);
 
+  // Every button gives a soft tap (the sound's minimum gap stops it doubling up with others).
+  const onClick = useCallback(
+    (e: React.MouseEvent) => {
+      sound.unlock();
+      if ((e.target as Element).closest('button:not(.tt-sq)')) sound.play('tap');
+    },
+    [sound],
+  );
+
   const onBuy = useCallback(
-    (id: string) => {
+    (id: string): AwardResult[] | null => {
       const r = buy(saveRef.current, id);
       if (r.ok) {
         commit(r.save);
         sound.play('buy');
         if (r.awarded.length) setTimeout(() => sound.play('award'), 500);
       } else sound.play('nope');
-      return r.ok;
+      return r.ok ? r.awarded : null;
     },
     [commit, sound],
   );
@@ -234,10 +247,10 @@ export function ToyboxTrouble({ sdk }: GameProps) {
       ) : null;
       break;
     case 'shop':
-      body = <Shop save={save} onBuy={onBuy} onEquip={onEquip} onBack={go('menu')} motion={motion} />;
+      body = <Shop save={save} onBuy={onBuy} onEquip={onEquip} onSeen={onSeen} onBack={go('menu')} motion={motion} />;
       break;
     case 'collection':
-      body = <Collection save={save} onBack={go('menu')} onSeen={onSeen} />;
+      body = <Collection save={save} onBack={go('menu')} onSeen={onSeen} onPlayAs={(id) => onEquip(id, 'character')} />;
       break;
     case 'awards':
       body = <Awards save={save} onBack={go('menu')} />;
@@ -248,7 +261,7 @@ export function ToyboxTrouble({ sdk }: GameProps) {
   }
 
   return (
-    <div className={`toybox-trouble tt-motion-${motion}`} onPointerDown={unlock} onKeyDown={unlock}>
+    <div className={`toybox-trouble tt-motion-${motion}`} onPointerDown={unlock} onPointerUp={unlock} onKeyDown={unlock} onClick={onClick}>
       <div className="tt-wallpaper" aria-hidden />
       {body}
     </div>

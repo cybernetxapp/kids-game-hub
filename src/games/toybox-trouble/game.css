@@ -712,6 +712,11 @@
   inset: 0;
   overflow: hidden;
 }
+/* While paused nothing on the board moves (or uses battery). */
+.tt-game--paused .tt-cam *,
+.tt-game--paused .tt-hud * {
+  animation-play-state: paused;
+}
 /* The camera: the board moves underneath, following whoever's turn it is. */
 .tt-cam {
   position: absolute;
@@ -735,9 +740,8 @@
   left: 0;
   top: 0;
   border-radius: 2.2%;
-  border: max(6px, 1.1%) solid #b5743a;
-  outline: 4px solid var(--ink);
-  box-shadow: 0 14px 0 rgba(59, 42, 90, 0.28), 0 0 0 max(10px, 1.6%) rgba(255, 255, 255, 0.18);
+  /* A wooden frame drawn outside the board, so squares and toys stay exactly where the camera puts them. */
+  box-shadow: 0 0 0 7px #b5743a, 0 0 0 10px var(--ink), 0 8px 0 10px rgba(59, 42, 90, 0.28);
   background: #b06a30;
   transition: transform 0.65s cubic-bezier(0.3, 0.9, 0.3, 1), width 0.45s ease, height 0.45s ease;
   will-change: transform;
@@ -828,19 +832,57 @@
     max-width: 100%;
   }
 }
-/* Short landscape phones: the side panel scrolls if it doesn't all fit. */
+/* Short landscape phones: a slimmer turn card on top, the standings scroll below it, and
+   messages pop up beside it at the bottom (above the card they would be off the screen). */
 @media (max-height: 520px) and (min-aspect-ratio: 1/1) {
   .tt-hud--panel {
-    top: calc(var(--pad-top) + 56px);
+    top: calc(var(--pad-top) + 60px);
     gap: 6px;
     justify-content: flex-start;
-    overflow-y: auto;
-    pointer-events: auto;
-    touch-action: pan-y;
-    scrollbar-width: none;
   }
   .tt-hud--panel .tt-dock {
     order: -1;
+    flex: none;
+    position: static;
+  }
+  .tt-hud--panel .tt-standings {
+    min-height: 0;
+    overflow-y: auto;
+    touch-action: pan-y;
+    scrollbar-width: none;
+  }
+  .tt-hud--panel .tt-stand {
+    flex: none;
+    box-shadow: none;
+  }
+  .tt-hud--panel .tt-toast {
+    left: calc(100% + 14px);
+    bottom: 6px;
+    max-width: calc(100vw - 100% - var(--pad-left) - var(--pad-right) - 28px);
+  }
+  .toybox-trouble .tt-hud--panel .tt-turn {
+    padding: 6px 10px;
+    gap: 5px;
+    border-top-width: 8px;
+  }
+  .tt-hud--panel .tt-turn__who .tt-char {
+    width: 38px;
+    height: 43px;
+  }
+  .tt-hud--panel .tt-die {
+    width: 64px;
+    height: 64px;
+  }
+  .tt-hud--panel .tt-roll-btn {
+    min-height: 58px;
+  }
+  .tt-hud--panel .tt-keybtn {
+    min-height: 44px;
+    padding: 2px 10px;
+  }
+  .tt-hud--panel .tt-turn__banner {
+    padding: 3px 8px;
+    font-size: 0.95rem;
   }
 }
 
@@ -1115,6 +1157,10 @@
   font-weight: 700;
   text-align: center;
   animation: tt-fade 0.3s ease;
+}
+/* Kept in the layout but invisible, so the card stays the same height. */
+.tt-turn__banner--empty {
+  visibility: hidden;
 }
 .tt-standings {
   display: flex;
@@ -1519,13 +1565,32 @@
 .tt-stats-table th[scope='row'] {
   text-align: left;
 }
+/* Pinned to the bottom of the panel: "Play again" is always in sight, however many awards there are. */
 .tt-results__buttons {
+  position: sticky;
+  bottom: -8px;
+  z-index: 1;
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  margin: auto -8px -8px;
+  padding: 8px 8px 12px;
+  background: var(--card);
+  border-top: 3px solid var(--line);
 }
 .tt-results__buttons .tt-btn {
-  flex: 1 1 150px;
+  flex: 1 1 130px;
+  padding: 6px 10px;
+}
+.tt-results__buttons .tt-btn--go {
+  flex-basis: 100%;
+  min-height: 56px;
+}
+@media (max-height: 520px) {
+  .tt-results__buttons .tt-btn {
+    min-height: 44px;
+    font-size: 0.95rem;
+  }
 }
 @media (max-aspect-ratio: 1/1) {
   .tt-results {
@@ -1613,6 +1678,15 @@
 .tt-tab--on {
   background: var(--ink);
   color: #fff;
+}
+.tt-tab__new {
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: var(--pink);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 800;
 }
 .tt-shop__grid,
 .tt-coll__grid {

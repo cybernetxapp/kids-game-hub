@@ -1,12 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ToyCharacter } from '../art/Characters';
 import { DieFace, HatIcon, LockIcon, StarIcon, ToyIcon } from '../art/Icons';
 import { ACHIEVEMENT_BY_ID } from '../data/achievements';
 import { CHARACTER_BY_ID } from '../data/characters';
 import { COSMETIC_BY_ID, SHOP, type ShopCategory, type ShopEntry } from '../data/shop';
 import { TOY_BY_ID } from '../data/toys';
-import { owns, type ToySave } from '../progress/save';
-import { VictoryEffect } from './Results';
+import { owns, type AwardResult, type ToySave } from '../progress/save';
+import { NewAwards, VictoryEffect } from './Results';
 import { Btn, Dialog, Screen, Stars } from './kit';
 
 /**
@@ -49,18 +49,28 @@ export function describeItem(id: string): string {
 
 interface Props {
   save: ToySave;
-  onBuy: (id: string) => boolean;
+  /** Returns any awards the purchase earned, or null if it didn't go through. */
+  onBuy: (id: string) => AwardResult[] | null;
   onEquip: (id: string, slot: 'character' | 'dice' | 'hat' | 'effect') => void;
+  onSeen: (ids: string[]) => void;
   onBack: () => void;
   motion: 'lively' | 'calm' | 'off';
 }
 
-export function Shop({ save, onBuy, onEquip, onBack, motion }: Props) {
+export function Shop({ save, onBuy, onEquip, onSeen, onBack, motion }: Props) {
   const [tab, setTab] = useState<ShopCategory>('character');
   const [confirm, setConfirm] = useState<ShopEntry | null>(null);
-  const [thanks, setThanks] = useState<ShopEntry | null>(null);
+  const [thanks, setThanks] = useState<{ entry: ShopEntry; awards: AwardResult[] } | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const items = SHOP.filter((s) => s.category === tab);
+
+  // Things on this tab stop being "New!" once they've been on screen for a moment.
+  useEffect(() => {
+    const ids = SHOP.filter((s) => s.category === tab && save.fresh.includes(s.id)).map((s) => s.id);
+    if (!ids.length) return;
+    const h = setTimeout(() => onSeen(ids), 2500);
+    return () => clearTimeout(h);
+  }, [tab, save.fresh, onSeen]);
 
   const equippedId = (e: ShopEntry) =>
     e.category === 'character' ? save.equipped.character === e.id : e.category === 'dice' ? save.equipped.dice === e.id : e.category === 'hat' ? save.equipped.hat === e.id : e.category === 'effect' ? save.equipped.effect === e.id : false;
@@ -71,6 +81,7 @@ export function Shop({ save, onBuy, onEquip, onBack, motion }: Props) {
         {TABS.map((t) => (
           <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className={`tt-tab${tab === t.id ? ' tt-tab--on' : ''}`} onClick={() => setTab(t.id)}>
             {t.label}
+            {tab !== t.id && SHOP.some((s) => s.category === t.id && save.fresh.includes(s.id)) && <span className="tt-tab__new">New!</span>}
           </button>
         ))}
       </div>
@@ -144,9 +155,9 @@ export function Shop({ save, onBuy, onEquip, onBack, motion }: Props) {
                 <Btn
                   kind="gold"
                   onClick={() => {
-                    const ok = onBuy(confirm.id);
+                    const awards = onBuy(confirm.id);
                     setConfirm(null);
-                    if (ok) setThanks(confirm);
+                    if (awards) setThanks({ entry: confirm, awards });
                   }}
                 >
                   Yes, buy it!
@@ -174,10 +185,11 @@ export function Shop({ save, onBuy, onEquip, onBack, motion }: Props) {
         </Dialog>
       )}
       {thanks && (
-        <Dialog title={`${thanks.name} is yours!`} onClose={() => setThanks(null)} actions={<Btn kind="go" onClick={() => setThanks(null)}>Yay!</Btn>}>
+        <Dialog title={`${thanks.entry.name} is yours!`} onClose={() => setThanks(null)} actions={<Btn kind="go" onClick={() => setThanks(null)}>Yay!</Btn>}>
           <div className="tt-confirm">
-            <ItemPicture entry={thanks} size={110} />
-            {thanks.category !== 'toy' && <p>It&rsquo;s ready to use{thanks.category === 'character' ? ' in your next match' : ''}.</p>}
+            <ItemPicture entry={thanks.entry} size={110} />
+            {thanks.entry.category !== 'toy' && <p>Tap &ldquo;Use&rdquo; to take it to your next match.</p>}
+            {thanks.awards.length > 0 && <NewAwards awards={thanks.awards} />}
           </div>
         </Dialog>
       )}

@@ -3,6 +3,7 @@ import { isValidMap } from './mapgen';
 import {
   BOUNCY_MAX,
   BOUNCY_MIN,
+  EVENTS,
   GIFT_FALLBACK_STARS,
   GOLDEN_STARS,
   JACK_BACK,
@@ -419,4 +420,44 @@ export function isValidMatch(raw: unknown): raw is MatchState {
       Array.isArray(p.seen) &&
       !!p.stats,
   );
+}
+
+const count = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
+
+/**
+ * Loads a saved match, mending small damage so it can always be played to the end: missing
+ * counts become 0, a missing difficulty becomes Normal and exactly one human is the home player
+ * (without one, nobody would be paid). Returns null when the match can't be used at all.
+ */
+export function repairMatch(raw: unknown): MatchState | null {
+  if (!isValidMatch(raw)) return null;
+  const mode: MatchMode = raw.players.some((p) => p.kind === 'ai') ? 'ai' : 'local';
+  const marked = raw.players.findIndex((p) => p.home === true && p.kind === 'human');
+  const home = marked >= 0 ? marked : raw.players.findIndex((p) => p.kind === 'human');
+  if (home < 0) return null;
+  const roll = raw.lastRoll;
+  return {
+    ...raw,
+    mode,
+    difficulty: raw.difficulty === 'easy' || raw.difficulty === 'hard' ? raw.difficulty : 'normal',
+    turnCount: count(raw.turnCount),
+    bonusRoll: raw.bonusRoll === true,
+    lastRoll: Number.isInteger(roll) && roll! >= 1 && roll! <= 6 ? roll : null,
+    winner: null,
+    players: raw.players.map((p, i) => {
+      const stats = emptyStats();
+      for (const k of Object.keys(stats) as (keyof PlayerStats)[]) stats[k] = count(p.stats[k]);
+      return {
+        ...p,
+        home: i === home,
+        key: p.key === true,
+        shield: p.shield === true,
+        stars: count(p.stars),
+        toys: p.toys.filter((t) => typeof t === 'string'),
+        opened: p.opened.filter((sq) => Number.isInteger(sq)),
+        seen: p.seen.filter((k) => Object.hasOwn(EVENTS, k)),
+        stats,
+      };
+    }),
+  };
 }

@@ -7,7 +7,7 @@ import { CHARACTER_BY_ID } from '../data/characters';
 import { COSMETIC_BY_ID } from '../data/shop';
 import { TOY_BY_ID } from '../data/toys';
 import { standings, type MatchState } from '../engine/match';
-import type { MatchReward, Motion } from '../progress/save';
+import type { AwardResult, MatchReward, Motion } from '../progress/save';
 import { Btn } from './kit';
 
 /**
@@ -57,6 +57,29 @@ export function VictoryEffect({ effect, motion }: { effect: string; motion: Moti
         </span>
       ))}
     </div>
+  );
+}
+
+/** Awards just earned, with what they unlocked. */
+export function NewAwards({ awards }: { awards: readonly AwardResult[] }) {
+  return (
+    <ul className="tt-new-awards" aria-label="New awards">
+      {awards.map((a) => {
+        const def = ACHIEVEMENT_BY_ID.get(a.id)!;
+        return (
+          <li key={a.id} className="tt-new-award">
+            <AwardIcon icon={def.icon} color={def.color} size={48} />
+            <div>
+              <b>New award: {def.name}!</b>
+              <span>
+                {def.description} +{a.stars} stars
+              </span>
+              {a.unlocks.length > 0 && <small>Unlocked: {a.unlocks.map((u) => CHARACTER_BY_ID.get(u)?.name ?? COSMETIC_BY_ID.get(u)?.name ?? u).join(', ')}</small>}
+            </div>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -155,23 +178,7 @@ export function Results({ match, reward, effect, hat, motion, sound, onPlayAgain
           <p className="tt-note">Stars for this match have already been collected.</p>
         )}
 
-        {reward && reward.awards.length > 0 && (
-          <ul className="tt-new-awards" aria-label="New awards">
-            {reward.awards.map((a) => {
-              const def = ACHIEVEMENT_BY_ID.get(a.id)!;
-              return (
-                <li key={a.id} className="tt-new-award">
-                  <AwardIcon icon={def.icon} color={def.color} size={48} />
-                  <div>
-                    <b>New award: {def.name}!</b>
-                    <span>{def.description}</span>
-                    {a.unlocks.length > 0 && <small>Unlocked: {a.unlocks.map((u) => CHARACTER_BY_ID.get(u)?.name ?? COSMETIC_BY_ID.get(u)?.name ?? u).join(', ')}</small>}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        )}
+        {reward && reward.awards.length > 0 && <NewAwards awards={reward.awards} />}
 
         {home && home.toys.length > 0 && <p className="tt-note">Toys found: {home.toys.map((t) => TOY_BY_ID.get(t)?.name).join(', ')}</p>}
 

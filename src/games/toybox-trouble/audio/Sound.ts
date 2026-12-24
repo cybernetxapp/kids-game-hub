@@ -72,6 +72,11 @@ export class Sound {
   private voices = 0;
   private closed = false;
 
+  /** Ready for use again (React StrictMode closes and reopens the game once in development). */
+  open(): void {
+    this.closed = false;
+  }
+
   unlock(): void {
     if (this.closed) return;
     if (!this.ctx) {
@@ -104,7 +109,8 @@ export class Sound {
       silent.connect(ctx.destination);
       silent.start();
     }
-    if (this.ctx.state === 'suspended' && !this.paused) void this.ctx.resume().catch(() => {});
+    // 'interrupted' is what iPhones report after a call or Siri.
+    if (this.ctx.state !== 'running' && !this.paused) void this.ctx.resume().catch(() => {});
     this.ensureMusic();
   }
 
@@ -193,6 +199,8 @@ export class Sound {
     if (!ctx || !this.musicBus) return;
     const menu = this.mode === 'menu';
     const stepDur = menu ? 60 / 104 / 2 : 60 / 120 / 4;
+    // After a hiccup, carry on from now instead of playing all the missed notes at once.
+    if (this.nextNote < ctx.currentTime) this.nextNote = ctx.currentTime + 0.05;
     while (this.nextNote < ctx.currentTime + 0.25) {
       const t = this.nextNote;
       if (menu) {

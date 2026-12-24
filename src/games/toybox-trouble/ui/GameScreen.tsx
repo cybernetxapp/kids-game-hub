@@ -38,6 +38,11 @@ export const TIMING: Record<Motion, Timing> = {
   off: { roll: 120, step: 0, ramp: 0, slide: 0, event: 1700, overshoot: 1200, next: 200, bonus: 900, win: 900 },
 };
 
+/** Computer turns play a little faster, so children spend less time watching and more time rolling. */
+export function brisk(t: Timing): Timing {
+  return { ...t, roll: t.roll * 0.75, step: t.step * 0.75, ramp: t.ramp * 0.8, slide: t.slide * 0.8, event: t.event * 0.85, next: t.next * 0.75 };
+}
+
 const EVENT_SFX: Record<string, Sfx> = {
   jack: 'pop',
   treasure: 'chest',
@@ -53,6 +58,14 @@ const EVENT_SFX: Record<string, Sfx> = {
 };
 
 type EventStep = Extract<Step, { t: 'event' }>;
+
+/** What a player is carrying, as shown in the standings. */
+interface Held {
+  key: boolean;
+  shield: boolean;
+  stars: number;
+}
+const heldBy = (state: MatchState): Held[] => state.players.map(({ key, shield, stars }) => ({ key, shield, stars }));
 
 interface Props {
   controller: MatchController;
@@ -76,12 +89,13 @@ export function GameScreen({ controller, motion, sound, dice, hat, hubPaused, on
     () => '',
   );
   const state = controller.state;
-  const T = TIMING[motion];
 
   const [shown, setShown] = useState<number[]>(() => state.players.map((p) => p.pos));
   const [moveMs, setMoveMs] = useState<number[]>(() => state.players.map(() => 0));
   const [anims, setAnims] = useState<Anim[]>(() => state.players.map(() => 'idle'));
   const [exprs, setExprs] = useState<Expression[]>(() => state.players.map(() => 'idle'));
+  // The saved state is already the finished turn, so these change only as the script reveals them.
+  const [held, setHeld] = useState<Held[]>(() => heldBy(state));
   const [active, setActive] = useState(() => currentPlayer(state));
   const [die, setDie] = useState<{ value: number; rolling: boolean }>({ value: state.lastRoll ?? 1, rolling: false });
   const [popup, setPopup] = useState<EventStep | null>(null);
@@ -89,7 +103,7 @@ export function GameScreen({ controller, motion, sound, dice, hat, hubPaused, on
   const [banner, setBanner] = useState<string | null>(null);
   /** false: the camera follows the toy close up. true: the whole board fits on screen. */
   const [overview, setOverview] = useState(false);
-  const [menu, setMenu] = useState<'none' | 'pause' | 'restart' | 'leave' | 'guide'>('none');
+  const [menu, setMenu] = useState<'none' | 'pause' | 'restart' | 'leave' | 'guide' | 'pause-guide'>('none');
   const [useKey, setUseKey] = useState(false);
   const [explain, setExplain] = useState<string | null>(null);
   const [won, setWon] = useState<number | null>(null);
@@ -130,6 +144,8 @@ export function GameScreen({ controller, motion, sound, dice, hat, hubPaused, on
   const play = useCallback(
     async (script: Step[], id: number) => {
       const run = ++playing.current;
+      const T = controller.state.players[script[0].player].kind === 'ai' ? brisk(TIMING[motion]) : TIMING[motion];
+      const hold = (who: number, change: (h: Held) => Partial<Held>) => setHeld((all) => all.map((h, i) => (i === who ? { ...h, ...change(h) } : h)));
       const alive = () => run === playing.current;
       const wait = (ms: number) => clock.wait(ms);
       for (const s of script) {
@@ -139,6 +155,7 @@ export function GameScreen({ controller, motion, sound, dice, hat, hubPaused, on
             setActive(s.player);
             setBanner(null);
             if (s.usedKey) {
+              hold(s.player, () => ({ key: false }));
               sound.play('key');
               setToast('Wind-Up Key used: an extra roll after this one!');
             }
@@ -206,6 +223,7 @@ export function GameScreen({ controller, motion, sound, dice, hat, hubPaused, on
           case 'shield':
             mood(s.player, 'happy', 'happy');
             sound.play('shield');
+            hold(s.player, () => ({ shield: false }));
             setToast('Pop! Your Bubble Shield kept you safe!');
             await wait(1100);
             setToast(null);
@@ -213,11 +231,14 @@ export function GameScreen({ controller, motion, sound, dice, hat, hubPaused, on
             break;
           case 'event': {
             const def = EVENTS[s.kind];
-            const good = s.empty ? true : def.good === 'mixed' ? s.dir !== 'back' : def.good;
+            // A backwards surprise that moved nobody was stopped by a Bubble Shield.
+            const safe = s.to !== undefined && s.to === s.at;
+            const good = s.empty || safe ? true : def.good === 'mixed' ? s.dir !== 'back' : def.good;
             mood(s.player, s.kind === 'jack' || s.kind === 'rocket' ? 'surprised' : good ? 'happy' : 'sad', s.kind === 'jack' ? 'surprised' : good ? 'happy' : 'sad');
             sound.play(EVENT_SFX[s.kind] ?? 'pop');
             if (s.stars) clock.after(400, () => sound.play('star'));
             setPopup(s);
+            hold(s.player, (h) => ({ key: h.key || s.gained === 'key', shield: h.shield || s.gained === 'shield', stars: h.stars + (s.stars ?? 0) }));
             await new Promise<void>((res) => {
               popupTimer.current = clock.after(T.event, res);
             });
@@ -260,9 +281,10 @@ export function GameScreen({ controller, motion, sound, dice, hat, hubPaused, on
       const st = controller.state;
       setShown(st.players.map((p) => p.pos));
       setMoveMs(st.players.map(() => 0));
+      setHeld(heldBy(st));
       controller.finishAnimation(id);
     },
-    [T, clock, controller, mood, motion, sound],
+    [clock, controller, mood, motion, sound],
   );
 
   // Play every new turn.
@@ -286,12 +308,14 @@ export function GameScreen({ controller, motion, sound, dice, hat, hubPaused, on
 
   // Match over: give the celebration a moment, then the results screen.
   const finishedOnce = useRef(false);
+  const finish = useCallback(() => {
+    if (finishedOnce.current) return;
+    finishedOnce.current = true;
+    onFinished(controller.state);
+  }, [controller, onFinished]);
   useEffect(() => {
-    if (controller.phase === 'over' && !finishedOnce.current) {
-      finishedOnce.current = true;
-      onFinished(controller.state);
-    }
-  }, [version, controller, onFinished]);
+    if (controller.phase === 'over') finish();
+  }, [version, controller, finish]);
 
   // Show whose turn it is when a turn starts.
   const cur = currentPlayer(state);
@@ -302,17 +326,20 @@ export function GameScreen({ controller, motion, sound, dice, hat, hubPaused, on
     setActive(cur);
     setUseKey(false);
     const p = state.players[cur];
-    setBanner(state.bonusRoll ? `${p.name}: extra roll!` : p.kind === 'ai' ? `${p.name} is thinking...` : `${p.name}, your turn!`);
+    const toGo = FINISH - p.pos;
+    if (p.kind === 'human' && toGo <= 6) setBanner(`${p.name}: roll a ${toGo} to win!`);
+    else setBanner(state.bonusRoll ? `${p.name}: extra roll!` : p.kind === 'ai' ? `${p.name} is thinking...` : `${p.name}, your turn!`);
   }, [ready, cur, state]);
 
   const explainTimer = useRef<number | null>(null);
   const onExplain = useCallback(
     (sq: number) => {
+      sound.play('tap');
       setExplain(describeSquare(sq, mapOf(controller.state)));
       if (explainTimer.current) clock.skip(explainTimer.current);
       explainTimer.current = clock.after(3200, () => setExplain(null));
     },
-    [clock, controller],
+    [clock, controller, sound],
   );
 
   const tokens: TokenView[] = useMemo(
@@ -334,12 +361,16 @@ export function GameScreen({ controller, motion, sound, dice, hat, hubPaused, on
 
   const order = useMemo(() => [...state.players.keys()].sort((a, b) => (won === a ? -1 : won === b ? 1 : (shown[b] ?? 0) - (shown[a] ?? 0))), [state.players, shown, won]);
 
+  // The winning roll is already saved and paid, so there's no match left to restart or come back to.
+  const decided = state.winner !== null;
   const canRoll = ready && !paused && curP.kind === 'human';
   const roll = () => {
     if (!canRoll) return;
     sound.play('tap');
     controller.roll(cur, useKey);
   };
+
+  const closeGuide = () => setMenu(menu === 'pause-guide' ? 'pause' : 'none');
 
   const skipPopup = () => {
     if (popupTimer.current !== null) clock.skip(popupTimer.current);
@@ -349,7 +380,7 @@ export function GameScreen({ controller, motion, sound, dice, hat, hubPaused, on
   const activeChar = CHARACTER_BY_ID.get(activeP.character);
 
   return (
-    <section className={`tt-game tt-motion-${motion}`} aria-label="Toybox Trouble match">
+    <section className={`tt-game tt-motion-${motion}${paused ? ' tt-game--paused' : ''}`} aria-label="Toybox Trouble match">
       <Board tokens={tokens} overview={overview} focus={shown[active] ?? 1} map={mapOf(state)} onExplain={onExplain} />
 
       <div className="tt-hud tt-hud--tools" data-hud="tools">
@@ -383,12 +414,12 @@ export function GameScreen({ controller, motion, sound, dice, hat, hubPaused, on
                   {(shown[i] ?? p.pos) === FINISH ? '★' : shown[i] ?? p.pos}
                 </span>
                 <span className="tt-stand__extras">
-                  {p.key && <KeyIcon size={18} label="Has a Wind-Up Key" />}
-                  {p.shield && <ShieldIcon size={18} label="Has a Bubble Shield" />}
-                  {p.home && p.stars > 0 && (
-                    <span className="tt-mini-stars" aria-label={`${p.stars} bonus stars`}>
+                  {held[i].key && <KeyIcon size={18} label="Has a Wind-Up Key" />}
+                  {held[i].shield && <ShieldIcon size={18} label="Has a Bubble Shield" />}
+                  {p.home && held[i].stars > 0 && (
+                    <span className="tt-mini-stars" aria-label={`${held[i].stars} bonus stars`}>
                       <StarIcon size={16} />
-                      {p.stars}
+                      {held[i].stars}
                     </span>
                   )}
                 </span>
@@ -437,7 +468,10 @@ export function GameScreen({ controller, motion, sound, dice, hat, hubPaused, on
                 <KeyIcon size={28} /> {useKey ? 'Key ready: extra roll!' : 'Use Wind-Up Key?'}
               </button>
             )}
-            {banner && <p className="tt-turn__banner">{banner}</p>}
+            {/* Always takes up its space, so the card and the board don't jump about between turns. */}
+            <p key={banner} className={`tt-turn__banner${banner ? '' : ' tt-turn__banner--empty'}`}>
+              {banner ?? '\u00a0'}
+            </p>
           </div>
         </div>
       </div>
@@ -455,15 +489,23 @@ export function GameScreen({ controller, motion, sound, dice, hat, hubPaused, on
               <Btn kind="go" big icon="play" onClick={() => setMenu('none')}>
                 Resume
               </Btn>
-              <Btn kind="blue" icon="help" onClick={() => setMenu('guide')}>
+              <Btn kind="blue" icon="help" onClick={() => setMenu('pause-guide')}>
                 How to play
               </Btn>
-              <Btn kind="soft" icon="restart" onClick={() => setMenu('restart')}>
-                Restart match
-              </Btn>
-              <Btn kind="soft" icon="home" onClick={() => setMenu('leave')}>
-                Back to game menu
-              </Btn>
+              {decided ? (
+                <Btn kind="gold" icon="trophy" onClick={finish}>
+                  See the results
+                </Btn>
+              ) : (
+                <>
+                  <Btn kind="soft" icon="restart" onClick={() => setMenu('restart')}>
+                    Restart match
+                  </Btn>
+                  <Btn kind="soft" icon="home" onClick={() => setMenu('leave')}>
+                    Back to game menu
+                  </Btn>
+                </>
+              )}
             </>
           }
         />
@@ -504,8 +546,8 @@ export function GameScreen({ controller, motion, sound, dice, hat, hubPaused, on
           <p>Don&rsquo;t worry: your match is saved. Tap Continue on the menu to carry on.</p>
         </Dialog>
       )}
-      {menu === 'guide' && (
-        <Dialog title="How to play" onClose={() => setMenu('none')} className="tt-dialog--wide" actions={<Btn kind="go" onClick={() => setMenu('none')}>Got it!</Btn>}>
+      {(menu === 'guide' || menu === 'pause-guide') && (
+        <Dialog title="How to play" onClose={closeGuide} className="tt-dialog--wide" actions={<Btn kind="go" onClick={closeGuide}>Got it!</Btn>}>
           <Guide map={mapOf(state)} />
         </Dialog>
       )}

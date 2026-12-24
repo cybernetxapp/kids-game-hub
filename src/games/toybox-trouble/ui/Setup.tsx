@@ -49,6 +49,25 @@ function fillCharacters(current: string[], count: number, first: string): string
   return out;
 }
 
+/**
+ * Gives `slot` a character. Whoever had it swaps, except that the child (slot 0) never ends up
+ * with a toy they haven't unlocked: they get one of their own instead.
+ */
+export function chooseCharacter(chars: readonly string[], slot: number, id: string, owned: readonly string[]): string[] {
+  const next = [...chars];
+  const other = next.indexOf(id);
+  if (other >= 0 && other !== slot) next[other] = next[slot];
+  next[slot] = id;
+  if (!owned.includes(next[0])) {
+    const mine = owned.find((c) => !next.includes(c)) ?? owned.find((c) => next.indexOf(c) !== slot);
+    if (!mine) return [...chars];
+    const held = next.indexOf(mine);
+    if (held > 0) next[held] = next[0];
+    next[0] = mine;
+  }
+  return next;
+}
+
 export function Setup({ save, nickname, onStart, onBack }: Props) {
   const last = save.lastSetup;
   const [mode, setMode] = useState<MatchMode>(last?.mode ?? 'ai');
@@ -65,13 +84,7 @@ export function Setup({ save, nickname, onStart, onBack }: Props) {
   );
 
   const choose = (slot: number, id: string) => {
-    setChars((c) => {
-      const next = [...c];
-      const other = next.indexOf(id);
-      if (other >= 0 && other !== slot) next[other] = next[slot];
-      next[slot] = id;
-      return next;
-    });
+    setChars((c) => chooseCharacter(c, slot, id, save.characters));
     setPicking(null);
   };
 

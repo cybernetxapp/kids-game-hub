@@ -418,6 +418,8 @@ export const Board = memo(function Board({ tokens, overview, focus, map = CLASSI
   useEffect(() => setPeek({ x: 0, y: 0 }), [focus, overview]);
 
   const onPointerDown = (e: React.PointerEvent) => {
+    // Touch screens often send no click after a drag, so don't let it swallow the next tap.
+    swallowClick.current = false;
     if (overview || e.button !== 0) return;
     drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, px: peek.x, py: peek.y, moved: false };
   };

@@ -4,7 +4,7 @@ import { ToyKindIcon } from '../art/Icons';
 import { ACHIEVEMENTS } from '../data/achievements';
 import { CHARACTERS } from '../data/characters';
 import { TOYS } from '../data/toys';
-import type { ToySave } from '../progress/save';
+import { freshCounts, type ToySave } from '../progress/save';
 import { Guide } from './Guide';
 import { Btn, Dialog, Stars, UiIcon } from './kit';
 
@@ -44,7 +44,7 @@ export function Menu({ save, nickname, onContinue, onNew, onShop, onCollection, 
   const [confirmNew, setConfirmNew] = useState(false);
   const hero = save.equipped.character;
   const friends = CHARACTERS.filter((c) => c.id !== hero && save.characters.includes(c.id)).slice(0, 2);
-  const freshCount = save.fresh.length;
+  const { collection: freshCount, shop: freshShop } = freshCounts(save);
   const m = save.match;
 
   return (
@@ -106,8 +106,9 @@ export function Menu({ save, nickname, onContinue, onNew, onShop, onCollection, 
             </Btn>
           )}
           <div className="tt-menu__row">
-            <Btn kind="gold" icon="shop" onClick={onShop}>
+            <Btn kind="gold" icon="shop" onClick={onShop} label={`Toy Shop${freshShop ? `, ${freshShop} new` : ''}`}>
               Toy Shop
+              {freshShop > 0 && <span className="tt-dot">{freshShop}</span>}
             </Btn>
             <Btn kind="pink" icon="book" onClick={onCollection} label={`My Collection${freshCount ? `, ${freshCount} new` : ''}`}>
               Collection

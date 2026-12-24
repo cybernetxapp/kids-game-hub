@@ -142,7 +142,15 @@ export function Dialog({ title, children, actions, onClose, className }: { title
     ref.current?.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
   }, []);
   return (
-    <div className="tt-dialog-back" onPointerDown={(e) => e.target === e.currentTarget && onClose?.()}>
+    <div
+      className="tt-dialog-back"
+      onClick={(e) => e.target === e.currentTarget && onClose?.()}
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' || !onClose) return;
+        e.stopPropagation();
+        onClose();
+      }}
+    >
       <div ref={ref} className={`tt-dialog${className ? ` ${className}` : ''}`} role="dialog" aria-modal="true" aria-label={title}>
         <h3 className="tt-dialog__title">{title}</h3>
         {children && <div className="tt-dialog__body">{children}</div>}

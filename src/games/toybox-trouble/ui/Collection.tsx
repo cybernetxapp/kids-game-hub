@@ -30,9 +30,10 @@ interface Props {
   save: ToySave;
   onBack: () => void;
   onSeen: (ids: string[]) => void;
+  onPlayAs: (id: string) => void;
 }
 
-export function Collection({ save, onBack, onSeen }: Props) {
+export function Collection({ save, onBack, onSeen, onPlayAs }: Props) {
   const [tab, setTab] = useState<'characters' | 'toys'>('characters');
   const [info, setInfo] = useState<{ kind: 'character'; def: CharacterDef } | { kind: 'toy'; def: ToyDef } | null>(null);
 
@@ -101,7 +102,24 @@ export function Collection({ save, onBack, onSeen }: Props) {
         <Dialog
           title={info.kind === 'character' ? (save.characters.includes(info.def.id) ? info.def.name : `${info.def.name} (locked)`) : save.toys.includes(info.def.id) ? info.def.name : `${info.def.name} (not found yet)`}
           onClose={() => setInfo(null)}
-          actions={<Btn kind="go" onClick={() => setInfo(null)}>OK</Btn>}
+          actions={
+            <>
+              <Btn kind="go" onClick={() => setInfo(null)}>
+                OK
+              </Btn>
+              {info.kind === 'character' && save.characters.includes(info.def.id) && save.equipped.character !== info.def.id && (
+                <Btn
+                  kind="blue"
+                  onClick={() => {
+                    onPlayAs(info.def.id);
+                    setInfo(null);
+                  }}
+                >
+                  Play as {info.def.name}
+                </Btn>
+              )}
+            </>
+          }
         >
           <div className="tt-confirm">
             {info.kind === 'character' ? <ToyCharacter id={info.def.id} size={110} anim="happy" expression="happy" locked={!save.characters.includes(info.def.id)} /> : <ToyIcon id={info.def.id} size={100} locked={!save.toys.includes(info.def.id)} />}
