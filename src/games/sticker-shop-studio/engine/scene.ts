@@ -58,6 +58,14 @@ export function duplicate(scene: Scene, uid: number): Scene {
   return add(scene, { ...rest, x: s.x + (s.x > 860 ? -46 : 46), y: s.y + (s.y > 1060 ? -30 : 30) });
 }
 
+/** Makes sure a sticker is drawn on top of another, right after it, when it is not already. */
+export function raise(scene: Scene, uid: number, over: number): Scene {
+  const at = scene.findIndex((s) => s.uid === uid);
+  const below = scene.findIndex((s) => s.uid === over);
+  if (at < 0 || below < 0 || at > below) return scene;
+  return [...scene.slice(0, at), ...scene.slice(at + 1, below + 1), scene[at], ...scene.slice(below + 1)];
+}
+
 function box(s: Placed, size: SizeOf) {
   const { w, h } = size(s.id);
   const a = (s.r * Math.PI) / 180;

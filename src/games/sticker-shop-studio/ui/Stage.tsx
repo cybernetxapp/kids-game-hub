@@ -4,7 +4,8 @@ import { ROOM_H, ROOM_W } from '../art/rooms';
 import { STICKER_BY_ID } from '../data/stickers';
 import type { ShopId } from '../data/types';
 import { clampLook, distanceTo, drag, handle, hitTest, pinch, zoomAt, type Look, type Point } from '../engine/gesture';
-import { change, find, tidy, type Placed, type Scene } from '../engine/scene';
+import { change, find, raise, tidy, type Placed, type Scene } from '../engine/scene';
+import { snapper, type Guides, type Snap, type Snapper } from '../engine/snap';
 import { Icon } from './icons';
 
 /**
@@ -13,6 +14,9 @@ import { Icon } from './icons';
  * One element listens for all touches and works out which sticker is under the finger from the
  * sticker's real outline. While something is moving, only that sticker's own style changes; the scene
  * (and the save) is updated once, when the finger lifts. That is what keeps it smooth on phones.
+ *
+ * With the snap helper on, a dragged sticker is drawn where it will land, with a glow on what it is
+ * landing on. The finger's own position is always kept, so pulling a little further lets go.
  *
  * One finger: tap to pick, drag to move, corner handle to resize and turn. Two fingers: resize and
  * turn the picked sticker, or look closer at the shop if nothing is picked.
@@ -26,6 +30,10 @@ export interface StageHandle {
   scale(): number;
   /** Settle anything in mid-air where it is. */
   finish(): void;
+  /** Where a sticker held over the shop would settle, in the scene and on screen. Shows the guides. */
+  hover(s: Placed): { spot: Placed; px: Point };
+  /** The sticker from the tray has gone: put the guides away. */
+  leave(): void;
   zoom(): void;
 }
 interface Props {
@@ -35,9 +43,12 @@ interface Props {
   selected: number | null;
   /** The newest sticker gets a little landing bounce. */
   fresh: number | null;
+  /** Is the snap helper on? */
+  snap: boolean;
   onSelect: (uid: number | null) => void;
   onChange: (scene: Scene) => void;
   onLift?: () => void;
+  onSnap?: () => void;
   onZoomed?: (zoomed: boolean) => void;
 }
 
@@ -47,6 +58,10 @@ const place = (s: Placed, w: number, h: number) => `translate(${s.x - w / 2}px, 
 const TAP = 6;
 /** How far outside a sticker a finger may land, in pixels. */
 const SLOP = 14;
+/** How far the snap helper may move a sticker: pixels, then its limits in scene units. */
+const REACH = { px: 18, min: 14, max: 40 };
+const NOTHING: readonly string[] = [];
+const line = (points: readonly Point[]) => `M${points.map((p) => `${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join('L')}`;
 
 const StickerImage = memo(function StickerImage({ s, fresh }: { s: Placed; fresh: boolean }) {
   const { url, w, h } = artOf(s.id, s.f);
@@ -64,7 +79,7 @@ type Mode =
   | { kind: 'pan'; look: Look; px: Point; moved: boolean }
   | { kind: 'look'; look: Look; ids: [number, number]; a: Point; b: Point };
 
-export function Stage({ ref, shop, scene, selected, fresh, onSelect, onChange, onLift, onZoomed }: Props) {
+export function Stage({ ref, shop, scene, selected, fresh, snap, onSelect, onChange, onLift, onSnap, onZoomed }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const layer = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLDivElement>(null);
@@ -74,10 +89,14 @@ export function Stage({ ref, shop, scene, selected, fresh, onSelect, onChange, o
   const mode = useRef<Mode | null>(null);
   const live = useRef<Placed | null>(null);
   const liveLook = useRef(look);
+  const area = useRef<SVGPathElement>(null);
+  const lines = useRef<SVGPathElement>(null);
+  /** The snap helper at work: for which sticker, and what it is holding on to. */
+  const magnet = useRef<{ of: Placed; to: Snapper; last: Snap | null } | null>(null);
   const fit = Math.min(box.w / VIEW.w, box.h / VIEW.h);
   // Handlers read the latest values from here, so they never go stale mid-gesture.
-  const now = useRef({ scene, selected, box, fit, onSelect, onChange, onLift });
-  now.current = { scene, selected, box, fit, onSelect, onChange, onLift };
+  const now = useRef({ shop, scene, selected, box, fit, snap, onSelect, onChange, onLift, onSnap });
+  now.current = { shop, scene, selected, box, fit, snap, onSelect, onChange, onLift, onSnap };
 
   useLayoutEffect(() => {
     const el = root.current!;
@@ -133,16 +152,48 @@ export function Stage({ ref, shop, scene, selected, fresh, onSelect, onChange, o
     [camera, drawFrame],
   );
   const drawLive = useCallback(
-    (spot: Pick<Placed, 'x' | 'y' | 'k' | 'r'>) => {
-      const s = tidy({ ...live.current!, ...spot });
+    (spot: Pick<Placed, 'x' | 'y' | 'k' | 'r'> & { f?: boolean }, over: number | null = null) => {
+      const was = live.current!;
+      const s = tidy({ ...was, ...spot });
       live.current = s;
       const el = layer.current!.querySelector<HTMLElement>(`[data-uid="${s.uid}"]`);
-      const { w, h } = artOf(s.id, s.f);
-      if (el) el.style.transform = place(s, w, h);
+      const { url, w, h } = artOf(s.id, s.f);
+      if (el) {
+        el.style.transform = place(s, w, h);
+        if (s.f !== was.f) el.querySelector('img')!.src = url;
+        const { scene: sc } = now.current;
+        el.style.zIndex = over !== null && raise(sc, s.uid, over) !== sc ? '1' : '';
+      }
       drawFrame(s);
     },
     [drawFrame],
   );
+
+  const guide = useCallback((g: Guides | null) => {
+    area.current?.setAttribute('d', g?.area ? `${line(g.area)}Z` : '');
+    lines.current?.setAttribute('d', g ? g.lines.map(line).join('') : '');
+  }, []);
+  /** Lets the snap helper settle a sticker that is being held at `s`, picked up as it was in `from`. */
+  const attract = useCallback(
+    (s: Placed, from: Placed): Snap | null => {
+      const { shop: here, scene: sc, snap: on } = now.current;
+      if (!on) return null;
+      let m = magnet.current;
+      if (!m || m.of.uid !== s.uid || m.of.id !== s.id) magnet.current = m = { of: s, to: snapper(here, sc, from), last: null };
+      const held = m.last?.held ?? NOTHING;
+      const { px, min, max } = REACH;
+      const next = m.to(s, Math.min(max, Math.max(min, px / camera(liveLook.current).u)), held);
+      if (next.held.some((key) => !held.includes(key))) now.current.onSnap?.();
+      m.last = next;
+      guide(next.guides);
+      return next;
+    },
+    [camera, guide],
+  );
+  const release = useCallback(() => {
+    magnet.current = null;
+    guide(null);
+  }, [guide]);
 
   // After React has drawn, line the camera and the frame up with the current state.
   useLayoutEffect(() => {
@@ -164,12 +215,17 @@ export function Stage({ ref, shop, scene, selected, fresh, onSelect, onChange, o
       return;
     }
     const s = live.current;
+    const over = magnet.current?.last?.over ?? null;
     live.current = null;
+    release();
     if (!s || !m) return;
+    const el = layer.current?.querySelector<HTMLElement>(`[data-uid="${s.uid}"]`);
+    if (el) el.style.zIndex = '';
     const { scene: sc, onChange: commit } = now.current;
-    const next = change(sc, s.uid, s);
+    let next = change(sc, s.uid, s);
+    if (over !== null) next = raise(next, s.uid, over);
     if (next !== sc) commit(next);
-  }, [lift]);
+  }, [lift, release]);
 
   const stagePoint = (p: Point): Point => {
     const r = root.current!.getBoundingClientRect();
@@ -200,6 +256,7 @@ export function Stage({ ref, shop, scene, selected, fresh, onSelect, onChange, o
       const under = m?.kind === 'drag' && distanceTo(m.from, at, polysOf) <= slop ? m.from : null;
       const target = moving ?? picked ?? under;
       live.current = null;
+      release();
       if (target) {
         begin(target);
         if (sel !== target.uid) pick(target.uid);
@@ -238,7 +295,9 @@ export function Stage({ ref, shop, scene, selected, fresh, onSelect, onChange, o
         if (now.current.selected !== m.from.uid) now.current.onSelect(m.from.uid);
         now.current.onLift?.();
       }
-      drawLive(drag(m.from, m.a, toScene(px)));
+      const to = tidy({ ...m.from, ...drag(m.from, m.a, toScene(px)) });
+      const s = attract(to, m.from);
+      drawLive(s ? { ...to, x: s.x, y: s.y, f: s.f } : to, s?.over);
     } else if (m.kind === 'handle') drawLive(handle(m.from, m.a, toScene(px)));
     else if (m.kind === 'pinch') {
       const [p, q] = m.ids.map((id) => fingers.current.get(id));
@@ -298,6 +357,14 @@ export function Stage({ ref, shop, scene, selected, fresh, onSelect, onChange, o
         fingers.current.clear();
         settle();
       },
+      hover(s) {
+        const to = attract(s, s);
+        const spot = to ? tidy({ ...s, x: to.x, y: to.y, f: to.f }) : s;
+        const r = root.current!.getBoundingClientRect();
+        const c = camera(liveLook.current);
+        return { spot, px: { x: r.left + c.x + spot.x * c.u, y: r.top + c.y + spot.y * c.u } };
+      },
+      leave: release,
       zoom() {
         const { box: b, scene: sc, selected: sel } = now.current;
         const l = liveLook.current;
@@ -310,7 +377,7 @@ export function Stage({ ref, shop, scene, selected, fresh, onSelect, onChange, o
         setLook(clampLook({ z: next.z, x: next.x - p.x, y: next.y - p.y }, b.w, b.h));
       },
     }),
-    [camera, settle, toScene],
+    [attract, camera, release, settle, toScene],
   );
 
   const picked = find(scene, selected);
@@ -321,6 +388,10 @@ export function Stage({ ref, shop, scene, selected, fresh, onSelect, onChange, o
         {scene.map((s) => (
           <StickerImage key={s.uid} s={s} fresh={s.uid === fresh} />
         ))}
+        <svg className="sss-guides" width={ROOM_W} height={ROOM_H} aria-hidden="true">
+          <path ref={area} className="sss-guides__area" />
+          <path ref={lines} className="sss-guides__line" />
+        </svg>
       </div>
       {picked && (
         <div ref={frame} className="sss-frame" data-testid="frame">

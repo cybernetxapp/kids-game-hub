@@ -3,7 +3,7 @@
  * pats, little bells, and a slow music box. The hub's Sound and Music switches decide what plays,
  * and everything stops while the game is paused.
  */
-export type Sfx = 'tap' | 'peel' | 'stick' | 'bin' | 'copy' | 'turn' | 'undo' | 'nope' | 'photo' | 'tick' | 'star' | 'open';
+export type Sfx = 'tap' | 'peel' | 'stick' | 'bin' | 'copy' | 'turn' | 'undo' | 'nope' | 'photo' | 'tick' | 'star' | 'open' | 'snap';
 
 const hz = (m: number) => 440 * 2 ** ((m - 69) / 12);
 // Music box in C, one note per half-beat; null is a rest.
@@ -158,6 +158,7 @@ export class Sound {
       case 'undo': return this.slide(560, 330, t, 0.13, 0.18);
       case 'nope': return this.slide(260, 200, t, 0.14, 0.2);
       case 'photo': this.paper(t, 0.05, 4000, 2500, 0.5); this.paper(t + 0.09, 0.07, 2500, 1200, 0.4); return chime([84, 88, 91], 0.09, 0.22);
+      case 'snap': return this.bell(91, t, 0.22, 0.13, fx);
       case 'tick': return chime([88, 93], 0.06, 0.22);
       case 'star': return chime([72, 76, 79, 84, 88], 0.1);
       case 'open': return chime([67, 72, 76], 0.08, 0.2);

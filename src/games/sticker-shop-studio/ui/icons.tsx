@@ -6,7 +6,7 @@ import type { Category } from '../data/types';
 
 /** Interface pictures, inked with the same pen as the stickers. */
 
-export type IconName = 'back' | 'undo' | 'redo' | 'save' | 'bigger' | 'smaller' | 'turn' | 'flip' | 'copy' | 'front' | 'behind' | 'bin' | 'zoom' | 'unzoom' | 'fresh' | 'star' | 'star-empty' | 'lock' | 'tick' | 'close' | 'play' | 'album' | 'handle';
+export type IconName = 'back' | 'undo' | 'redo' | 'save' | 'bigger' | 'smaller' | 'turn' | 'flip' | 'copy' | 'front' | 'behind' | 'bin' | 'zoom' | 'unzoom' | 'fresh' | 'star' | 'star-empty' | 'lock' | 'tick' | 'close' | 'play' | 'album' | 'handle' | 'magnet';
 
 const line = (p: Pen, d: string, w = 3.4) => p.l(d, INK, w);
 const DRAW: Record<IconName, (p: Pen) => void> = {
@@ -32,6 +32,10 @@ const DRAW: Record<IconName, (p: Pen) => void> = {
   close: (p) => line(p, 'M-7 -7L7 7M7 -7L-7 7'),
   play: (p) => void p.p('M-7 -10L11 0L-7 10Z', P.white, { sh: false }),
   album: (p) => void p.rr(-11, -12, 22, 24, 4, P.straw, { sh: false }).rr(-6, -8, 13, 10, 2, P.white, { sh: false, line: 1.5 }).heart(0.5, -3, 3, P.rose, { line: 0 }).l('M-6 7L7 7', P.white, 2.2),
+  magnet: (p) => {
+    p.p('M-12 -11L-12 1C-12 17 12 17 12 1L12 -11L4.5 -11L4.5 1C4.5 6.5 -4.5 6.5 -4.5 1L-4.5 -11Z', P.rose, { sh: false });
+    for (const x of [-12, 4.5]) p.p(`M${x} -11L${x + 7.5} -11L${x + 7.5} -5L${x} -5Z`, P.white, { sh: false });
+  },
   handle: (p) => line(p, 'M-7 -7L7 7M-7 -1L-7 -7L-1 -7M7 1L7 7L1 7', 3),
 };
 const icons = new Map<string, string>();

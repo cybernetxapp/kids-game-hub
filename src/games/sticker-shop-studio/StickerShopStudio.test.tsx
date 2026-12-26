@@ -197,13 +197,88 @@ describe('touching the shop', () => {
     const { saved, view } = play(one());
     press('Continue decorating');
     down(1, 500, 600);
-    move(1, 600, 600);
+    move(1, 600, 760);
     fireEvent.pointerCancel(stage(), { pointerId: 1 });
     expect(saved().shops.burger![0].x).toBe(600);
-    down(1, 600, 600);
-    move(1, 700, 600);
+    down(1, 600, 760);
+    move(1, 700, 760);
     view.unmount();
     expect(saved().shops.burger![0].x).toBe(700);
+  });
+});
+
+describe('snap helper', () => {
+  const counter = { uid: 1, id: 'burger-counter', x: 500, y: 800, k: 1.3, r: 0, f: false };
+  const shop = (...rest: StudioSave['shops']['burger'] & object) => keepScene(emptySave(), 'burger', rest);
+  const guide = () => document.querySelector('.sss-guides__area')!.getAttribute('d');
+
+  it('lands food on the counter, glowing while it is held there, and in front of it', () => {
+    // The burger is under the counter in the pile to begin with.
+    const { saved } = play(shop({ uid: 2, id: 'burger', x: 300, y: 1000, k: 0.85, r: 0, f: false }, counter));
+    press('Continue decorating');
+    down(1, 300, 1000);
+    move(1, 440, 750); // over the front of the counter, a little too low
+    expect(guide()).toMatch(/^M.*Z$/);
+    up(1, 440, 750);
+    expect(guide()).toBe('');
+    const [first, burger] = saved().shops.burger!;
+    expect(first).toEqual(counter);
+    expect(burger).toMatchObject({ uid: 2, id: 'burger' });
+    expect(burger.y).toBeLessThan(745);
+    expect(burger.y).toBeGreaterThan(700);
+    press('Undo');
+    expect(saved().shops.burger!.map((s) => s.uid)).toEqual([2, 1]);
+  });
+
+  it('turns a sign to face along the other wall as it crosses the corner', () => {
+    const { saved } = play(shop({ uid: 1, id: 'menu-burger', x: 750, y: 400, k: 1, r: 0, f: false }));
+    press('Continue decorating');
+    const img = () => document.querySelector<HTMLImageElement>('.sss-sticker img')!.src;
+    const facing = img();
+    down(1, 750, 400);
+    move(1, 250, 400);
+    const turned = img();
+    expect(turned).not.toBe(facing);
+    move(1, 750, 400);
+    expect(img()).toBe(facing);
+    move(1, 250, 400);
+    up(1, 250, 400);
+    expect(saved().shops.burger![0]).toMatchObject({ f: true });
+    expect(img()).toBe(turned);
+  });
+
+  it('can be switched off, which is remembered, and then never moves anything', () => {
+    const { saved, view, sdk } = play(shop(counter, { uid: 2, id: 'burger', x: 300, y: 1000, k: 0.85, r: 0, f: false }));
+    press('Continue decorating');
+    const button = () => screen.getByRole('button', { name: 'Snap helper' });
+    expect(button()).toHaveAttribute('aria-pressed', 'true');
+    press('Snap helper');
+    expect(saved().snap).toBe(false);
+    view.unmount();
+    render(<StickerShopStudio sdk={sdk} />);
+    press('Continue decorating');
+    expect(button()).toHaveAttribute('aria-pressed', 'false');
+    down(1, 300, 1000);
+    move(1, 440, 750);
+    expect(guide()).toBeFalsy();
+    up(1, 440, 750);
+    expect(saved().shops.burger![1]).toMatchObject({ x: 440, y: 750 });
+  });
+
+  it('shows and keeps the landing spot of a sticker pulled from the tray', () => {
+    const { saved } = play(shop(counter));
+    press('Continue decorating');
+    fireEvent.click(screen.getByRole('tab', { name: 'Food' }));
+    const burger = document.querySelector('[data-sticker-id="burger"]')!;
+    const at = px(440, 750);
+    const to = { clientX: at.clientX, clientY: at.clientY + 26 };
+    fireEvent.pointerDown(burger, { pointerId: 4, button: 0, pointerType: 'touch', clientX: 40, clientY: 600 });
+    fireEvent.pointerMove(window, { pointerId: 4, clientX: 0, clientY: 598 });
+    fireEvent.pointerMove(window, { pointerId: 4, ...to });
+    expect(guide()).toMatch(/Z$/);
+    fireEvent.pointerUp(window, { pointerId: 4, ...to });
+    expect(guide()).toBe('');
+    expect(saved().shops.burger![1].y).toBeLessThan(745);
   });
 });
 

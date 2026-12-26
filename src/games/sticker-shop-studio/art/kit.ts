@@ -364,6 +364,9 @@ export class Pen {
 // ---- Finished pictures ---------------------------------------------------------------------------
 
 export interface Art {
+  /** Where the drawing's own (0, 0) ended up, measured from the middle of the sticker. */
+  ox: number;
+  oy: number;
   /** Everything inside the <svg>, with the middle of the picture at (0, 0). */
   body: string;
   w: number;
@@ -414,6 +417,8 @@ export function dieCut(pen: Pen): Art {
     body,
     w: Math.ceil(x1 - x0 + EDGE + 7),
     h: Math.ceil(y1 - y0 + EDGE + 9),
+    ox: pen.flip ? cx : -cx,
+    oy: -cy,
     polys: polys.map((poly) => poly.map(([x, y]) => [(x - cx) * (pen.flip ? -1 : 1), y - cy] as const)),
   };
 }

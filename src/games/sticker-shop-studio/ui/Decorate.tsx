@@ -8,7 +8,8 @@ import { hangsOnWall, onLeftWall, startSize } from '../data/stickers';
 import type { Category, ShopId, StickerDef } from '../data/types';
 import type { Point } from '../engine/gesture';
 import { commit, redo, undo, type History } from '../engine/history';
-import { add, change, duplicate, find, MAX_STICKERS, remove, reorder, type Scene } from '../engine/scene';
+import { add, change, duplicate, find, MAX_STICKERS, remove, reorder, type Placed, type Scene } from '../engine/scene';
+import { growFromFeet, snapper } from '../engine/snap';
 import type { AlbumResult } from '../progress/save';
 import { Icon } from './icons';
 import { Btn, Dialog, Stars } from './kit';
@@ -26,6 +27,9 @@ interface Props {
   challengeId: string | null;
   beside: boolean;
   paused: boolean;
+  /** The snap helper, on or off. */
+  snap: boolean;
+  onSnap: (on: boolean) => void;
   sfx: (s: Sfx) => void;
   onSave: () => AlbumResult['result'];
   onBack: () => void;
@@ -35,6 +39,9 @@ interface Props {
   starter: () => Scene;
 }
 
+/** A sticker from the tray, held at a spot. Wall things face along the wall they are over. */
+const held0 = (def: StickerDef, at: Point): Placed => ({ uid: -1, id: def.id, x: at.x, y: at.y, k: startSize(def.id), r: 0, f: hangsOnWall(def.id) && onLeftWall(at.x, at.y) });
+
 const sizeOf = (id: string) => artOf(id);
 const spotFor = (def: StickerDef, n: number): Point => {
   // Tapped stickers land somewhere sensible, each a little further along so they don't pile up.
@@ -43,7 +50,7 @@ const spotFor = (def: StickerDef, n: number): Point => {
 };
 
 export function Decorate(p: Props) {
-  const { shop, history, onHistory, stars, beside, paused, sfx } = p;
+  const { shop, history, onHistory, stars, beside, paused, snap, sfx } = p;
   const scene = history.now;
   const [selected, setSelected] = useState<number | null>(null);
   const [fresh, setFresh] = useState<number | null>(null);
@@ -93,7 +100,10 @@ export function Decorate(p: Props) {
   const put = useCallback(
     (def: StickerDef, at: Point) => {
       const before = latest.current.history.now;
-      const next = add(before, { id: def.id, x: at.x, y: at.y, k: startSize(def.id), r: 0, f: hangsOnWall(def.id) && onLeftWall(at.x, at.y) });
+      const want = held0(def, at);
+      const { uid: _, ...spot } = stage.current?.hover(want).spot ?? want;
+      stage.current?.leave();
+      const next = add(before, spot);
       if (next === before) {
         sfx('nope');
         say(`Wow, ${MAX_STICKERS} stickers! This shop is full.`);
@@ -124,8 +134,10 @@ export function Decorate(p: Props) {
       const el = ghost.current;
       const s = (stage.current?.scale() ?? 0.4) * startSize(held.def.id);
       const at = stage.current?.toScene(x, y - lift);
-      const flip = at && hangsOnWall(held.def.id) && onLeftWall(at.x, at.y);
-      if (el) el.style.transform = `translate(${x - w / 2}px, ${y - lift - h / 2}px) scale(${flip ? -s : s}, ${s})`;
+      const over = at && stage.current?.hover(held0(held.def, at));
+      if (!at) stage.current?.leave();
+      const px = over ? over.px : { x, y: y - lift };
+      if (el) el.style.transform = `translate(${px.x - w / 2}px, ${px.y - h / 2}px) scale(${over?.spot.f ? -s : s}, ${s})`;
     };
     // Touch: float the sticker just above the finger so it can be seen.
     const lift = 26;
@@ -136,7 +148,10 @@ export function Decorate(p: Props) {
       setHeld(null);
       const at = e.type === 'pointerup' ? stage.current?.toScene(e.clientX, e.clientY - lift) : null;
       if (at) put(held.def, at);
-      else sfx('undo');
+      else {
+        stage.current?.leave();
+        sfx('undo');
+      }
     };
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
@@ -151,6 +166,7 @@ export function Decorate(p: Props) {
   useEffect(() => {
     if (!paused) return;
     setHeld(null);
+    stage.current?.leave();
     stage.current?.finish();
   }, [paused]);
 
@@ -177,15 +193,21 @@ export function Decorate(p: Props) {
     if (apply(fn(picked))) sfx(sound);
     else sfx('nope');
   };
-  const bigger = tool('turn', (s) => change(scene, s.uid, { k: s.k * 1.18 }));
-  const smaller = tool('turn', (s) => change(scene, s.uid, { k: s.k / 1.18 }));
+  const resize = (s: Placed, k: number) => change(scene, s.uid, snap ? growFromFeet(s, k) : { k });
+  const bigger = tool('turn', (s) => resize(s, s.k * 1.18));
+  const smaller = tool('turn', (s) => resize(s, s.k / 1.18));
   const turn = tool('turn', (s) => change(scene, s.uid, { r: s.r + 15 }));
   const flip = tool('turn', (s) => change(scene, s.uid, { f: !s.f }));
   const front = tool('tap', (s) => reorder(scene, s.uid, 1, sizeOf));
   const behind = tool('tap', (s) => reorder(scene, s.uid, -1, sizeOf));
   const copy = () => {
     if (!picked) return;
-    const next = duplicate(scene, picked.uid);
+    let next = duplicate(scene, picked.uid);
+    if (snap && next !== scene) {
+      const made = next[next.length - 1];
+      const { x, y, f } = snapper(shop, next, made)(made, 40);
+      next = change(next, made.uid, { x, y, f });
+    }
     if (!apply(next)) {
       sfx('nope');
       say(`Wow, ${MAX_STICKERS} stickers! This shop is full.`);
@@ -275,7 +297,21 @@ export function Decorate(p: Props) {
       </div>
 
       <div className="sss-middle">
-        <Stage ref={stage} shop={shop} scene={scene} selected={selected} fresh={fresh} onSelect={pick} onChange={onChange} onLift={() => sfx('peel')} onZoomed={setZoomed} />
+        <Stage ref={stage} shop={shop} scene={scene} selected={selected} fresh={fresh} snap={snap} onSnap={() => sfx('snap')} onSelect={pick} onChange={onChange} onLift={() => sfx('peel')} onZoomed={setZoomed} />
+        <button
+          type="button"
+          className="sss-btn sss-btn--round sss-corner sss-corner--snap"
+          aria-label="Snap helper"
+          aria-pressed={snap}
+          title="Snap helper"
+          onClick={() => {
+            p.onSnap(!snap);
+            sfx(snap ? 'undo' : 'snap');
+            say(snap ? 'Snap is off. Stickers go anywhere!' : 'Snap is on. Stickers find their place!');
+          }}
+        >
+          <Icon name="magnet" />
+        </button>
         <Btn className="sss-corner sss-corner--fresh" icon="fresh" label="Start again" onClick={() => setOpen('fresh')} />
         <Btn className="sss-corner sss-corner--zoom" icon={zoomed ? 'unzoom' : 'zoom'} label={zoomed ? 'See the whole shop' : 'Look closer'} onClick={() => stage.current?.zoom()} />
         <button type="button" className={`sss-corner sss-idea ${progress?.done ? 'is-done' : ''}`} aria-label={progress ? `${challenge!.name}: ${ticked} of ${progress.ticks.length} done` : 'Decorating ideas'} onClick={() => setOpen('ideas')}>

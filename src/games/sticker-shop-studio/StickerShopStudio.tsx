@@ -144,6 +144,8 @@ export function StickerShopStudio({ sdk }: GameProps) {
           challengeId={save.challenge}
           beside={beside}
           paused={paused}
+          snap={save.snap}
+          onSnap={(snap) => update((s) => ({ ...s, snap }))}
           sfx={sfx}
           onSave={() => onSave(screen.shop)}
           onBack={() => go('home')}

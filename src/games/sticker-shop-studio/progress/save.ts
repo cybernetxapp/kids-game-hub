@@ -26,10 +26,12 @@ export interface StudioSave {
   done: string[];
   /** The challenge being tried now, if any. */
   challenge: string | null;
+  /** The snap helper. On until it is switched off. */
+  snap: boolean;
 }
 export const ALBUM_MAX = 24;
 
-export const emptySave = (): StudioSave => ({ v: 1, shops: { burger: null, bakery: null, candy: null, fashion: null }, last: null, album: [], done: [], challenge: null });
+export const emptySave = (): StudioSave => ({ v: 1, shops: { burger: null, bakery: null, candy: null, fashion: null }, last: null, album: [], done: [], challenge: null, snap: true });
 
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const isShop = (v: unknown): v is ShopId => SHOP_IDS.includes(v as ShopId);
@@ -67,6 +69,7 @@ export function readSave(raw: unknown): StudioSave {
   }
   if (Array.isArray(r.done)) save.done = CHALLENGES.filter((c) => (r.done as unknown[]).includes(c.id)).map((c) => c.id);
   if (typeof r.challenge === 'string' && challengeById(r.challenge)) save.challenge = r.challenge;
+  save.snap = r.snap !== false;
   return save;
 }
 

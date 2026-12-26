@@ -9,7 +9,7 @@ export default defineGame({
   category: 'creative',
   section: 'fun',
   ageRange: { min: 4, max: 9 },
-  version: '1.0.0',
+  version: '1.1.0',
   status: 'available',
   orientation: 'any',
   theme: { background: '#FFC9D8', accent: '#F5839C' },
